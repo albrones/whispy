@@ -1,6 +1,7 @@
 # cargo-deny configuration for the Rust workspace (issue #75).
-# Not wired into CI yet: see docs/supply-chain-audit.md for the audit and
-# the ready-to-enable CI job. Run locally with `cargo deny check` from v2/.
+# Checked in CI by .github/workflows/supply-chain.yml (pull requests and
+# weekly); see docs/supply-chain-audit.md. Run locally with
+# `cargo deny --locked check` from v2/.
 
 [graph]
 # Only the platforms Whispy ships on; Windows-only crates in Cargo.lock are
