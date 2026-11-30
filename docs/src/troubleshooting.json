@@ -52,7 +52,7 @@
         {
           "title": "Accessibility is off",
           "fix": {
-            "macos": "<p>Whispy pastes (⌘V) or types through System Events, which needs <strong>Accessibility</strong>. Open <strong>System Settings → Privacy &amp; Security → Accessibility</strong>, enable <strong>Whispy V2</strong> and restart it. A pasted text stays on the clipboard meanwhile: paste it by hand.</p>"
+            "macos": "<p>Whispy pastes (⌘V, through System Events) or types its own key events; both need <strong>Accessibility</strong>. Open <strong>System Settings → Privacy &amp; Security → Accessibility</strong>, enable <strong>Whispy V2</strong> and restart it. A pasted text stays on the clipboard meanwhile: paste it by hand.</p>"
           }
         },
         {
