@@ -7,9 +7,11 @@
 //! `pbcopy`'s stdin, never part of a script.
 //!
 //! With "Copy to clipboard" off (V1's `copy_to_clipboard: false`) the text is
-//! typed instead, by `keystroke`, and the clipboard is not touched. The text
-//! then goes to `osascript` as an argument the script reads as data: a quote in
-//! a dictation cannot end a string literal and run what follows.
+//! typed instead and the clipboard is not touched. Whispy posts the key events
+//! itself, each carrying its character as a Unicode string and no modifier
+//! flags: a modifier the user still holds (Right Option is a trigger, pressed
+//! again to stop a toggle dictation) can no longer turn « a » into « å »
+//! (issue #77). System Events' `keystroke`, used before, merged the held keys.
 
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -17,6 +19,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
+
+use core_graphics::event::{CGEvent, CGEventFlags, CGEventTapLocation, CGKeyCode};
+use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
 
 use crate::controller::Inserter;
 use crate::i18n::{fill, Text};
@@ -42,23 +47,35 @@ impl PasteInserter {
     }
 }
 
-/// The `osascript` arguments that type `text`: the script is fixed and reads the
-/// text from its argument list, so the text is never part of the source.
-/// `--` ends osascript's own options, for a text that starts with `-`.
-pub fn type_command_args(text: &str) -> Vec<String> {
-    [
-        "-e",
-        "on run argv",
-        "-e",
-        r#"tell application "System Events" to keystroke (item 1 of argv)"#,
-        "-e",
-        "end run",
-        "--",
-        text,
-    ]
-    .into_iter()
-    .map(str::to_string)
-    .collect()
+/// One key press of the typed text: a character carried as a Unicode string,
+/// or a key the string form does not type everywhere (Return, Tab).
+#[derive(Debug, PartialEq, Eq)]
+pub enum Stroke {
+    Text(Vec<u16>),
+    Key(CGKeyCode),
+}
+
+/// kVK_Return and kVK_Tab.
+const RETURN_KEY: CGKeyCode = 36;
+const TAB_KEY: CGKeyCode = 48;
+/// The key the Unicode strokes are posted on; the string replaces its character.
+const CARRIER_KEY: CGKeyCode = 0;
+
+/// The strokes that type `text`, one character each: a surrogate pair stays
+/// one stroke, a line break is Return.
+pub fn strokes(text: &str) -> Vec<Stroke> {
+    text.chars()
+        .filter(|&c| c != '\r')
+        .map(|c| match c {
+            '\n' => Stroke::Key(RETURN_KEY),
+            '\t' => Stroke::Key(TAB_KEY),
+            c => Stroke::Text(c.encode_utf16(&mut [0; 2]).to_vec()),
+        })
+        .collect()
+}
+
+extern "C" {
+    fn CGPreflightPostEventAccess() -> bool;
 }
 
 /// The paste or the typing macOS refused, in the language in force; the
@@ -119,26 +136,38 @@ impl Inserter for PasteInserter {
     }
 }
 
-/// Types `text` into the frontmost app; the clipboard is left alone.
+/// Types `text` into the frontmost app; the clipboard is left alone. Every
+/// event is posted with empty flags from a private source, so the keys the
+/// user holds meanwhile do not join in.
 fn type_text(text: &str) -> Result<(), String> {
     if text.is_empty() {
         return Ok(());
     }
-    let typed = utf8(&mut Command::new("osascript"))
-        .args(type_command_args(text))
-        .output()
-        .map_err(|error| format!("osascript could not run: {error}"))?;
-    if typed.status.success() {
-        return Ok(());
-    }
-    let detail = String::from_utf8_lossy(&typed.stderr).trim().to_string();
-    if detail.contains(KEYSTROKE_NOT_PERMITTED) {
+    // SAFETY: plain CoreGraphics query without arguments (macOS 10.15+).
+    if !unsafe { CGPreflightPostEventAccess() } {
         return Err(accessibility_refused(
             Text::AlertAccessibilityRefusedTyping,
-            &detail,
+            "posting key events is not allowed",
         ));
     }
-    Err(format!("typing the text failed. ({detail})"))
+    let source = CGEventSource::new(CGEventSourceStateID::Private)
+        .map_err(|()| "typing the text failed. (no event source)".to_string())?;
+    for stroke in strokes(text) {
+        let (key, string) = match &stroke {
+            Stroke::Text(units) => (CARRIER_KEY, Some(units.as_slice())),
+            Stroke::Key(key) => (*key, None),
+        };
+        for is_down in [true, false] {
+            let event = CGEvent::new_keyboard_event(source.clone(), key, is_down)
+                .map_err(|()| "typing the text failed. (no key event)".to_string())?;
+            event.set_flags(CGEventFlags::CGEventFlagNull);
+            if let Some(units) = string {
+                event.set_string_from_utf16_unchecked(units);
+            }
+            event.post(CGEventTapLocation::HID);
+        }
+    }
+    Ok(())
 }
 
 /// `pbcopy` and `pbpaste` decode through the locale; a process started from
@@ -179,47 +208,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_text_is_the_last_argument_and_the_script_is_fixed() {
-        let args = type_command_args("bonjour");
-        assert_eq!(args.last().map(String::as_str), Some("bonjour"));
-        assert_eq!(args[args.len() - 2], "--");
-        let scripts: Vec<&str> = args
-            .iter()
-            .zip(args.iter().skip(1))
-            .filter(|(flag, _)| *flag == "-e")
-            .map(|(_, script)| script.as_str())
-            .collect();
+    fn each_character_is_one_stroke_and_line_breaks_are_keys() {
         assert_eq!(
-            scripts,
+            strokes("é\r\nb\t"),
             [
-                "on run argv",
-                r#"tell application "System Events" to keystroke (item 1 of argv)"#,
-                "end run"
+                Stroke::Text(vec![0xE9]),
+                Stroke::Key(RETURN_KEY),
+                Stroke::Text(vec![u16::from(b'b')]),
+                Stroke::Key(TAB_KEY),
             ]
         );
     }
 
     #[test]
-    fn quotes_cannot_break_out_of_the_script() {
-        let hostile = r#"" & do shell script "touch /tmp/x"#;
-        let args = type_command_args(hostile);
-        let occurrences = args.iter().filter(|arg| arg.contains(hostile)).count();
-        assert_eq!(occurrences, 1);
-        // The one element that holds it is the argv item, never a `-e` script.
-        let at = args.iter().position(|arg| arg == hostile).unwrap();
-        assert_eq!(at, args.len() - 1);
-        assert_ne!(args[at - 1], "-e");
-        assert!(args
-            .iter()
-            .take(args.len() - 1)
-            .all(|arg| !arg.contains("do shell script")));
-    }
-
-    #[test]
-    fn a_leading_dash_stays_text() {
-        let args = type_command_args("-e say hi");
-        assert_eq!(args[args.len() - 2], "--");
-        assert_eq!(args.last().map(String::as_str), Some("-e say hi"));
+    fn a_character_outside_the_bmp_stays_one_stroke() {
+        assert_eq!(strokes("👍"), [Stroke::Text(vec![0xD83D, 0xDC4D])]);
     }
 
     #[test]
