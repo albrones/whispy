@@ -4,17 +4,15 @@ name: Supply chain
 # docs/supply-chain-audit.md): known vulnerabilities (RustSec), licenses,
 # crate sources and banned crates, as configured in v2/deny.toml.
 #
-# READY BUT NOT ENABLED: it only runs when started by hand (Actions tab, "Run
-# workflow"). To enable it, add the triggers below and remove this note:
-#
-#   pull_request:
-#     branches: [main, master]
-#   schedule:
-#     - cron: "0 6 * * 1"   # weekly, catches advisories published after a merge
-#
-# It fails today on RUSTSEC-2026-0383 (webpki-root-certs 1.0.9, a build-time
-# dependency of ort-sys); update that crate before enabling the job.
+# Runs on every pull request, weekly (an advisory published after a merge is
+# caught without a code change) and by hand. A known vulnerability fails the
+# `advisories` leg; unsound and unmaintained notices of transitive crates
+# (rustix, zvariant) are reported as warnings only.
 on:
+  pull_request:
+    branches: [main, master]
+  schedule:
+    - cron: "0 6 * * 1"   # Mondays 06:00 UTC
   workflow_dispatch:
 
 permissions:

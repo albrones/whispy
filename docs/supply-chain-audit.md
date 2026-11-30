@@ -21,7 +21,7 @@ recommendations below are proposals.
 | Duplicate versions (`cargo deny check bans`) | 7 crates in two versions, warning only |
 | Crates that run code at build time | 44 on macOS and Linux: 31 `build.rs`, 14 proc-macros (`rustversion` has both) |
 | Build scripts that reach the network | **1**: `ort-sys` downloads ONNX Runtime, checked against a SHA-256 hash |
-| Supply-chain check in CI | None until now; a ready, disabled job is added (see below) |
+| Supply-chain check in CI | None until now; a `cargo deny` job is added and enabled (see below) |
 
 Tools: `cargo-audit` 0.23.0, `cargo-deny` 0.22.2, `cargo metadata`,
 `cargo tree`, and a manual read of the build scripts that run commands or
@@ -185,15 +185,27 @@ more:
 5. **Later, if wanted:** `cargo vet` or `cargo crev` to record who reviewed
    which crate version. Heavier; not needed at Whispy's size.
 
-## The CI job, ready but not enabled
+## Decisions (2026-11-30)
+
+Taken on issue #75 after the audit:
+
+1. **`webpki-root-certs` updated** to 1.0.10 in its own change (PR #80);
+   RUSTSEC-2026-0383 is fixed and no other dependency moved.
+2. **CI job enabled**: `.github/workflows/supply-chain.yml` runs on every
+   pull request and weekly. The `rustix` and `zvariant` notices stay
+   warnings, not failures.
+3. **ONNX Runtime keeps coming from `cdn.pyke.io`**, checked against the
+   SHA-256 hash bundled in `ort-sys`. No switch to Microsoft's binaries
+   through `ORT_LIB_LOCATION`: nothing changes in the build.
+
+## The CI job
 
 - `v2/deny.toml`: the `cargo-deny` configuration (targets macOS and Linux,
   license allow-list, crates.io only, wildcard versions denied, duplicates
   reported).
 - `.github/workflows/supply-chain.yml`: runs `cargo deny check` in two
-  legs. It only starts by hand (`workflow_dispatch`); enabling it means
-  adding the `pull_request` and `schedule` triggers written in its header.
-  The action is pinned to a commit, not a tag.
+  legs, on every pull request, every Monday (`schedule`) and by hand
+  (`workflow_dispatch`). The action is pinned to a commit, not a tag.
 
 Run locally from `v2/`:
 
