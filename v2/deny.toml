@@ -1,0 +1,57 @@
+# cargo-deny configuration for the Rust workspace (issue #75).
+# Not wired into CI yet: see docs/supply-chain-audit.md for the audit and
+# the ready-to-enable CI job. Run locally with `cargo deny check` from v2/.
+
+[graph]
+# Only the platforms Whispy ships on; Windows-only crates in Cargo.lock are
+# never built and would only add noise.
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+]
+all-features = false
+
+[advisories]
+# Known vulnerabilities always fail. Unmaintained crates and unsound APIs
+# are reported by `cargo deny check advisories`; `unmaintained = "workspace"`
+# only fails for crates the workspace depends on directly.
+unmaintained = "workspace"
+yanked = "deny"
+ignore = []
+
+[licenses]
+# Whispy is GPL-3.0; every license below is compatible with it.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "Unlicense",
+    "Unicode-3.0",
+    "CDLA-Permissive-2.0",
+]
+confidence-threshold = 0.9
+
+[licenses.private]
+# The workspace crates are `publish = false` and carry no license field.
+ignore = true
+
+[bans]
+# Duplicate versions are reported, not fatal: they cost build time, not safety.
+multiple-versions = "warn"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+# Only crates.io. A git or alternative-registry dependency must be added here
+# on purpose, never slip in through a transitive update.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
