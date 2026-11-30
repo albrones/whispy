@@ -582,6 +582,25 @@ struct Pending {
     trigger: Source,
     engine: Option<&'static str>,
     length: usize,
+    /// The stop's steps before the typing, for [`stop_line`].
+    steps: StopSteps,
+}
+
+/// Where the time between the stop and the text goes (issue #76): the stop
+/// waiting for the worker (a pass, or its typing, still running), then the
+/// last transcription. The typing is timed at the insertion.
+#[derive(Clone, Copy, Default)]
+struct StopSteps {
+    waited_s: f32,
+    transcribed_s: f32,
+}
+
+/// The log line of a stop: times and a count only, never any dictated text.
+fn stop_line(steps: StopSteps, typed_chars: usize, typed_s: f32, total_s: f32) -> String {
+    format!(
+        "stop: waited={:.2}s transcribed={:.2}s typed={typed_chars} chars in {typed_s:.2}s total={total_s:.2}s",
+        steps.waited_s, steps.transcribed_s,
+    )
 }
 
 fn spawn_worker<I: Inserter + 'static>(
@@ -622,6 +641,7 @@ fn spawn_worker<I: Inserter + 'static>(
                         Err(_) => break,
                     },
                 };
+                let mut steps = StopSteps::default();
                 let (done, dictation, duration_s) = match job {
                     Job::StartStream { types_live } => {
                         live = LiveDictation::started(types_live);
@@ -657,6 +677,8 @@ fn spawn_worker<I: Inserter + 'static>(
                         mut dictation,
                         delivery,
                     } => {
+                        steps.waited_s = dictation.released_at.elapsed().as_secs_f32();
+                        let transcribing = Instant::now();
                         let finished = std::mem::take(&mut live);
                         let duration_s =
                             finished.seconds + dictation.samples.len() as f32 / SAMPLE_RATE;
@@ -669,10 +691,13 @@ fn spawn_worker<I: Inserter + 'static>(
                             dictation.samples = whole;
                             transcribe(pipeline.as_mut(), &dictation, &lost_clips)
                         };
+                        steps.transcribed_s = transcribing.elapsed().as_secs_f32();
                         (done, dictation, duration_s)
                     }
                     Job::Insert { text, delivery } => {
+                        let typing = Instant::now();
                         let delivered = inserter.deliver(&text, delivery);
+                        let typed_s = typing.elapsed().as_secs_f32();
                         let outcome = match (&delivered, delivery) {
                             (Err(_), _) => Outcome::Failed,
                             (Ok(()), Delivery::Paste) => Outcome::Inserted,
@@ -683,6 +708,12 @@ fn spawn_worker<I: Inserter + 'static>(
                             let _ = controller.send(insertion_input(error));
                         }
                         if let Some(done) = pending.take() {
+                            log::line(&stop_line(
+                                done.steps,
+                                text.chars().count(),
+                                typed_s,
+                                done.released_at.elapsed().as_secs_f32(),
+                            ));
                             journal.record(&Entry {
                                 time: log::unix_now(),
                                 duration_s: done.duration_s,
@@ -711,8 +742,15 @@ fn spawn_worker<I: Inserter + 'static>(
                         trigger: dictation.trigger,
                         engine: done.engine,
                         length: done.length,
+                        steps,
                     });
                 } else {
+                    log::line(&stop_line(
+                        steps,
+                        0,
+                        0.0,
+                        dictation.released_at.elapsed().as_secs_f32(),
+                    ));
                     journal.record(&Entry {
                         time: log::unix_now(),
                         duration_s,
@@ -1045,7 +1083,14 @@ impl LiveDictation {
         if self.types_live && !update.typed.is_empty() {
             self.typed.push_str(&update.typed);
             self.engine = self.engine.or(Some(pipeline.primary_name()));
-            if let Err(error) = inserter.deliver(&update.typed, Delivery::Paste) {
+            let typing = Instant::now();
+            let delivered = inserter.deliver(&update.typed, Delivery::Paste);
+            log::line(&format!(
+                "stream typed: {} chars in {:.2}s",
+                update.typed.chars().count(),
+                typing.elapsed().as_secs_f32()
+            ));
+            if let Err(error) = delivered {
                 log::line(&format!("insertion of a passage failed: {error}"));
                 if !self.has_insertion_failed {
                     failure = Some(error);
@@ -2291,6 +2336,18 @@ mod tests {
         assert!(
             inserted.try_recv().is_err(),
             "nothing typed after a discard"
+        );
+    }
+
+    #[test]
+    fn the_stop_log_line_holds_each_step_and_no_text() {
+        let steps = StopSteps {
+            waited_s: 0.123,
+            transcribed_s: 0.25,
+        };
+        assert_eq!(
+            stop_line(steps, 42, 0.031, 0.41),
+            "stop: waited=0.12s transcribed=0.25s typed=42 chars in 0.03s total=0.41s"
         );
     }
 
