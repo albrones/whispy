@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.6.2] — 2026-11-30
+
+### Fixes
+
+- **v2:** no word waits more than 3 s to be typed while speaking (#72) (#74)
+
 ## [2.6.1] — 2026-11-28
 
 ### Fixes
