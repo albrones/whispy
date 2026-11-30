@@ -132,8 +132,9 @@ line (« ●  Ready », « Recording », « Transcribing… », or the last prob
 permission alert; it opens the right Privacy pane), then under **SETTINGS**:
 
 - **Copy to clipboard** — on: the text is pasted through the clipboard (⌘V)
-  and the previous clipboard is put back; off: the text is typed by System
-  Events `keystroke` and the clipboard is not touched;
+  and the previous clipboard is put back; off: the text is typed (key events
+  Whispy posts with no modifier, so a key still held cannot change a
+  character) and the clipboard is not touched;
 - **Toggle mode** — the mode above;
 - **Type while speaking** — in toggle mode, the text is typed as it becomes
   stable instead of all at once at the stop (on by default, V1's setting); it
@@ -177,7 +178,7 @@ identity does not change:
 |---|---|---|
 | Input Monitoring | reading the trigger key (a listen-only event tap) | the menu says « The trigger key is not available… » |
 | Microphone | recording | macOS asks at the first dictation |
-| Accessibility | pasting (System Events presses ⌘V) or typing (`keystroke`) | the menu says « macOS refused the paste… »; a pasted text stays on the clipboard |
+| Accessibility | pasting (System Events presses ⌘V) or typing (posted key events) | the menu says « macOS refused the paste… »; a pasted text stays on the clipboard |
 
 With Fn as the trigger, set **Keyboard → « Press 🌐 key to » → Do Nothing**:
 otherwise every Fn tap also opens the emoji picker or switches the input
@@ -241,8 +242,10 @@ dictation, if any, is inserted. V1 itself is not touched.
   the dictation it started; in toggle mode, typing never cancels one.
 - Insertion is V1's: with Copy to clipboard on, text on the clipboard through
   `pbcopy` with a UTF-8 locale, ⌘V by System Events, previous clipboard
-  restored after 150 ms; off, the text is the argument of a fixed
-  `keystroke` script, never part of it.
+  restored after 150 ms; off, each character is a key event
+  carrying it as a Unicode string, posted with empty modifier flags from a
+  private event source: a held Right Option (the toggle's stop) no longer
+  turns « a » into « å » (#77).
 - A dictation whose speech came back empty, or failed, is kept as a WAV in
   `~/.whispy/v2-lost/`, ready for the bench.
 

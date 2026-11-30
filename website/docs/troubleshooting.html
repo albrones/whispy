@@ -80,7 +80,7 @@ journalctl --user -u whispy2 -e</code></pre>
 <p>Whispy records, but nothing is typed into the focused field.</p>
 <details class="cause" data-os="macos">
 <summary>Accessibility is off</summary>
-<div class="fix" data-os="macos"><p>Whispy pastes (⌘V) or types through System Events, which needs <strong>Accessibility</strong>. Open <strong>System Settings → Privacy &amp; Security → Accessibility</strong>, enable <strong>Whispy V2</strong> and restart it. A pasted text stays on the clipboard meanwhile: paste it by hand.</p></div>
+<div class="fix" data-os="macos"><p>Whispy pastes (⌘V, through System Events) or types its own key events; both need <strong>Accessibility</strong>. Open <strong>System Settings → Privacy &amp; Security → Accessibility</strong>, enable <strong>Whispy V2</strong> and restart it. A pasted text stays on the clipboard meanwhile: paste it by hand.</p></div>
 </details>
 <details class="cause">
 <summary>The microphone hears nothing</summary>
