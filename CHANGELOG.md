@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.6.3] — 2026-11-30
+
+### Fixes
+
+- **v2:** a held modifier no longer garbles the typed text (#77) (#79)
+
 ## [2.6.2] — 2026-11-30
 
 ### Fixes
