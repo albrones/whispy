@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.6.4] — 2026-12-03
+
+### Fixes
+
+- **v2:** the stop always types the end of the sentence, however quiet (#83) (#84)
+
 ## [2.6.3] — 2026-11-30
 
 ### Fixes
