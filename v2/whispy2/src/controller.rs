@@ -1125,13 +1125,14 @@ impl LiveDictation {
         if is_deaf(self.seconds, self.peak_level) {
             return heard_nothing(dictation);
         }
+        // The open audio is always heard again, however quiet (#83): the end
+        // of a sentence is often said under the noise floor the whole
+        // dictation is checked against, and a level check on it alone dropped
+        // the last words. Silence types nothing: it is heard in context only
+        // when the voice detector hears speech in it, and the default
+        // pipeline's gates drop it ([`Streamer::finish`]).
         let streamer = self.streamer.take().unwrap_or_default();
-        let done = if is_deaf_take(streamer.rest()) {
-            // Nothing to hear, but a number held back is still to be typed.
-            held_number(streamer.flush())
-        } else {
-            finish_stream(pipeline, streamer, lost_clips)
-        };
+        let done = finish_stream(pipeline, streamer, lost_clips);
         let Event::Transcribed(last) = done.event else {
             return done;
         };
@@ -1503,6 +1504,95 @@ mod tests {
         let done = live.finish(Some(&mut pipeline), &a_stop(), Delivery::Paste, &lost);
         assert_eq!(done.event, Event::Transcribed(" 14 heures".to_string()));
         assert_eq!(done.outcome, Outcome::Inserted);
+    }
+
+    /// Syllables: 0.2 s of ten harmonics of 150 Hz (`amplitude` each), then
+    /// 0.1 s of silence. The voice detector hears each onset whatever the level.
+    fn syllables(seconds: f32, amplitude: f32) -> Vec<f32> {
+        (0..(seconds * 16_000.0) as usize)
+            .map(|i| {
+                let t = i as f32 / 16_000.0;
+                if t % 0.3 >= 0.2 {
+                    return 0.0;
+                }
+                (1..=10)
+                    .map(|h| amplitude * (2.0 * std::f32::consts::PI * 150.0 * h as f32 * t).sin())
+                    .sum::<f32>()
+            })
+            .collect()
+    }
+
+    fn word(text: &str, start_s: f32, end_s: f32) -> whispy_core::Word {
+        whispy_core::Word {
+            text: text.to_string(),
+            start_s,
+            end_s,
+        }
+    }
+
+    /// A dictation whose first pass typed « Je dicte une phrase et voici »
+    /// and heard the next words, then `end`: the open audio the stop hears.
+    /// The engine hears the same timed words whatever the window.
+    fn live_typed_then(words: Vec<whispy_core::Word>, end: &[f32]) -> (LiveDictation, Pipeline) {
+        let mut pipeline = pipeline(Words(words)).unwrap();
+        let mut live = LiveDictation::started(true);
+        live.push(&syllables(2.2, 0.03));
+        live.push(end);
+        let streamer = live.streamer.as_mut().unwrap();
+        let update = streamer.pass(&mut pipeline).unwrap();
+        assert_eq!(update.typed, "Je dicte une phrase et voici");
+        live.typed = update.typed;
+        (live, pipeline)
+    }
+
+    fn sentence_start() -> Vec<whispy_core::Word> {
+        vec![
+            word("Je", 0.2, 0.4),
+            word("dicte", 0.5, 0.8),
+            word("une", 0.9, 1.1),
+            word("phrase", 1.2, 1.6),
+            word("et", 1.7, 1.9),
+            word("voici", 1.95, 2.1),
+        ]
+    }
+
+    /// The end of a sentence said quieter than its start (#83): the pass
+    /// types the start and hears the end, the stop comes before the end is
+    /// typed. The user's speech peaks between 0.17 and 0.5 on the noise-floor
+    /// scale, the end of a sentence below 0.1: a level check on the open
+    /// audio alone called it silence and the stop typed nothing.
+    #[test]
+    fn the_quiet_end_of_a_sentence_is_typed_at_the_stop() {
+        let quiet_end = syllables(1.8, 0.003);
+        assert!(peak_level(&quiet_end) < NOISE_FLOOR, "under the floor");
+        let mut words = sentence_start();
+        words.extend([
+            word("la", 2.4, 2.6),
+            word("fin", 2.7, 3.0),
+            word("ici.", 3.1, 3.6),
+        ]);
+        let (live, mut pipeline) = live_typed_then(words, &quiet_end);
+        assert_eq!(
+            live.streamer.as_ref().unwrap().rest().len(),
+            (1.75 * 16_000.0) as usize,
+            "the quiet end is open"
+        );
+        let lost = LostClips { directory: None };
+        let done = live.finish(Some(&mut pipeline), &a_stop(), Delivery::Paste, &lost);
+        assert_eq!(done.event, Event::Transcribed(" la fin ici.".to_string()));
+    }
+
+    /// A stop after silence types nothing, even when the engine, hearing the
+    /// sentence before it, would go on with words the silence does not hold.
+    #[test]
+    fn a_stop_after_silence_types_no_invented_word() {
+        let mut words = sentence_start();
+        words.push(word("que", 3.2, 3.4));
+        let (live, mut pipeline) = live_typed_then(words, &tone(1.8, 0.0005));
+        let lost = LostClips { directory: None };
+        let done = live.finish(Some(&mut pipeline), &a_stop(), Delivery::Paste, &lost);
+        assert_eq!(done.event, Event::Transcribed(String::new()));
+        assert_eq!(done.outcome, Outcome::Inserted, "the typed text stands");
     }
 
     #[test]

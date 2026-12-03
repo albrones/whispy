@@ -36,7 +36,7 @@ use crate::audio::SAMPLE_RATE;
 use crate::itn;
 use crate::join::lowercase_first;
 use crate::split::MAX_PIECE_S;
-use crate::vad::{VoiceDetector, FRAME_SAMPLES};
+use crate::vad::{self, VoiceDetector, FRAME_SAMPLES};
 use crate::{Error, Pipeline, Strategy, Word};
 
 /// New audio, in seconds, between two passes.
@@ -425,7 +425,13 @@ impl Streamer {
         pipeline: &mut Pipeline,
         open: &[f32],
     ) -> Result<(String, Option<&'static str>, bool), Error> {
-        if self.context > 0 && !open.is_empty() {
+        // In context only when the voice detector hears speech in the open
+        // audio: after the context's sentence, silence can make the model go
+        // on with it (« je pense » heard « je pense que », #83). Voice, not
+        // level: the end of a sentence is often said under every level floor.
+        // Without voice the default pipeline below hears the open audio
+        // alone, and its gates drop silence.
+        if self.context > 0 && !open.is_empty() && vad::speech_span(open).carries_speech() {
             let heard = pipeline.transcribe_timed(&self.window)?.unwrap_or_default();
             let words = &heard[first_after(&heard, seconds(self.context))..];
             if !words.is_empty() {
