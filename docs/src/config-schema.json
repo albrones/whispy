@@ -4,7 +4,7 @@
     "kind": "bool",
     "default": true,
     "platforms": ["macos"],
-    "description": "macOS: paste the text through the clipboard (⌘V) and put the previous clipboard back; false types it key by key and leaves the clipboard alone. Linux always types the text."
+    "description": "macOS: paste the text through the clipboard (⌘V), where it stays; false types it key by key and leaves the clipboard alone. Linux always types the text."
   },
   "trigger_mode": {
     "group": "Trigger",
