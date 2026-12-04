@@ -1,0 +1,5 @@
+Peux-tu relancer le build et vérifier que les tests passent avant de merger la pull request.
+J'ai ajouté un endpoint REST qui renvoie la liste des utilisateurs au format JSON.
+Il faut mettre à jour la dépendance React et corriger les warnings du linter.
+La pipeline CI tourne sur GitHub Actions et publie l'image Docker sur le registry.
+Le webhook Slack notifie le canal quand une release est publiée sur main.
