@@ -8,7 +8,9 @@ the app's own default pipeline on WAV files.
 **Verdict: Whispy makes the fewest errors, but it is not the fastest.**
 On the user's 21 labelled speech clips, Whispy has a 15.0 % WER, against
 16.2 % for Apple's on-device dictation, 17.2 % for Parakeet through MLX and
-18.3 % for whisper large-v3-turbo through whisper.cpp. Apple's
+18.3 % for whisper large-v3-turbo through whisper.cpp. On 5 tech-jargon
+sentences, Whispy is also first: 2.7 % WER (2 errors in 74 words), against
+16.2 % for Apple, which mangles the English terms. On the labelled clips, Apple's
 on-device engine answers about twice as fast (median 0.18 s against 0.33 s)
 for a fraction of the CPU. In daily use, the biggest single cost at the
 stop of a dictation is not transcription at all: it is the paste, about
@@ -23,9 +25,11 @@ stop of a dictation is not transcription at all: it is the paste, about
   word there is invented). 344 s of audio in all. They stay on the machine:
   this report and [`results/score.md`](results/score.md) hold aggregates
   only, never a clip's text.
-- **5 tech-jargon sentences** ([`jargon.txt`](jargon.txt)), to be recorded once in
-  the user's voice with [`record_jargon.sh`](record_jargon.sh) into
-  `~/.whispy/bench-jargon/`. **Not recorded yet**: they wait for the user (issue #85). Once recorded, `score.py` reads them as a `jargon` set.
+- **5 tech-jargon sentences** ([`jargon.txt`](jargon.txt)): French with
+  English tech terms, recorded once in the user's voice with
+  [`record_jargon.sh`](record_jargon.sh) into `~/.whispy/bench-jargon/`
+  (41 s, 74 words, outside Git). The sentences are public, so the terms each
+  engine missed are listed below.
 
 ## Engines
 
@@ -55,7 +59,18 @@ Engine work is not counted as CPU.
 | whisper turbo (MLX) | 19.4 % | 12 | 0.83 s | 3.75 s | 5.13 s | 9.6 s | 1.88 GB |
 | whisper turbo (whisper.cpp) | 18.3 % | 32 | 0.84 s | 1.86 s | 2.15 s | 2.8 s | 2.01 GB |
 
-The full table, per clip kind, is in [`results/score.md`](results/score.md).
+On the 5 jargon sentences (74 words, model warm):
+
+| Run | WER, jargon | Median latency | Terms missed |
+|---|---|---|---|
+| **Whispy** | **2.7 %** | 0.25 s | none (its 2 errors, « le warning », are shared by every engine) |
+| Apple on-device | 16.2 % | 0.37 s | « poule request », « unoint », « Jason », « Aions », « d'Hocker », « registrie », « Webook », « Maine » |
+| Parakeet (MLX) | 6.8 % | **0.22 s** | « registri », « Webook », « Maine » |
+| whisper turbo (MLX) | 5.4 % | 0.73 s | « pool request », « registri » |
+| whisper turbo (whisper.cpp) | 4.1 % | 0.81 s | « registri » |
+
+The full tables, per clip kind, are in [`results/score.md`](results/score.md)
+(labelled clips) and [`results/score-jargon.md`](results/score-jargon.md).
 
 What the numbers say:
 
@@ -64,6 +79,11 @@ What the numbers say:
   alone through MLX (15.0 % vs 17.2 %). On 3 of the 16 lost chunks, Whispy's
   int8 Parakeet heard nothing and the whisper small fallback wrote the text;
   the other engines, MLX's bf16 Parakeet included, heard those 3 directly.
+- **Tech jargon is Whispy's strong point**: every English term came out
+  right, where Apple's French model writes them as French sounds. The same
+  Parakeet through MLX (bf16) misses three terms that Whispy gets; this
+  experiment does not tell whether Whispy's padding or its int8 export makes
+  the difference.
 - **No invented text on noise**, like Parakeet through MLX. Apple wrote 3
   words over the 14 noise clips; whisper turbo 12 through MLX and 32
   through whisper.cpp (whisper's known hallucinations on silence).
@@ -129,6 +149,7 @@ can reach on this Mac.
 ## Limits of this experiment
 
 - 21 speech clips: a WER gap of 1 or 2 points is a signal, not a proof.
+  The jargon set is 5 sentences read once by one speaker.
 - Latency is measured on whole clips. Apple's dictation and Whispy's
   « Type while speaking » both stream in real use, so their real delay at
   the stop is shorter than a whole clip's transcription; Whispy's own stop
@@ -154,6 +175,8 @@ HF_HUB_OFFLINE=1 python -I mlx_run.py mlx-whisper clips.txt > results/mlx-whispe
 # whisper.cpp (ggml-large-v3-turbo.bin from ggerganov/whisper.cpp on Hugging Face)
 ./whispercpp_run.sh ggml-large-v3-turbo.bin clips.txt > results/whispercpp.tsv
 python -I score.py results whispy apple parakeet-mlx mlx-whisper whispercpp > results/score.md
+# jargon: the same runs on `ls ~/.whispy/bench-jargon/*.wav > jargon-clips.txt`, into results/j-<run>.tsv
+python -I score.py results j-whispy j-apple j-parakeet-mlx j-mlx-whisper j-whispercpp > results/score-jargon.md
 ```
 
 The `.tsv` files hold the transcripts of the user's voice: keep them out of
