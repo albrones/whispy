@@ -44,10 +44,10 @@ The main thread orchestrates and reviews; subagents execute and report.
 - **Control socket** (`~/.whispy/v2/control.sock`, no network port, no token): `whispy2 send status`, `start`, `stop`, `toggle`, `last`, `check-update`, `update`.
 
 ## 🏗️ Architecture & Workflow
-- **The app (`v2/whispy2`):** one binary per platform, with a pure, unit-tested state machine (`machine.rs`) and a platform layer: `src/mac/` (menu bar, pill, event tap, paste through System Events) and `src/linux/` (X11 trigger, tray, typing, notifications).
+- **The app (`v2/whispy2`):** one binary per platform, with a pure, unit-tested state machine (`machine.rs`) and a platform layer: `src/mac/` (menu bar, pill, event tap, paste by a posted ⌘V) and `src/linux/` (X11 trigger, tray, typing, notifications).
   - **Trigger:** macOS listens to Fn (or Right Command, Right Option, F13) through a listen-only event tap (**Input Monitoring**). Linux X11 listens to Right Ctrl through XInput 2 raw events, without grabbing it. Under Wayland there is no in-process listener: the compositor binding (Omarchy: `packaging/omarchy/omarchy-dictation-whispy`) calls `whispy2 send start|stop|toggle`.
   - **Transcription:** `whispy-core` (Parakeet, then whisper small when Parakeet hears nothing; gates for silence and noise; French numbers in digits).
-  - **Text insertion:** macOS pastes through the clipboard (⌘V by System Events) or types (`keystroke`), which needs **Accessibility**. Linux always types with `enigo`.
+  - **Text insertion:** macOS pastes through the clipboard (⌘V posted as a key event) or types (posted key events), which needs **Accessibility**. Linux always types with `enigo`.
   - **UI:** macOS menu bar and pill; Linux X11 tray icon; Omarchy bar panel (`packaging/omarchy/whispy-panel/`, Quickshell) reading the control socket and driving the `whispy2.service` unit.
 - **Permissions (Critical):** macOS needs **Microphone**, **Accessibility** and **Input Monitoring** for `Whispy V2`. Linux has no permission prompts.
 

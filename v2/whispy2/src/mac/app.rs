@@ -17,12 +17,7 @@ use crate::controller::{Controller, Input, LostClips, Source};
 use crate::i18n::Lang;
 use crate::journal::Journal;
 use crate::log;
-use crate::mac::{
-    inserter::{self, PasteInserter},
-    menu_bar, notify,
-    pill::PillFeedback,
-    trigger_tap,
-};
+use crate::mac::{inserter::PasteInserter, menu_bar, notify, pill::PillFeedback, trigger_tap};
 use crate::machine::Event;
 use crate::menu_model::Alert;
 use crate::microphone::Microphone;
@@ -98,7 +93,6 @@ pub fn run() {
     let typed = Arc::new(AtomicBool::new(!settings.borrow().copy_to_clipboard));
 
     notify::request_authorization();
-    inserter::warm_up();
     let controller = Controller::start(
         Microphone::new,
         || crate::controller::load_models(notify::post),
