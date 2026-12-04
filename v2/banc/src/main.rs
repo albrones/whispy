@@ -37,6 +37,7 @@ fn main() -> ExitCode {
         Some("--labelled") => labelled::run(&args[1..]),
         Some("--trial") => trial::run(&args[1..]),
         Some("--transcribe") => transcribe_files(&args[1..]),
+        Some("--pipeline") => pipeline_files(&args[1..]),
         Some("--streaming") => streaming::run(),
         Some("--streaming-memory-probe") => streaming::memory_probe(),
         Some("--help") | Some("-h") => {
@@ -54,6 +55,7 @@ fn main() -> ExitCode {
 fn usage() -> &'static str {
     "usage: banc [--skip-v1]\n       banc --labelled [dir]   (criterion 3 on your labelled clips, default ~/.whispy/bench)\n       banc --trial [--since YYYY-MM-DD] [--journal PATH] [--v1-log-dir DIR]   (the trial report, default ~/.whispy/v2/dictations.jsonl and $HOME)
        banc --transcribe <parakeet|whisper> <raw|gated|louder|padded> <clip.wav>...
+       banc --pipeline <clip.wav>...   (the app's default pipeline, fallback and numbers in digits included: file, seconds, engine, text)
        banc --streaming   (type while speaking: one block vs pieces cut at pauses vs the rolling Streamer, on the references and your labelled clips; commit delay, stop latency, pass cost; 180 s memory)\n\n\
      Env: WHISPY_LOST_DIR (default ~/.whispy/lost), WHISPY_LABELLED_DIR (default ~/.whispy/bench), WHISPY_V1_PYTHON (default <repo>/.venv/bin/python),\n     \
      WHISPY_PARAKEET_DIR, WHISPY_WHISPER_MODEL (default: the files V1 and Jarvis already downloaded)."
@@ -273,4 +275,46 @@ fn transcribe_files(args: &[String]) -> Result<ExitCode, String> {
         println!("{file}\t{:.3}s\t{text:?}", started.elapsed().as_secs_f64());
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// Each clip through the default pipeline, as a whole dictation's stop runs it
+/// (fallback, gates and numbers in digits included). The first clip is
+/// transcribed once before the timed pass, so the models are warm.
+fn pipeline_files(files: &[String]) -> Result<ExitCode, String> {
+    let Some(first) = files.first() else {
+        return Err(usage().to_string());
+    };
+    let started = Instant::now();
+    let mut pipeline = Pipeline::load_default().map_err(|error| error.to_string())?;
+    eprintln!(
+        "banc: pipeline loaded in {:.2} s",
+        started.elapsed().as_secs_f64()
+    );
+    let read = |file: &String| {
+        whispy_core::audio::read_wav(std::path::Path::new(file)).map_err(|error| error.to_string())
+    };
+    pipeline
+        .transcribe(&read(first)?)
+        .map_err(|error| error.to_string())?;
+    for file in files {
+        let samples = read(file)?;
+        let started = Instant::now();
+        let transcript = pipeline
+            .transcribe(&samples)
+            .map_err(|error| error.to_string())?;
+        println!(
+            "{file}\t{:.3}s\t{}\t{:?}",
+            started.elapsed().as_secs_f64(),
+            transcript.engine.unwrap_or("-"),
+            transcript.text
+        );
+    }
+    // whisper's Metal backend asserts in a static destructor at a normal exit
+    // (see `labelled::run`): leave without running destructors.
+    {
+        use std::io::Write;
+        let _ = std::io::stdout().flush();
+    }
+    // SAFETY: `_exit` takes no pointers and never returns.
+    unsafe { libc::_exit(0) }
 }
