@@ -160,6 +160,59 @@ can reach on this Mac.
   Engine's own memory is not visible. MLX memory counts the unified GPU
   memory only in part.
 
+## Judging a runtime change on average (issue #89)
+
+A single pass cannot judge a change of engine or runtime. Parakeet hesitates
+on some words, and a rounding change in ONNX Runtime can tip one of them.
+Moving from ONNX Runtime 1.22 to 1.31 turned « webhook Slack » into
+« webhookslack ». The cause is a near-tie between the tokens « ok » and
+« oks » (0.4 logit apart), and 1.31 rounds its fp32 LayerNormalization
+differently (by up to 1e-4; the int8 kernels are bit-identical). Under 1.22
+itself, an inaudible noise writes « webhookslack » 6 times out of 20.
+
+So a candidate is judged against the reference on the average of 11 passes,
+over the 35 labelled clips and the 5 jargon sentences together:
+
+- **Passes** ([`noisy_runs.sh`](noisy_runs.sh)): one plain pass, then 10
+  passes with `banc --pipeline --noise 0.00001 --seed 1..10`. That is a
+  uniform noise of 1e-5 of full scale, about −100 dBFS: far below any
+  microphone's own noise, yet enough to tip the near-ties.
+- **Rule** ([`judge.py`](judge.py)): on the jargon sentences and on the
+  speech clips, the candidate's average WER may not exceed the reference's
+  by more than **half a word per pass** (0.68 point on the 74 jargon words,
+  0.08 point on the 628 speech words). A word that comes out right on some
+  passes only moves the average by less than one word. A word the candidate
+  always gets wrong, where the reference got it right, costs one word on
+  every pass, twice the margin: it fails. The margin is strict. The averages
+  themselves move by about one word from one set of seeds to the next.
+- **Noise clips**: the candidate may not invent more words on average than
+  the reference. There is no margin there.
+- CPU time, memory and p95 latency come from one plain pass under
+  `/usr/bin/time -l`, as above.
+
+Measured on 2026-12-07, M1 Pro, with ONNX Runtime 1.22 (`ort` rc.10) as the
+reference and 1.31 (`ort` rc.15) as the candidate, both with the int8 model on
+the CPU:
+
+| Set | 1.22: mean (min–max) | 1.31: mean (min–max) | Gap, words per pass | Margin | Verdict |
+|---|---|---|---|---|---|
+| Jargon (74 words) | 3.44 % (2.7–5.4) | 3.56 % (2.7–5.4) | +0.09 | 0.5 | not worse |
+| Speech (628 words) | 14.56 % (13.9–15.8) | 14.64 % (13.9–15.6) | +0.46 | 0.5 | not worse |
+| Noise clips, words invented | 0 | 0 | 0 | none | not worse |
+
+| Plain pass, 35 clips | CPU (user+sys) | Peak memory | p95, speech |
+|---|---|---|---|
+| ONNX Runtime 1.22 | 54.3 s | 1.79 GB | 0.98 s |
+| ONNX Runtime 1.31 | 36.8 s (−32 %) | 1.66 GB | 0.86 s |
+
+```bash
+# from v2/: the reference and the candidate, each built with its own runtime
+ls ~/.whispy/bench-jargon/*.wav >> clips.txt   # the 35 labelled clips, then the 5 jargon sentences
+bench/experiments/local-dictation/noisy_runs.sh <reference banc> ort122 clips.txt
+bench/experiments/local-dictation/noisy_runs.sh target/release/banc ort131 clips.txt
+python -I bench/experiments/local-dictation/judge.py bench/experiments/local-dictation/results ort122 ort131
+```
+
 ## Reproduce
 
 ```bash

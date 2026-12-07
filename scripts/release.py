@@ -128,6 +128,8 @@ def update_changelog(text: str, version: str, date: str, entries: list[Entry]) -
 VERSION_SITES: list[tuple[str, re.Pattern[str]]] = [
     ("v2/whispy2/Cargo.toml", re.compile(r'^\[package\]\nname = "whispy2"\nversion = "([^"]+)"', re.MULTILINE)),
     ("v2/Cargo.lock", re.compile(r'^name = "whispy2"\nversion = "([^"]+)"', re.MULTILINE)),
+    # The lockfile Intel Macs build with (issue #89, packaging/macos-v2/intel_ort.sh).
+    ("packaging/macos-v2/intel-ort.lock", re.compile(r'^name = "whispy2"\nversion = "([^"]+)"', re.MULTILINE)),
     # The menu demo's header and its grey version line (#50).
     (
         "website/index.html",

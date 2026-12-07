@@ -8,7 +8,10 @@ publish.workspace = true
 # Every dependency is justified in openspec/changes/archive/*-v2-engines-and-bench/proposal.md ("Cost").
 [dependencies]
 # Parakeet runs on ONNX Runtime, CPU provider only (CoreML took the machine down in V1).
-ort = { version = "=2.0.0-rc.10", default-features = false, features = ["std", "download-binaries", "copy-dylibs"] }
+# ONNX Runtime 1.31 (issue #89: a third less CPU than 1.22). Intel Macs keep rc.10
+# (ONNX Runtime 1.22, no Intel macOS build after 1.23): packaging/macos-v2/intel_ort.sh
+# swaps this exact line for theirs, so keep it on one line.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "copy-dylibs", "tls-rustls"] }
 # The exact WebRTC VAD the V1 gates were calibrated on (aggressiveness 2, 30 ms frames).
 webrtc-vad = "=0.4.0"
 # FFT for the NeMo log-mel features Parakeet expects.

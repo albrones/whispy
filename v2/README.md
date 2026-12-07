@@ -37,7 +37,12 @@ Check it out next to this repository and install it once
 run `WHISPY_V1_PYTHON=../../whispy-v1/.venv/bin/python cargo run --release --bin banc`.
 
 The first build downloads ONNX Runtime's prebuilt library (the `ort` crate)
-and compiles whisper.cpp (needs `cmake`). At run time nothing leaves the Mac:
+and compiles whisper.cpp (needs `cmake`). ONNX Runtime is 1.31 (`ort`
+2.0.0-rc.15), except on Intel Macs, which keep 1.22 (`ort` 2.0.0-rc.10):
+ONNX Runtime ships no Intel macOS build after 1.23. There,
+`packaging/macos-v2/build_bundle.sh` builds through
+`packaging/macos-v2/intel_ort.sh`, which swaps in that `ort` line and its
+lockfile for the build (issue #89). At run time nothing leaves the Mac:
 the models are the files already downloaded, and the V1 replay runs with
 `HF_HUB_OFFLINE=1`.
 

@@ -23,7 +23,12 @@ echo -e "${YELLOW}=== Whispy V2.app build ===${NC}"
 
 # 1. Release build.
 echo -e "${YELLOW}Building whispy2 (cargo, release)...${NC}"
-(cd "$REPO_ROOT/v2" && cargo build --release -p whispy2)
+# Intel Macs build with the ONNX Runtime they keep (issue #89, intel_ort.sh).
+if [ "$(uname -m)" = "x86_64" ]; then
+    "$SCRIPT_DIR/intel_ort.sh" cargo build --release --locked -p whispy2
+else
+    (cd "$REPO_ROOT/v2" && cargo build --release -p whispy2)
+fi
 [ -x "$TARGET_DIR/$BIN_NAME" ] || die "$TARGET_DIR/$BIN_NAME not found after build."
 
 # 1b. The app icon, committed (rendered once from website/assets/logo.svg).
