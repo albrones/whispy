@@ -1,4 +1,4 @@
-.PHONY: help install reinstall app test lint format check docs uninstall clean
+.PHONY: help install lock reinstall app test lint format check docs uninstall clean
 
 UNAME := $(shell uname -s)
 VENV := .venv
@@ -34,10 +34,18 @@ endif
 
 # The repository tooling (release versioning, the docs generator, the guards
 # of the website, docs and install scripts) is plain Python with pytest.
-install: ## Create the tooling venv (pytest, ruff)
+install: ## Create the tooling venv (pytest, ruff) from the hash-locked requirements-dev.lock
 	python3 -m venv $(VENV)
-	$(PIP) install --upgrade pip
-	$(PIP) install -r requirements-dev.txt
+	$(PIP) install --require-hashes -r requirements-dev.lock
+
+# requirements-dev.txt lists what the tooling needs; requirements-dev.lock pins
+# every package, direct and transitive, with its SHA-256 hashes (issue #90).
+# Regenerate both locks after editing requirements-dev.txt; needs uv.
+lock: ## Re-pin requirements-dev.lock and the CI pip-audit lock (hashes included)
+	uv pip compile requirements-dev.txt --universal --python-version 3.11 --only-binary :all: \
+		--generate-hashes --custom-compile-command "make lock" -o requirements-dev.lock
+	uv pip compile .github/supply-chain/pip-audit.in --python-version 3.12 --python-platform x86_64-manylinux_2_28 \
+		--only-binary :all: --generate-hashes --custom-compile-command "make lock" -o .github/supply-chain/pip-audit.lock
 
 test: ## Run the Rust tests and the tooling tests
 	cd v2 && cargo test --release

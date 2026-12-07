@@ -21,9 +21,9 @@ jobs:
           python-version: "3.12"
 
       - name: Install ruff
-        # Pinned to match .pre-commit-config.yaml and requirements-dev.txt so
-        # `format --check` is deterministic.
-        run: pip install "ruff==0.15.21"
+        # From the hash-locked requirements-dev.lock, so `format --check` runs
+        # the ruff pinned there and every wheel is checked against its hash.
+        run: pip install --require-hashes -r requirements-dev.lock
 
       - name: Ruff lint
         run: ruff check .
@@ -48,7 +48,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install the test tools
-        run: pip install -r requirements-dev.txt
+        run: pip install --require-hashes -r requirements-dev.lock
 
       - name: Run the tooling tests
         run: pytest -v --tb=short

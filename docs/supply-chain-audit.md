@@ -213,3 +213,63 @@ Run locally from `v2/`:
 cargo deny --locked check          # what the CI job runs
 cargo audit                        # same RustSec database, other tool
 ```
+
+# Python tooling supply-chain audit
+
+Audit of the Python side made for issue #90 on 2026-12-07, after the
+DevGating campaign (Island, 2026-12-02): eight PyPI packages, in pairs of a
+front package and a helper, whose payload only decrypts once a module of
+`requests` is loaded, so analysis sandboxes see nothing.
+
+Whispy itself is Rust; Python is repository tooling only
+(`scripts/release.py`, `scripts/build_docs.py`, the pytest guards). Those
+scripts use the standard library alone; the third-party packages are the
+test and lint tools of `requirements-dev.txt`. The audit was read-only:
+nothing was installed, the dependency tree was resolved from PyPI metadata
+(`uv pip compile --only-binary :all:`, wheels only, so no build script ran)
+and the versions were checked against OSV, the database pip-audit reads.
+
+## Summary
+
+| Check | Result |
+|-------|--------|
+| Direct dependencies | 4: `pytest`, `pytest-timeout`, `ruff` (exact pin), `pre-commit` |
+| Transitive dependencies | 14 for Python ≥ 3.11 (18 packages locked in all) |
+| DevGating packages (`webreader`, `pafer`, `resion`, `pafex`, `colook`, `basic-crypt`, `mailreader`, `confext`) | **None**, in the tree or in the local tooling venv; no `py_abi2-log.pth` / `py_log2` launcher found |
+| Pinning before this change | Floors only (`pytest>=7.0`…) except `ruff`; no lock, no hashes: each install took the newest release of every package |
+| Known vulnerabilities | **None** in the locked versions. On Python 3.10 the resolver falls back to `filelock` 4.1.0, which has 44 advisories (fixed in 4.3.0, which needs Python ≥ 3.11) |
+
+## What changes
+
+- **`requirements-dev.lock`**: every package, direct and transitive,
+  pinned with its SHA-256 hashes, for Python ≥ 3.11 on macOS, Linux and
+  Windows. `requirements-dev.txt` stays the list of what the tooling needs;
+  `make lock` regenerates the lock from it (needs `uv`).
+- **Installs go through the lock with `--require-hashes`**: `make install`
+  and both Python jobs of `ci.yml`. pip then refuses a package whose
+  archive does not match its recorded hash, or any package not in the lock.
+- **The tooling needs Python ≥ 3.11**, to stay off the vulnerable
+  `filelock` 4.1.0.
+- **`pip-audit` job in `supply-chain.yml`**: fails on a known vulnerability
+  or a locked package without a hash, on every pull request and weekly.
+  pip-audit is itself installed from a hash-locked file
+  (`.github/supply-chain/pip-audit.lock`) and audits that file too.
+- **`tests/test_python_lock.py`**: fails when the lock misses a package of
+  `requirements-dev.txt` or disagrees with its exact pins, when a pin has no
+  hash or does not come from PyPI, and when a DevGating package appears.
+
+## Not covered
+
+- **`pre-commit` hooks** (`.pre-commit-config.yaml`) are pinned by git tag,
+  not commit, and install their own dependencies (`ruamel.yaml` for
+  `check-yaml`) without hashes. They only run on a developer's machine after
+  `pre-commit install`; pinning `rev` to commit SHAs would close it.
+- **The interpreter and pip themselves** come from the system or
+  `actions/setup-python`, outside the lock.
+
+Run locally:
+
+```bash
+make lock                                     # re-pin both locks after editing requirements-dev.txt
+pip-audit --strict --require-hashes --disable-pip -r requirements-dev.lock   # what the CI job runs
+```

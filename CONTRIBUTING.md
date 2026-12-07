@@ -18,7 +18,9 @@ cd whispy
 You need Rust (<https://rustup.rs>) and cmake. On Linux, also the build libraries the
 installer lists (a C/C++ toolchain, clang, pkg-config, the ALSA, xkbcommon and OpenSSL headers:
 see the [install guide](https://whispy-dun.vercel.app/docs/install.html)). For the
-tooling tests, `make install` creates a `.venv` with pytest and ruff.
+tooling tests, `make install` creates a `.venv` with pytest and ruff (Python 3.11 or newer),
+installed from `requirements-dev.lock` with their hashes checked. After editing
+`requirements-dev.txt`, `make lock` (needs [uv](https://docs.astral.sh/uv/)) re-pins the lock.
 
 ## Trying a change in the real app
 
@@ -53,6 +55,7 @@ around it:
 | `tests/test_docs.py` | README, CHANGELOG and docs facts that must not drift |
 | `tests/test_docs_site.py` | generated docs freshness, determinism, troubleshooting and config reference |
 | `tests/test_docs_widgets.py` | the config builder's logic (through node when available) |
+| `tests/test_python_lock.py` | `requirements-dev.lock`: in sync with `requirements-dev.txt`, every pin hashed, no DevGating package |
 
 ## Regenerating the docs
 
