@@ -1,8 +1,10 @@
 name: Supply chain
 
-# Supply-chain checks of the Rust workspace (issue #75, report in
-# docs/supply-chain-audit.md): known vulnerabilities (RustSec), licenses,
-# crate sources and banned crates, as configured in v2/deny.toml.
+# Supply-chain checks, report in docs/supply-chain-audit.md:
+# - the Rust workspace (issue #75): known vulnerabilities (RustSec),
+#   licenses, crate sources and banned crates, as configured in v2/deny.toml;
+# - the Python tooling (issue #90): known vulnerabilities and missing hashes
+#   in requirements-dev.lock, through pip-audit.
 #
 # Runs on every pull request, weekly (an advisory published after a merge is
 # caught without a code change) and by hand. A known vulnerability fails the
@@ -39,3 +41,30 @@ jobs:
           manifest-path: v2/Cargo.toml
           command: check ${{ matrix.checks }}
           arguments: --locked
+
+  # The Python tooling (issue #90, report in docs/supply-chain-audit.md):
+  # requirements-dev.lock pins every package with its SHA-256 hashes. The job
+  # fails when a package has a known vulnerability (PyPI advisories and OSV)
+  # or when a locked package has no hash. pip-audit itself is installed from
+  # its own hash-locked file, so the checker cannot drift either.
+  pip-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pip-audit (hash-locked)
+        run: python -m pip install --require-hashes -r .github/supply-chain/pip-audit.lock
+
+      # --disable-pip reads the lock as is (no resolution, nothing installed);
+      # --require-hashes fails on any package without a hash; --strict fails
+      # when a package cannot be audited.
+      - name: Audit the tooling lock
+        run: pip-audit --strict --require-hashes --disable-pip -r requirements-dev.lock
+
+      - name: Audit pip-audit's own lock
+        run: pip-audit --strict --require-hashes --disable-pip -r .github/supply-chain/pip-audit.lock

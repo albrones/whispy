@@ -1,7 +1,9 @@
 # Repository tooling (see pyproject.toml): tests and lint.
+# Installs go through requirements-dev.lock (every package pinned with its
+# hashes); run `make lock` after editing this file.
 pytest>=7.0
 pytest-timeout>=2.3
 # Exact, not a floor: CI runs `ruff format --check` and a newer ruff formats
-# differently. Bump this, .pre-commit-config.yaml and ci.yml together.
+# differently. Bump this and .pre-commit-config.yaml together, then `make lock`.
 ruff==0.15.21
 pre-commit>=3.0
