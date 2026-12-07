@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.7.0] — 2026-12-07
+
+### Features
+
+- **v2:** Whispy uses a third less CPU with ONNX Runtime 1.31 (#89) (#92)
+
 ## [2.6.4] — 2026-12-03
 
 ### Fixes
