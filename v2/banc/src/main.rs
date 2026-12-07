@@ -55,7 +55,7 @@ fn main() -> ExitCode {
 fn usage() -> &'static str {
     "usage: banc [--skip-v1]\n       banc --labelled [dir]   (criterion 3 on your labelled clips, default ~/.whispy/bench)\n       banc --trial [--since YYYY-MM-DD] [--journal PATH] [--v1-log-dir DIR]   (the trial report, default ~/.whispy/v2/dictations.jsonl and $HOME)
        banc --transcribe <parakeet|whisper> <raw|gated|louder|padded> <clip.wav>...
-       banc --pipeline <clip.wav>...   (the app's default pipeline, fallback and numbers in digits included: file, seconds, engine, text)
+       banc --pipeline [--noise <amplitude> --seed <n>] <clip.wav>...   (the app's default pipeline, fallback and numbers in digits included: file, seconds, engine, text; --noise adds a seeded uniform noise to every clip, for the noisy passes of v2/bench/experiments/local-dictation/noisy_runs.sh)
        banc --streaming   (type while speaking: one block vs pieces cut at pauses vs the rolling Streamer, on the references and your labelled clips; commit delay, stop latency, pass cost; 180 s memory)\n\n\
      Env: WHISPY_LOST_DIR (default ~/.whispy/lost), WHISPY_LABELLED_DIR (default ~/.whispy/bench), WHISPY_V1_PYTHON (default <repo>/.venv/bin/python),\n     \
      WHISPY_PARAKEET_DIR, WHISPY_WHISPER_MODEL (default: the files V1 and Jarvis already downloaded)."
@@ -280,7 +280,24 @@ fn transcribe_files(args: &[String]) -> Result<ExitCode, String> {
 /// Each clip through the default pipeline, as a whole dictation's stop runs it
 /// (fallback, gates and numbers in digits included). The first clip is
 /// transcribed once before the timed pass, so the models are warm.
-fn pipeline_files(files: &[String]) -> Result<ExitCode, String> {
+/// `--noise <amplitude> --seed <n>` first adds to every clip a uniform noise
+/// in ±amplitude, the same for the same seed (issue #89).
+fn pipeline_files(args: &[String]) -> Result<ExitCode, String> {
+    let (noise, files) = match args {
+        [flag, amplitude, seed_flag, seed, files @ ..]
+            if flag == "--noise" && seed_flag == "--seed" =>
+        {
+            let amplitude: f32 = amplitude
+                .parse()
+                .map_err(|_| format!("--noise takes an amplitude, not {amplitude:?}"))?;
+            let seed: u64 = seed
+                .parse()
+                .map_err(|_| format!("--seed takes a whole number, not {seed:?}"))?;
+            (Some((amplitude, seed)), files)
+        }
+        [flag, ..] if flag == "--noise" => return Err(usage().to_string()),
+        files => (None, files),
+    };
     let Some(first) = files.first() else {
         return Err(usage().to_string());
     };
@@ -291,7 +308,12 @@ fn pipeline_files(files: &[String]) -> Result<ExitCode, String> {
         started.elapsed().as_secs_f64()
     );
     let read = |file: &String| {
-        whispy_core::audio::read_wav(std::path::Path::new(file)).map_err(|error| error.to_string())
+        let mut samples = whispy_core::audio::read_wav(std::path::Path::new(file))
+            .map_err(|error| error.to_string())?;
+        if let Some((amplitude, seed)) = noise {
+            add_noise(&mut samples, amplitude, seed);
+        }
+        Ok::<_, String>(samples)
     };
     pipeline
         .transcribe(&read(first)?)
@@ -317,4 +339,37 @@ fn pipeline_files(files: &[String]) -> Result<ExitCode, String> {
     }
     // SAFETY: `_exit` takes no pointers and never returns.
     unsafe { libc::_exit(0) }
+}
+
+/// Adds a uniform noise in ±`amplitude` to `samples`, from a xorshift64
+/// generator seeded by `seed`: the same seed gives the same noise.
+fn add_noise(samples: &mut [f32], amplitude: f32, seed: u64) {
+    let mut state = seed
+        .wrapping_mul(6_364_136_223_846_793_005)
+        .wrapping_add(1_442_695_040_888_963_407)
+        | 1;
+    for sample in samples {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        let unit = (state >> 11) as f32 / (1u64 << 53) as f32; // [0, 1)
+        *sample += amplitude * (2.0 * unit - 1.0);
+    }
+}
+
+#[cfg(test)]
+mod noise_tests {
+    use super::add_noise;
+
+    #[test]
+    fn the_same_seed_gives_the_same_noise_within_the_amplitude() {
+        let (mut a, mut b, mut c) = (vec![0.0f32; 1000], vec![0.0f32; 1000], vec![0.0f32; 1000]);
+        add_noise(&mut a, 1e-5, 3);
+        add_noise(&mut b, 1e-5, 3);
+        add_noise(&mut c, 1e-5, 4);
+        assert_eq!(a, b);
+        assert_ne!(a, c);
+        assert!(a.iter().all(|v| v.abs() <= 1e-5));
+        assert!(a.iter().any(|v| *v != 0.0));
+    }
 }

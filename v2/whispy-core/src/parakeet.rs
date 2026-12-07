@@ -222,6 +222,43 @@ fn words_of(spelled: &[(char, usize)], tokens: &[Emitted], duration_s: f32) -> V
 /// Memory settings measured on a 180 s dictation (v2/bench/REPORT.md):
 /// ONNX Runtime's defaults peaked at 1.67 GB; without memory patterns and
 /// weight prepacking, initializers outside the arena, 1.09 GB, same text.
+///
+/// Intel Macs stay on `ort` 2.0.0-rc.10 (ONNX Runtime 1.22): ONNX Runtime
+/// publishes no Intel macOS build after 1.23, and `ort` rc.15 has none
+/// (issue #89, packaging/macos-v2/intel_ort.sh). Every other target runs
+/// `ort` 2.0.0-rc.15 (ONNX Runtime 1.31). The two differ only in the calls below.
+#[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
+fn session(path: &Path) -> Result<Session, Error> {
+    let loading = |error: String| Error::Inference(format!("loading {}: {error}", path.display()));
+    static ENVIRONMENT: std::sync::OnceLock<ort::environment::Environment> =
+        std::sync::OnceLock::new();
+    let environment = match ENVIRONMENT.get() {
+        Some(environment) => environment,
+        None => {
+            let built = ort::init().build()?;
+            ENVIRONMENT.get_or_init(|| built)
+        }
+    };
+    // Each step on its own: `ort` rc.15's builder error carries the builder.
+    let builder = Session::builder(environment)?;
+    let builder = builder
+        .with_optimization_level(GraphOptimizationLevel::Level3)
+        .map_err(|error| loading(error.to_string()))?;
+    let builder = builder
+        .with_memory_pattern(false)
+        .map_err(|error| loading(error.to_string()))?;
+    let builder = builder
+        .with_prepacking(false)
+        .map_err(|error| loading(error.to_string()))?;
+    let mut builder = builder
+        .with_device_allocated_initializers()
+        .map_err(|error| loading(error.to_string()))?;
+    builder
+        .commit_from_file(path)
+        .map_err(|error| loading(error.to_string()))
+}
+
+#[cfg(all(target_os = "macos", target_arch = "x86_64"))]
 fn session(path: &Path) -> Result<Session, Error> {
     let loading = |error: String| Error::Inference(format!("loading {}: {error}", path.display()));
     Session::builder()?
@@ -233,19 +270,26 @@ fn session(path: &Path) -> Result<Session, Error> {
         .map_err(|error| loading(error.to_string()))
 }
 
+/// The input's name and its tensor shape, under either `ort` (see [`session`]).
+#[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
+fn input_shape(session: &Session, name: &str) -> Option<Option<Vec<i64>>> {
+    let input = session.inputs().iter().find(|input| input.name() == name)?;
+    Some(input.dtype().tensor_shape().map(|shape| shape.to_vec()))
+}
+
+#[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+fn input_shape(session: &Session, name: &str) -> Option<Option<Vec<i64>>> {
+    let input = session.inputs.iter().find(|input| input.name == name)?;
+    Some(input.input_type.tensor_shape().map(|shape| shape.to_vec()))
+}
+
 fn state_shape(session: &Session, name: &str) -> Result<Vec<i64>, Error> {
-    let input = session
-        .inputs
-        .iter()
-        .find(|input| input.name == name)
+    let shape = input_shape(session, name)
         .ok_or_else(|| {
             Error::Inference(format!(
                 "decoder has no input {name}; is this the Parakeet TDT decoder_joint model?"
             ))
-        })?;
-    let shape = input
-        .input_type
-        .tensor_shape()
+        })?
         .ok_or_else(|| Error::Inference(format!("decoder input {name} is not a tensor")))?;
     // [layers, batch (dynamic), hidden]: a batch of one.
     Ok(shape

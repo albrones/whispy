@@ -75,6 +75,20 @@ jobs:
       - name: Clippy
         run: cargo clippy --release --locked --all-targets -- -D warnings
 
+      # Intel Macs keep ort 2.0.0-rc.10 (ONNX Runtime 1.22): no ONNX Runtime
+      # after 1.23 ships for them (issue #89). Built from this Apple Silicon
+      # runner, with the Intel lockfile, as packaging/macos-v2/build_bundle.sh
+      # builds on an Intel Mac.
+      - name: Intel build (ort 2.0.0-rc.10)
+        run: |
+          rustup target add x86_64-apple-darwin
+          ../packaging/macos-v2/intel_ort.sh cargo clippy --release --locked -p whispy2 -p whispy-core --target x86_64-apple-darwin -- -D warnings
+          ../packaging/macos-v2/intel_ort.sh cargo build --release --locked -p whispy2 --target x86_64-apple-darwin
+          ../packaging/macos-v2/intel_ort.sh cargo tree --locked -e normal -i ort --target x86_64-apple-darwin | head -n 1 | grep -x "ort v2.0.0-rc.10"
+          cargo tree --locked -e normal -i ort --target aarch64-apple-darwin | head -n 1 | grep -x "ort v2.0.0-rc.15"
+          cargo tree --locked -e normal -i ort --target x86_64-unknown-linux-gnu | head -n 1 | grep -x "ort v2.0.0-rc.15"
+          git diff --exit-code -- Cargo.lock whispy-core/Cargo.toml
+
   # Whispy V2 under Linux: the app (`whispy2`, its X11/Wayland layer) and the
   # core. The bench (`banc`) measures macOS memory and is not built here.
   v2-linux:

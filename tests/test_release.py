@@ -39,12 +39,15 @@ def _git(root: Path, *args: str) -> str:
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
     """A checkout shaped like Whispy's, tagged v2.0.0."""
-    for rel in ("v2/whispy2", "website"):
+    for rel in ("v2/whispy2", "website", "packaging/macos-v2"):
         (tmp_path / rel).mkdir(parents=True)
     (tmp_path / "v2/whispy2/Cargo.toml").write_text(
         '[package]\nname = "whispy2"\nversion = "2.0.0"\nedition = "2021"\n'
     )
     (tmp_path / "v2/Cargo.lock").write_text(
+        '[[package]]\nname = "whispy-core"\nversion = "0.1.0"\n\n[[package]]\nname = "whispy2"\nversion = "2.0.0"\n'
+    )
+    (tmp_path / "packaging/macos-v2/intel-ort.lock").write_text(
         '[[package]]\nname = "whispy-core"\nversion = "0.1.0"\n\n[[package]]\nname = "whispy2"\nversion = "2.0.0"\n'
     )
     (tmp_path / "website/index.html").write_text(
