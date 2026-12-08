@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.8.0] — 2026-12-08
+
+### Features
+
+- **v2:** paste with a native ⌘V and leave the text on the clipboard (#94)
+
 ## [2.7.0] — 2026-12-07
 
 ### Features
