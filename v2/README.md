@@ -108,7 +108,7 @@ scrolls while V2 records or transcribes. Then, in any app, with the trigger key
   rewritten. The stopping press hears
   what is not typed yet once more, in its context, and types it (bench: p95
   0.6 s). Text goes through the same paste (or typing) as a whole dictation, so
-  the clipboard is put back after each insertion. If the 5-minute watchdog
+  the clipboard holds the last passage inserted. If the 5-minute watchdog
   stops the dictation, the whole text goes to the clipboard; if a passage could
   not be typed, the stop inserts the whole text again rather than lose it. Hold
   mode is never typed live: the key is held meanwhile. The log holds one line
@@ -137,7 +137,7 @@ line (« ●  Ready », « Recording », « Transcribing… », or the last prob
 permission alert; it opens the right Privacy pane), then under **SETTINGS**:
 
 - **Copy to clipboard** — on: the text is pasted through the clipboard (⌘V)
-  and the previous clipboard is put back; off: the text is typed (key events
+  and stays there afterwards; off: the text is typed (key events
   Whispy posts with no modifier, so a key still held cannot change a
   character) and the clipboard is not touched;
 - **Toggle mode** — the mode above;
@@ -183,7 +183,7 @@ identity does not change:
 |---|---|---|
 | Input Monitoring | reading the trigger key (a listen-only event tap) | the menu says « The trigger key is not available… » |
 | Microphone | recording | macOS asks at the first dictation |
-| Accessibility | pasting (System Events presses ⌘V) or typing (posted key events) | the menu says « macOS refused the paste… »; a pasted text stays on the clipboard |
+| Accessibility | pasting (a posted ⌘V) or typing (posted key events) | the menu says « macOS refused the paste… »; a pasted text stays on the clipboard |
 
 With Fn as the trigger, set **Keyboard → « Press 🌐 key to » → Do Nothing**:
 otherwise every Fn tap also opens the emoji picker or switches the input
@@ -207,7 +207,7 @@ printf 'status\n' | nc -U ~/.whispy/v2/control.sock
 # {"state":"idle","models_loaded":true,"yielded":false,"last_problem":null,"trigger_mode":"hold","lang":"en","level":0.000}
 printf 'start\n'  | nc -U ~/.whispy/v2/control.sock   # like pressing the trigger down
 printf 'stop\n'   | nc -U ~/.whispy/v2/control.sock   # like releasing it (always a hold)
-printf 'toggle\n' | nc -U ~/.whispy/v2/control.sock   # like one Toggle-mode press
+printf 'toggle\n' | nc -U ~/.whispy/v2/control.sock   # like one Toggle-mode press and release
 printf 'last\n'   | nc -U ~/.whispy/v2/control.sock   # {"text":"…"}: the last dictation, or null
 whispy2 send status                                   # the same, without nc
 ```
@@ -245,9 +245,12 @@ dictation, if any, is inserted. V1 itself is not touched.
   inserting it into whatever is focused by then.
 - In hold mode, the trigger used as a modifier (Fn+Delete, Fn+arrow) cancels
   the dictation it started; in toggle mode, typing never cancels one.
-- Insertion is V1's: with Copy to clipboard on, text on the clipboard through
-  `pbcopy` with a UTF-8 locale, ⌘V by System Events, previous clipboard
-  restored after 150 ms; off, each character is a key event
+- Insertion: with Copy to clipboard on, text on the clipboard through
+  `pbcopy` with a UTF-8 locale, then ⌘V posted from a private event source
+  with the Command flag alone; the text stays on the clipboard (#87: V1's
+  System Events paste and its restore of the previous clipboard 150 ms later
+  cost about 0.35 s per insertion). The ⌘V is the key at V's place in QWERTY
+  and AZERTY; a Dvorak layout would read it as ⌘K. Off, each character is a key event
   carrying it as a Unicode string, posted with empty modifier flags from a
   private event source: a held Right Option (the toggle's stop) no longer
   turns « a » into « å » (#77).
@@ -266,8 +269,21 @@ cargo test --release -p whispy2 --test latency -- --ignored --nocapture
 2026-10-25, M1 Pro, macOS 26.5, 43 dictations of 6.5–6.8 s (two reference sentences
 back to back): **p50 0.31 s, p95 0.32 s, max 0.32 s** (target p95 < 1.5 s); the
 first dictation after loading 0.32 s (2026-10-17, before Parakeet's 0.25 s frame:
-p95 0.37 s). The real paste adds `pbpaste` + `pbcopy`
-(~0.01 s each) and `osascript` (~0.06 s to start, plus System Events' keystroke).
+p95 0.37 s). The real paste adds `pbcopy` (~0.01 s) and the posted ⌘V.
+
+**Paste time, before and after #87** (the app's own log,
+`~/.whispy/v2/whispy2.log`, Copy to clipboard on, one M1 Pro). The `banc`
+bench measures transcription only, so the paste is read from the log: each
+`stream typed: … in Xs` line is one passage pasted while speaking, each
+`stop: … typed=… in Xs total=Ys` line the stop's paste and its whole delay.
+
+| Build | Passages pasted while speaking (median) | Stop's paste (median) | Stop's whole delay (median) |
+|-------|------|------|------|
+| Before: System Events ⌘V + restore 150 ms later (2.6.4, 2.7.0; 2026-12-03 → 12-08) | 0.34 s (1,245) | 0.35 s (60) | 0.64 s (60) |
+| After: native ⌘V, no restore (branch builds, 2026-12-04 and 12-08) | 0.02 s (40) | 0.02 s (1) | 0.29 s (1) |
+
+The paste is about 0.33 s faster. The stop's whole delay after rests on a
+single stop for now; the release's own log will add to it.
 
 ### Under Linux
 

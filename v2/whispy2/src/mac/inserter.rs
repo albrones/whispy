@@ -1,10 +1,13 @@
-//! Text into the frontmost app, the way V1 does it (`hardware/injection.py`):
-//! the text goes on the clipboard, `osascript` has System Events press ⌘V,
-//! then the previous clipboard is put back.
+//! Text into the frontmost app: the text goes on the clipboard through
+//! `pbcopy`, then Whispy posts ⌘V itself, from the same private event source
+//! as the typing below, with the Command flag alone (issue #87). The text
+//! stays on the clipboard afterwards: the previous clipboard is not put back,
+//! so no wait is needed for a slow app to read the text first. Before #87,
+//! `osascript` had System Events press ⌘V and the previous clipboard came
+//! back 150 ms later: about 0.35 s per insertion.
 //!
-//! System Events is Apple-signed, so it may post the keystroke when the app
-//! that launched whispy2 has Accessibility; the text itself is data on
-//! `pbcopy`'s stdin, never part of a script.
+//! Posting key events needs Accessibility, the permission the typing already
+//! asks for; the text itself is data on `pbcopy`'s stdin.
 //!
 //! With "Copy to clipboard" off (V1's `copy_to_clipboard: false`) the text is
 //! typed instead and the clipboard is not touched. Whispy posts the key events
@@ -17,8 +20,6 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::thread;
-use std::time::Duration;
 
 use core_graphics::event::{CGEvent, CGEventFlags, CGEventTapLocation, CGKeyCode};
 use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
@@ -26,14 +27,6 @@ use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
 use crate::controller::Inserter;
 use crate::i18n::{fill, Text};
 use crate::machine::Delivery;
-
-const PASTE_SCRIPT: &str =
-    r#"tell application "System Events" to keystroke "v" using command down"#;
-/// The Apple-event error when System Events may not type (errAEEventNotPermitted);
-/// matched by number, the message is localised.
-const KEYSTROKE_NOT_PERMITTED: &str = "1002";
-/// Time for the target app to read the pasted text before the clipboard is restored.
-const CLIPBOARD_RESTORE_DELAY: Duration = Duration::from_millis(150);
 
 /// Delivers through the clipboard or, when `typed` is set, by typing. `typed`
 /// is shared so the menu can flip it for the next dictation without a restart.
@@ -58,6 +51,8 @@ pub enum Stroke {
 /// kVK_Return and kVK_Tab.
 const RETURN_KEY: CGKeyCode = 36;
 const TAB_KEY: CGKeyCode = 48;
+/// kVK_ANSI_V: the key of « v » in QWERTY and AZERTY (Dvorak puts « k » there).
+const V_KEY: CGKeyCode = 9;
 /// The key the Unicode strokes are posted on; the string replaces its character.
 const CARRIER_KEY: CGKeyCode = 0;
 
@@ -84,24 +79,6 @@ fn accessibility_refused(text: Text, detail: &str) -> String {
     fill(text, &[("detail", detail)])
 }
 
-/// Starts System Events and passes macOS's Apple-event check ahead of the
-/// first paste. Cold, the first paste after a launch took 4.6 s against
-/// 0.5–0.6 s after it (2026-11-04): with a launch per login, that one slow
-/// dictation a day was enough to break the trial's latency p95. Runs on its
-/// own thread; a failure here shows again, with its message, at the paste.
-pub fn warm_up() {
-    let spawned = thread::Builder::new()
-        .name("whispy2-paste-warm-up".into())
-        .spawn(|| {
-            let _ = Command::new("osascript")
-                .args(["-e", r#"tell application "System Events" to get name"#])
-                .output();
-        });
-    if let Err(error) = spawned {
-        crate::log::line(&format!("paste warm-up not started: {error}"));
-    }
-}
-
 impl Inserter for PasteInserter {
     fn deliver(&mut self, text: &str, delivery: Delivery) -> Result<(), String> {
         if delivery == Delivery::Clipboard {
@@ -110,30 +87,34 @@ impl Inserter for PasteInserter {
         if self.typed.load(Ordering::Relaxed) {
             return type_text(text);
         }
-        // ponytail: plain text only — rich text or an image on the clipboard
-        // comes back as its plain-text form, or not at all (as in V1).
-        let previous = paste_board()?;
         copy(text.as_bytes())?;
-        let pasted = Command::new("osascript")
-            .args(["-e", PASTE_SCRIPT])
-            .output()
-            .map_err(|error| format!("osascript could not run: {error}"))?;
-        if !pasted.status.success() {
-            let detail = String::from_utf8_lossy(&pasted.stderr).trim().to_string();
-            // The text stays on the clipboard, for the user to paste by hand.
-            if detail.contains(KEYSTROKE_NOT_PERMITTED) {
-                return Err(accessibility_refused(
-                    Text::AlertAccessibilityRefusedPaste,
-                    &detail,
-                ));
-            }
-            return Err(format!(
-                "the paste failed; the text is on the clipboard. ({detail})"
-            ));
-        }
-        thread::sleep(CLIPBOARD_RESTORE_DELAY);
-        copy(&previous)
+        // The text stays on the clipboard, pasted or not: the user can paste it by hand.
+        paste()
     }
+}
+
+/// Presses ⌘V in the frontmost app: key down and up on V, from a private
+/// source with the Command flag alone, so a key the user still holds (Right
+/// Option, the toggle's stop) does not join in.
+fn paste() -> Result<(), String> {
+    // SAFETY: plain CoreGraphics query without arguments (macOS 10.15+).
+    if !unsafe { CGPreflightPostEventAccess() } {
+        return Err(accessibility_refused(
+            Text::AlertAccessibilityRefusedPaste,
+            "posting key events is not allowed",
+        ));
+    }
+    let source = CGEventSource::new(CGEventSourceStateID::Private).map_err(|()| {
+        "the paste failed; the text is on the clipboard. (no event source)".to_string()
+    })?;
+    for is_down in [true, false] {
+        let event = CGEvent::new_keyboard_event(source.clone(), V_KEY, is_down).map_err(|()| {
+            "the paste failed; the text is on the clipboard. (no key event)".to_string()
+        })?;
+        event.set_flags(CGEventFlags::CGEventFlagCommand);
+        event.post(CGEventTapLocation::HID);
+    }
+    Ok(())
 }
 
 /// Types `text` into the frontmost app; the clipboard is left alone. Every
@@ -170,7 +151,7 @@ fn type_text(text: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// `pbcopy` and `pbpaste` decode through the locale; a process started from
+/// `pbcopy` decodes through the locale; a process started from
 /// launchd or Finder has none and falls back to Mac Roman (V1: « ç » became « √ß »).
 fn utf8(command: &mut Command) -> &mut Command {
     command
@@ -194,13 +175,6 @@ fn copy(bytes: &[u8]) -> Result<(), String> {
         return Err(format!("pbcopy exited with {status}"));
     }
     Ok(())
-}
-
-fn paste_board() -> Result<Vec<u8>, String> {
-    let output = utf8(&mut Command::new("pbpaste"))
-        .output()
-        .map_err(|error| format!("pbpaste could not run: {error}"))?;
-    Ok(output.stdout)
 }
 
 #[cfg(test)]
