@@ -207,7 +207,7 @@ printf 'status\n' | nc -U ~/.whispy/v2/control.sock
 # {"state":"idle","models_loaded":true,"yielded":false,"last_problem":null,"trigger_mode":"hold","lang":"en","level":0.000}
 printf 'start\n'  | nc -U ~/.whispy/v2/control.sock   # like pressing the trigger down
 printf 'stop\n'   | nc -U ~/.whispy/v2/control.sock   # like releasing it (always a hold)
-printf 'toggle\n' | nc -U ~/.whispy/v2/control.sock   # like one Toggle-mode press
+printf 'toggle\n' | nc -U ~/.whispy/v2/control.sock   # like one Toggle-mode press and release
 printf 'last\n'   | nc -U ~/.whispy/v2/control.sock   # {"text":"…"}: the last dictation, or null
 whispy2 send status                                   # the same, without nc
 ```
@@ -270,6 +270,20 @@ cargo test --release -p whispy2 --test latency -- --ignored --nocapture
 back to back): **p50 0.31 s, p95 0.32 s, max 0.32 s** (target p95 < 1.5 s); the
 first dictation after loading 0.32 s (2026-10-17, before Parakeet's 0.25 s frame:
 p95 0.37 s). The real paste adds `pbcopy` (~0.01 s) and the posted ⌘V.
+
+**Paste time, before and after #87** (the app's own log,
+`~/.whispy/v2/whispy2.log`, Copy to clipboard on, one M1 Pro). The `banc`
+bench measures transcription only, so the paste is read from the log: each
+`stream typed: … in Xs` line is one passage pasted while speaking, each
+`stop: … typed=… in Xs total=Ys` line the stop's paste and its whole delay.
+
+| Build | Passages pasted while speaking (median) | Stop's paste (median) | Stop's whole delay (median) |
+|-------|------|------|------|
+| Before: System Events ⌘V + restore 150 ms later (2.6.4, 2.7.0; 2026-12-03 → 12-08) | 0.34 s (1,245) | 0.35 s (60) | 0.64 s (60) |
+| After: native ⌘V, no restore (branch builds, 2026-12-04 and 12-08) | 0.02 s (40) | 0.02 s (1) | 0.29 s (1) |
+
+The paste is about 0.33 s faster. The stop's whole delay after rests on a
+single stop for now; the release's own log will add to it.
 
 ### Under Linux
 
