@@ -259,10 +259,13 @@ pub fn dispatch(inputs: &Sender<Input>, updater: Option<&Updater>, request: Requ
 /// One Toggle-mode press. In Toggle mode that is a single trigger press. In
 /// Hold mode it starts when idle and stops when recording, as a hold would: a
 /// press and release pair would be a short press, which Hold discards.
+/// In toggle mode a `toggle` is a whole key stroke, press and release: a
+/// press alone would leave the machine believing the key is still down, and
+/// it would ignore every later press, so the next `toggle` would not stop.
 fn send_toggle(status: &Status, send: &dyn Fn(Event) -> bool) -> bool {
     let now = Instant::now();
     match (status.trigger_mode, status.state) {
-        (TriggerMode::Toggle, _) => send(Event::TriggerDown(now)),
+        (TriggerMode::Toggle, _) => send(Event::TriggerDown(now)) && send(Event::TriggerUp(now)),
         (TriggerMode::Hold, State::Recording { .. }) => {
             send(Event::TriggerUp(release_stamp(status.state, now)))
         }
@@ -477,9 +480,12 @@ mod tests {
     }
 
     #[test]
-    fn toggle_is_one_press_in_toggle_mode() {
+    fn toggle_is_one_stroke_in_toggle_mode() {
         let sent = toggle_sent(TriggerMode::Toggle, State::Idle);
-        assert!(matches!(sent.as_slice(), [Event::TriggerDown(_)]));
+        assert!(matches!(
+            sent.as_slice(),
+            [Event::TriggerDown(_), Event::TriggerUp(_)]
+        ));
         let now = Instant::now();
         let recording = State::Recording {
             mode: Mode::Toggle,
@@ -487,7 +493,28 @@ mod tests {
             started_at: now,
         };
         let sent = toggle_sent(TriggerMode::Toggle, recording);
-        assert!(matches!(sent.as_slice(), [Event::TriggerDown(_)]));
+        assert!(matches!(
+            sent.as_slice(),
+            [Event::TriggerDown(_), Event::TriggerUp(_)]
+        ));
+    }
+
+    /// Issue #87's test run: a second `toggle` left the recording running.
+    #[test]
+    fn a_second_toggle_stops_the_recording_in_toggle_mode() {
+        let mut machine = crate::machine::Machine::new();
+        machine.handle(Event::Settings(TriggerMode::Toggle));
+        for expect_recording in [true, false] {
+            for event in toggle_sent(TriggerMode::Toggle, machine.state()) {
+                machine.handle(event);
+            }
+            assert_eq!(
+                matches!(machine.state(), State::Recording { .. }),
+                expect_recording,
+                "{:?}",
+                machine.state()
+            );
+        }
     }
 
     #[test]
