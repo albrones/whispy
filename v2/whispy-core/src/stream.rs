@@ -81,6 +81,9 @@ pub const LEADING_SILENCE_KEPT_S: f32 = 0.5;
 /// sit in that gap (the bench lost « Euh... ça aurait » between « ça. » and
 /// « été » that way), and it must stay open to be heard again.
 const BOUNDARY_MARGIN_S: f32 = 0.15;
+/// Most words at the start of the open text that [`reheard`] drops as the end
+/// of the typed text heard again.
+const MAX_REHEARD_WORDS: usize = 3;
 
 /// What one pass did. Counts only, never text: it goes to the log.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -295,7 +298,10 @@ impl Streamer {
         let heard = pipeline.transcribe_timed(&self.window)?.unwrap_or_default();
         stats.took_s = started.elapsed().as_secs_f32();
         let in_context = self.context > 0;
-        let first_open = first_after(&heard, seconds(self.context));
+        let mut first_open = first_after(&heard, seconds(self.context));
+        if in_context {
+            first_open += reheard(&heard[..first_open], &heard[first_open..], &self.raw);
+        }
         let open = &heard[first_open..];
         stats.words = open.len();
 
@@ -433,7 +439,9 @@ impl Streamer {
         // alone, and its gates drop silence.
         if self.context > 0 && !open.is_empty() && vad::speech_span(open).carries_speech() {
             let heard = pipeline.transcribe_timed(&self.window)?.unwrap_or_default();
-            let words = &heard[first_after(&heard, seconds(self.context))..];
+            let first_open = first_after(&heard, seconds(self.context));
+            let skip = reheard(&heard[..first_open], &heard[first_open..], &self.raw);
+            let words = &heard[first_open + skip..];
             if !words.is_empty() {
                 return Ok((joined(words), Some(pipeline.primary_name()), true));
             }
@@ -655,6 +663,43 @@ fn context_start(words: &[Word], target_s: f32) -> f32 {
         }
         _ => target_s,
     }
+}
+
+/// How many of the first `open` words are the end of `committed` heard again:
+/// the same audio, not a repetition. Words heard in the context are dropped by
+/// time (see [`first_after`]), but the engine re-times a word from one window
+/// to the next: the last word typed, its end stretched, can have its middle
+/// past the boundary and come back as the first open word (« moins de temps.
+/// Temps. Donc »). Such a word is missing from the end of `context` (the
+/// words this pass heard in the typed audio) and opens `open`. A word the
+/// context still ends with, then said again, is a real repetition and stays.
+/// Case and punctuation are ignored; at most [`MAX_REHEARD_WORDS`].
+fn reheard(context: &[Word], open: &[Word], committed: &str) -> usize {
+    let tail: Vec<String> = committed.split_whitespace().map(bare).collect();
+    let ends_with = |words: &[Word], k: usize| {
+        words.len() >= k
+            && words[words.len() - k..]
+                .iter()
+                .map(|word| bare(&word.text))
+                .eq(tail[tail.len() - k..].iter().cloned())
+    };
+    let longest = MAX_REHEARD_WORDS.min(open.len()).min(tail.len());
+    (1..=longest)
+        .rev()
+        .find(|&k| {
+            tail[tail.len() - k..].iter().all(|word| !word.is_empty())
+                && ends_with(&open[..k], k)
+                && !ends_with(context, k)
+        })
+        .unwrap_or(0)
+}
+
+/// A word without case or punctuation, for comparing two hearings of it.
+fn bare(word: &str) -> String {
+    word.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 #[cfg(test)]
@@ -1465,6 +1510,139 @@ mod tests {
         assert_eq!(finish.lost, None);
         // Heard in context: no call of the full pipeline.
         assert_eq!(calls.lock().unwrap().plain.len(), plain_before);
+    }
+
+    /// The user's dictation: the first pass commits up to « temps. »; the
+    /// next ones, in its context, time « temps. » a little later, so its
+    /// middle falls past the boundary and the time rule alone calls it open.
+    fn reheard_dictation(after: Vec<Word>) -> String {
+        let first = vec![
+            word("tâches", 0.2, 0.6),
+            word("potentiellement", 0.7, 1.4),
+            word("qui", 1.5, 1.6),
+            word("prendraient", 1.7, 2.2),
+            word("moins", 2.3, 2.5),
+            word("de", 2.6, 2.7),
+            word("temps.", 2.8, 3.1),
+            word("Donc", 3.6, 3.8),
+            word("c'est-à-dire", 3.9, 4.4),
+        ];
+        // Times are in the stream's clock: each call gets them in the window's,
+        // which starts where the audio pushed so far minus the window ends.
+        const PASSES: usize = 6;
+        let mut calls = 0;
+        let timed: Timed = Box::new(move |samples| {
+            calls += 1;
+            if calls == 1 {
+                return first.clone();
+            }
+            let pushed_s = 4.6 + 0.6 * (calls - 1).min(PASSES) as f32;
+            let offset = pushed_s - seconds_of(samples.len());
+            after
+                .iter()
+                .filter(|w| w.end_s > offset)
+                .map(|w| word(&w.text, (w.start_s - offset).max(0.0), w.end_s - offset))
+                .collect()
+        });
+        let (mut pipeline, _) = pipeline(timed, no_plain());
+        let mut streamer = Streamer::new();
+        streamer.push(&voiced(4.6));
+        let mut text = pass_now(&mut streamer, &mut pipeline).typed;
+        assert_eq!(
+            text,
+            "tâches potentiellement qui prendraient moins de temps."
+        );
+        assert!((seconds_of(streamer.context) - 3.25).abs() < 1e-3);
+        for _ in 0..PASSES {
+            streamer.push(&voiced(0.6));
+            text.push_str(&pass_now(&mut streamer, &mut pipeline).typed);
+        }
+        text.push_str(&streamer.finish(&mut pipeline).unwrap().typed);
+        text
+    }
+
+    #[test]
+    fn a_word_typed_already_and_heard_again_past_the_boundary_is_not_retyped() {
+        let after = vec![
+            word("tâches", 0.2, 0.6),
+            word("potentiellement", 0.7, 1.4),
+            word("qui", 1.5, 1.6),
+            word("prendraient", 1.7, 2.2),
+            word("moins", 2.3, 2.5),
+            word("de", 2.6, 2.7),
+            // Middle 3.3 s, past the 3.25 s boundary.
+            word("Temps.", 2.9, 3.7),
+            word("Donc", 3.8, 4.0),
+            word("c'est-à-dire", 4.1, 4.6),
+            word("qu'il", 4.7, 4.9),
+            word("serait", 5.0, 5.3),
+            word("possible.", 5.4, 5.9),
+        ];
+        assert_eq!(
+            reheard_dictation(after),
+            "tâches potentiellement qui prendraient moins de temps. \
+             Donc c'est-à-dire qu'il serait possible."
+        );
+    }
+
+    #[test]
+    fn a_word_said_twice_across_the_boundary_is_typed_twice() {
+        // The context hears « temps. » where it was typed, then the speaker
+        // says it again: a real repetition, kept.
+        let after = vec![
+            word("tâches", 0.2, 0.6),
+            word("potentiellement", 0.7, 1.4),
+            word("qui", 1.5, 1.6),
+            word("prendraient", 1.7, 2.2),
+            word("moins", 2.3, 2.5),
+            word("de", 2.6, 2.7),
+            word("temps.", 2.8, 3.1),
+            word("Temps,", 3.6, 3.9),
+            word("donc", 4.0, 4.2),
+            word("c'est-à-dire", 4.3, 4.8),
+            word("possible.", 4.9, 5.4),
+        ];
+        assert_eq!(
+            reheard_dictation(after),
+            "tâches potentiellement qui prendraient moins de temps. \
+             Temps, donc c'est-à-dire possible."
+        );
+    }
+
+    #[test]
+    fn reheard_counts_only_the_committed_end_the_context_lost() {
+        let words = |texts: &[&str]| -> Vec<Word> {
+            texts.iter().map(|text| word(text, 0.0, 0.0)).collect()
+        };
+        let committed = "moins de temps.";
+        // Case and punctuation do not count.
+        assert_eq!(
+            reheard(
+                &words(&["moins", "de"]),
+                &words(&["Temps", "donc"]),
+                committed
+            ),
+            1
+        );
+        assert_eq!(
+            reheard(
+                &words(&["moins"]),
+                &words(&["De", "temps,", "donc"]),
+                committed
+            ),
+            2
+        );
+        // The context still holds it: said again, kept.
+        assert_eq!(
+            reheard(
+                &words(&["de", "temps."]),
+                &words(&["temps", "donc"]),
+                committed
+            ),
+            0
+        );
+        assert_eq!(reheard(&words(&["de"]), &words(&["donc"]), committed), 0);
+        assert_eq!(reheard(&[], &words(&["temps"]), ""), 0);
     }
 
     #[test]
