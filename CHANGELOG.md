@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+**No more repeated word while you speak.** With « Type while speaking », the
+last word of a sentence was sometimes typed again at the start of the next one
+(« moins de temps. Temps. Donc… »). It is now typed once. A word you really
+say twice is still typed twice.
+
 ## [2.8.0] — 2026-12-08
 
 ### Features
