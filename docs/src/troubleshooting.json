@@ -74,6 +74,27 @@
       ]
     },
     {
+      "id": "dictation-stops",
+      "title": "The dictation stops by itself",
+      "os": [
+        "macos",
+        "linux"
+      ],
+      "intro": "Whispy stops recording before you asked it to.",
+      "steps": [
+        {
+          "title": "Read why it stopped",
+          "fix": {
+            "macos": "<p>Each stop writes a <code>recording stopped: …</code> line to <code>~/.whispy/v2/whispy2.log</code>: <em>trigger pressed</em> or <em>trigger released</em> (the key), <em>control socket</em> (<code>whispy2 send stop</code> or <code>toggle</code>), <em>recording limit reached</em> (5 minutes), <em>another key pressed with the trigger</em> (hold mode), <em>the microphone could not be opened</em> or <em>Whispy quit</em>.</p>",
+            "linux": "<p>Each stop writes a <code>recording stopped: …</code> line to <code>~/.whispy/v2/whispy2.log</code>: <em>trigger pressed</em> or <em>trigger released</em> (the key), <em>control socket</em> (your compositor binding or the panel), <em>recording limit reached</em> (5 minutes), <em>another key pressed with the trigger</em> (hold mode), <em>the microphone could not be opened</em> or <em>Whispy quit</em>.</p>"
+          }
+        },
+        {
+          "text": "<p><strong>The trigger is also a key you type with.</strong> In toggle mode any press of the trigger stops the dictation. On macOS, <kbd>Right Option</kbd> also types characters and shortcuts: if the log says <em>trigger pressed</em> when you did not mean it, choose another key in <strong>Settings → Trigger</strong> (see <a href=\"config.html#cfg-trigger\"><code>trigger</code></a>).</p>"
+        }
+      ]
+    },
+    {
       "id": "garbled-text",
       "title": "Text appears garbled / accents wrong",
       "os": [

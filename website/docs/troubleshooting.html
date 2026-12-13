@@ -93,6 +93,16 @@ journalctl --user -u whispy2 -e</code></pre>
 </details>
 <div class="cause-text"><p><strong>The clip was discarded.</strong> A press under 0.3 s, a near-silent clip, or one with under 0.20 s of detected voice is ignored on purpose. <code>~/.whispy/v2/whispy2.log</code> has one line per dictation with its outcome. See <a href="usage.html#model">why short clips are ignored</a>.</p></div>
 </details>
+<details class="symptom" id="dictation-stops">
+<summary>The dictation stops by itself</summary>
+<p>Whispy stops recording before you asked it to.</p>
+<details class="cause">
+<summary>Read why it stopped</summary>
+<div class="fix" data-os="linux"><p>Each stop writes a <code>recording stopped: …</code> line to <code>~/.whispy/v2/whispy2.log</code>: <em>trigger pressed</em> or <em>trigger released</em> (the key), <em>control socket</em> (your compositor binding or the panel), <em>recording limit reached</em> (5 minutes), <em>another key pressed with the trigger</em> (hold mode), <em>the microphone could not be opened</em> or <em>Whispy quit</em>.</p></div>
+<div class="fix" data-os="macos"><p>Each stop writes a <code>recording stopped: …</code> line to <code>~/.whispy/v2/whispy2.log</code>: <em>trigger pressed</em> or <em>trigger released</em> (the key), <em>control socket</em> (<code>whispy2 send stop</code> or <code>toggle</code>), <em>recording limit reached</em> (5 minutes), <em>another key pressed with the trigger</em> (hold mode), <em>the microphone could not be opened</em> or <em>Whispy quit</em>.</p></div>
+</details>
+<div class="cause-text"><p><strong>The trigger is also a key you type with.</strong> In toggle mode any press of the trigger stops the dictation. On macOS, <kbd>Right Option</kbd> also types characters and shortcuts: if the log says <em>trigger pressed</em> when you did not mean it, choose another key in <strong>Settings → Trigger</strong> (see <a href="config.html#cfg-trigger"><code>trigger</code></a>).</p></div>
+</details>
 <details class="symptom" id="garbled-text">
 <summary>Text appears garbled / accents wrong</summary>
 <p>Words arrive, but characters are wrong or missing.</p>
