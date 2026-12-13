@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.8.3] — 2026-12-13
+
+### Fixes
+
+- **v2:** the Language setting is named Interface language (#101)
+
 ## [2.8.2] — 2026-12-13
 
 ### Fixes
