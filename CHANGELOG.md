@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.8.2] — 2026-12-13
+
+### Fixes
+
+- **v2:** Restart relaunches Whispy on macOS (#100)
+
 ## [2.8.1] — 2026-12-11
 
 **No more repeated word while you speak.** With « Type while speaking », the
