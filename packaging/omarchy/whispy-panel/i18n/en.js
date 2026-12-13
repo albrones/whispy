@@ -20,7 +20,7 @@ var TEXTS = {
   "dictation_key": "Dictation key",
   "dictation_key.default": "Omarchy default",
   "model": "Model",
-  "language": "Language",
+  "language": "Dictation language",
   "language.value": "Detected automatically",
   "start_at_login": "Start at login",
   "update.caption": "Installs it, then restarts Whispy",

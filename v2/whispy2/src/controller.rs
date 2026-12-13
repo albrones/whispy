@@ -620,9 +620,10 @@ fn spawn_worker<I: Inserter + 'static>(
                     Some(pipeline)
                 }
                 Err(error) => {
+                    log::line(&format!("models failed: {error}"));
                     let _ = controller.send(Input::ModelsLoaded(Err(i18n::fill(
                         Text::NoteModelsFailed,
-                        &[("error", &error.to_string())],
+                        &[("error", &i18n::core_error(&error))],
                     ))));
                     None
                 }

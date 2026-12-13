@@ -179,15 +179,16 @@ def test_demo_menu_mirrors_the_real_menu(html: str):
     """The animated menu-bar demo may only depict settings that exist.
 
     Model went away with the Whisper backend: Parakeet ships in one size and
-    detects the spoken language itself. Language is back as the interface's
-    language (#64), System by default, not a dictation setting.
+    detects the spoken language itself. Interface language is the interface's
+    language (#64, renamed in #99), System by default, not a dictation setting.
     """
     dropdown = html.split("data-demo-dropdown", 1)[1].split("</div>\n\n", 1)[0]
     assert "<span>Trigger</span>" in dropdown, "demo dropdown missing Trigger entry"
     assert "<span>Model</span>" not in dropdown, "demo dropdown still shows a Model row"
-    assert '<span>Language</span><span class="dd-val">System ›</span>' in dropdown, (
-        "demo dropdown misses the interface's Language row"
+    assert '<span>Interface language</span><span class="dd-val">System ›</span>' in dropdown, (
+        "demo dropdown misses the Interface language row"
     )
+    assert "<span>Language</span>" not in dropdown, "a bare Language row reads as a dictation setting"
 
 
 def test_site_names_the_model_that_actually_runs(html: str):

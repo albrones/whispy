@@ -70,7 +70,7 @@
 </tbody>
 <tbody>
 <tr class="group-row"><th colspan="5" scope="colgroup">Interface</th></tr>
-<tr id="cfg-language"><td><code>language</code></td><td><code>&quot;system&quot;</code></td><td>system or fr or en</td><td>macOS, Linux</td><td>The language of Whispy&#x27;s menus and notifications. system: French when the system is in French (macOS: the first preferred language; Linux: LC_ALL, LC_MESSAGES, then LANG), English otherwise. fr or en forces one. Also in the menu: Language.</td></tr>
+<tr id="cfg-language"><td><code>language</code></td><td><code>&quot;system&quot;</code></td><td>system or fr or en</td><td>macOS, Linux</td><td>The language of Whispy&#x27;s menus and notifications. system: French when the system is in French (macOS: the first preferred language; Linux: LC_ALL, LC_MESSAGES, then LANG), English otherwise. fr or en forces one. It never changes the dictation, whose language is detected automatically. Also in the menu: Interface language.</td></tr>
 </tbody>
 <tbody>
 <tr class="group-row"><th colspan="5" scope="colgroup">Omarchy</th></tr>
@@ -138,7 +138,7 @@
       "macos",
       "linux"
     ],
-    "description": "The language of Whispy's menus and notifications. system: French when the system is in French (macOS: the first preferred language; Linux: LC_ALL, LC_MESSAGES, then LANG), English otherwise. fr or en forces one. Also in the menu: Language."
+    "description": "The language of Whispy's menus and notifications. system: French when the system is in French (macOS: the first preferred language; Linux: LC_ALL, LC_MESSAGES, then LANG), English otherwise. fr or en forces one. It never changes the dictation, whose language is detected automatically. Also in the menu: Interface language."
   },
   "omarchy_trigger": {
     "group": "Omarchy",

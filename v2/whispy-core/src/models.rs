@@ -191,8 +191,10 @@ pub fn download_missing() -> Result<(), Error> {
 /// Downloads one file to its place, checked. A file whose checksum does not
 /// match is deleted, so the next try starts afresh.
 pub fn fetch(download: &Download) -> Result<(), Error> {
-    let failed =
-        |why: String| Error::ModelMissing(format!("could not download {}: {why}", download.url));
+    let failed = |reason: String| Error::Download {
+        url: download.url.clone(),
+        reason,
+    };
     if let Some(parent) = download.path.parent() {
         fs::create_dir_all(parent).map_err(|error| failed(error.to_string()))?;
     }
