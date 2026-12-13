@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.8.4] — 2026-12-13
+
+### Fixes
+
+- **v2:** the log says why each recording stopped (#103)
+
 ## [2.8.3] — 2026-12-13
 
 ### Fixes
