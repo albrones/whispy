@@ -289,7 +289,7 @@ mod tests {
             [
                 "Ready \u{2014} hold the trigger key to dictate",
                 "Whispy 2.4.0",
-                "Language: System",
+                "Interface language: System",
                 "Quit"
             ]
         );
@@ -347,7 +347,7 @@ mod tests {
             [
                 "Pr\u{ea}t \u{2014} maintenez la touche de dict\u{e9}e pour dicter",
                 "Whispy 2.4.0",
-                "Langue : Fran\u{e7}ais",
+                "Langue de l'interface : Fran\u{e7}ais",
                 "Quitter"
             ]
         );
@@ -374,7 +374,7 @@ mod tests {
             [
                 "Ready \u{2014} hold the trigger key to dictate",
                 "Update available (2.5.0)",
-                "Language: System",
+                "Interface language: System",
                 "Quit"
             ]
         );

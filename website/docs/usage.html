@@ -106,8 +106,8 @@ rm -rf ~/.whispy ~/.config/whispy</code></pre>
 
 <h2 id="model">The models</h2>
 <p>Whispy transcribes with <code>nvidia/parakeet-tdt-0.6b-v3</code>, int8-quantized to ONNX and run on your CPU. When Parakeet hears nothing in a dictation that holds voice, whisper small tries it again. Both download automatically at first launch (about 1.2 GB together) into <code>~/.whispy/models</code>; there is nothing to choose, so there is no model setting. Parakeet uses about 1.4 GB of memory while loaded; whisper small loads only when needed and is freed when idle.</p>
-<h3>No language setting</h3>
-<p>The model detects the language of each utterance and copes with switching languages mid-recording, so there is no language setting. See the <a href="install.html#first-run-the-models">supported languages</a>.</p>
+<h3>The dictation language is detected</h3>
+<p>The model detects the language of each utterance and copes with switching languages mid-recording, so there is no dictation language to set. <strong>Interface language</strong> in the menu changes only the language of Whispy's menus and notifications, never the dictation. See the <a href="install.html#first-run-the-models">supported languages</a>.</p>
 <h3>Short sounds and silence are ignored</h3>
 <p>Given silence or room noise, the model answers with a short filler such as <code>Yeah.</code> or <code>Okay.</code>, which would be typed into whatever you have focused. Two gates run first, and a clip must clear both:</p>
 <ul>
@@ -129,7 +129,7 @@ rm -rf ~/.whispy ~/.config/whispy</code></pre>
 <p data-os="linux">rebuilds <code>whispy2</code>, replaces <code>~/.local/bin/whispy2</code> and restarts the unit. From your own checkout, <code>make reinstall</code> does the same.</p>
 </details>
 <details><summary>Can I use a different model or language?</summary>
-<p>No. Whispy ships one model, <code>nvidia/parakeet-tdt-0.6b-v3</code>, which covers 25 languages and detects them automatically. There is no model or language setting. Speech outside those languages will not transcribe.</p>
+<p>No. Whispy ships one model, <code>nvidia/parakeet-tdt-0.6b-v3</code>, which covers 25 languages and detects them automatically. There is no model setting and no dictation language to set: <strong>Interface language</strong> in the menu only changes the language of the menus and notifications. Speech outside those languages will not transcribe.</p>
 </details>
 <details><summary>I spoke and nothing was typed.</summary>
 <p>The clip may have been discarded: a tap rather than a hold (under 0.3 s), near-silent, or with too little detected voice. <code>~/.whispy/v2/whispy2.log</code> has one line per dictation with its outcome. A muted or wrong input device is another usual cause: Whispy opens the current default input at each dictation. <a href="#model">Why short clips are ignored</a>. See <a href="troubleshooting.html">Troubleshooting</a>.</p>

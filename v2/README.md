@@ -146,8 +146,9 @@ permission alert; it opens the right Privacy pane), then under **SETTINGS**:
   does nothing in hold mode. The pill shows the words live either way;
 - **Trigger: <key>** — V1's presets: Fn, Right Command, Right Option, F13
   (a key set by hand in V1's file shows its name);
-- **Language: <choice>** — System, Français or English: the language of the
-  whole interface (menu, pill, notifications, update row). System follows
+- **Interface language: <choice>** — System, Français or English: the language of the
+  whole interface (menu, pill, notifications, update row), never the dictation,
+  whose language is detected. System follows
   macOS's first preferred language: French when it is French, English for any
   other. A choice applies at once, without a restart, and is kept in
   `language`;
@@ -336,7 +337,7 @@ container: `whispy2/linux-e2e/install.sh` (see below).
   types. Only the 5-minute watchdog uses the clipboard (`wl-copy`, else `xclip`
   or `xsel`).
 - **Tray icon (X11)**: a grey ring at rest, a red dot while listening; its menu
-  shows the status line, **Language** (System / Français / English, as on
+  shows the status line, **Interface language** (System / Français / English, as on
   macOS) and **Quit**. It needs a StatusNotifierItem host in the
   panel (KDE, XFCE, most bars). Without one Whispy posts one notification
   (« Tray icon unavailable ») and runs on without it. No icon under Wayland;

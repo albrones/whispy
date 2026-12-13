@@ -40,7 +40,7 @@ pub enum MenuAction {
     ToggleTypeWhileSpeaking,
     /// `None` selects Fn (the default, stored as unset).
     SelectTrigger(Option<i64>),
-    /// « Language: System / Français / English ».
+    /// « Interface language: System / Français / English ».
     SelectLanguage(Language),
     ToggleLogin,
     OpenPermissionSettings,
@@ -298,7 +298,7 @@ pub fn build(input: &MenuInput) -> Vec<MenuRow> {
     rows
 }
 
-/// « Language: System », its submenu checking the setting in force.
+/// « Interface language: System », its submenu checking the setting in force.
 pub fn language_row(setting: Language) -> MenuRow {
     let items = Language::ALL
         .iter()
@@ -644,7 +644,7 @@ mod tests {
                 "Toggle mode",
                 "Type while speaking   ✓",
                 "Trigger: Fn",
-                "Language: System",
+                "Interface language: System",
                 "",
                 "Whispy 2.6.0 \u{b7} up to date",
                 "Restart",
@@ -675,7 +675,7 @@ mod tests {
         let mut input = idle_input();
         input.language = Language::English;
         let row = &build(&input)[9];
-        assert_eq!(row.title.text, "Language: English");
+        assert_eq!(row.title.text, "Interface language: English");
         let RowKind::Submenu { items } = &row.kind else {
             panic!("not a submenu")
         };
@@ -721,7 +721,7 @@ mod tests {
                 "Mode bascule",
                 "Écrire pendant la dictée   ✓",
                 "Touche : Commande droite",
-                "Langue : Système",
+                "Langue de l'interface : Système",
                 "Ouvrir à la connexion   ✓",
                 "",
                 "Mise à jour disponible (2.6.0)",

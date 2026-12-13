@@ -59,6 +59,11 @@ pub struct Word {
 pub enum Error {
     /// A model file is missing; names the path looked at and how to provide it.
     ModelMissing(String),
+    /// A model file could not be downloaded; names its URL and why.
+    Download {
+        url: String,
+        reason: String,
+    },
     /// Audio in a format the pipeline does not take; names the actual and expected format.
     UnsupportedAudio(String),
     /// The inference runtime failed.
@@ -70,6 +75,9 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Error::ModelMissing(message) => write!(f, "model missing: {message}"),
+            Error::Download { url, reason } => {
+                write!(f, "model missing: could not download {url}: {reason}")
+            }
             Error::UnsupportedAudio(message) => write!(f, "unsupported audio: {message}"),
             Error::Inference(message) => write!(f, "inference failed: {message}"),
             Error::Io(error) => write!(f, "I/O error: {error}"),

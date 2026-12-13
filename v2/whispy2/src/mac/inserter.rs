@@ -25,7 +25,7 @@ use core_graphics::event::{CGEvent, CGEventFlags, CGEventTapLocation, CGKeyCode}
 use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
 
 use crate::controller::Inserter;
-use crate::i18n::{fill, Text};
+use crate::i18n::{fill, tr, Text};
 use crate::machine::Delivery;
 
 /// Delivers through the clipboard or, when `typed` is set, by typing. `typed`
@@ -101,16 +101,14 @@ fn paste() -> Result<(), String> {
     if !unsafe { CGPreflightPostEventAccess() } {
         return Err(accessibility_refused(
             Text::AlertAccessibilityRefusedPaste,
-            "posting key events is not allowed",
+            tr(Text::InsertPostingRefused),
         ));
     }
-    let source = CGEventSource::new(CGEventSourceStateID::Private).map_err(|()| {
-        "the paste failed; the text is on the clipboard. (no event source)".to_string()
-    })?;
+    let source = CGEventSource::new(CGEventSourceStateID::Private)
+        .map_err(|()| tr(Text::InsertPasteFailed).to_string())?;
     for is_down in [true, false] {
-        let event = CGEvent::new_keyboard_event(source.clone(), V_KEY, is_down).map_err(|()| {
-            "the paste failed; the text is on the clipboard. (no key event)".to_string()
-        })?;
+        let event = CGEvent::new_keyboard_event(source.clone(), V_KEY, is_down)
+            .map_err(|()| tr(Text::InsertPasteFailed).to_string())?;
         event.set_flags(CGEventFlags::CGEventFlagCommand);
         event.post(CGEventTapLocation::HID);
     }
@@ -128,11 +126,11 @@ fn type_text(text: &str) -> Result<(), String> {
     if !unsafe { CGPreflightPostEventAccess() } {
         return Err(accessibility_refused(
             Text::AlertAccessibilityRefusedTyping,
-            "posting key events is not allowed",
+            tr(Text::InsertPostingRefused),
         ));
     }
     let source = CGEventSource::new(CGEventSourceStateID::Private)
-        .map_err(|()| "typing the text failed. (no event source)".to_string())?;
+        .map_err(|()| tr(Text::InsertTypingFailed).to_string())?;
     for stroke in strokes(text) {
         let (key, string) = match &stroke {
             Stroke::Text(units) => (CARRIER_KEY, Some(units.as_slice())),
@@ -140,7 +138,7 @@ fn type_text(text: &str) -> Result<(), String> {
         };
         for is_down in [true, false] {
             let event = CGEvent::new_keyboard_event(source.clone(), key, is_down)
-                .map_err(|()| "typing the text failed. (no key event)".to_string())?;
+                .map_err(|()| tr(Text::InsertTypingFailed).to_string())?;
             event.set_flags(CGEventFlags::CGEventFlagNull);
             if let Some(units) = string {
                 event.set_string_from_utf16_unchecked(units);
@@ -160,6 +158,11 @@ fn utf8(command: &mut Command) -> &mut Command {
 }
 
 fn copy(bytes: &[u8]) -> Result<(), String> {
+    copy_with_pbcopy(bytes)
+        .map_err(|detail| fill(Text::InsertClipboardFailed, &[("detail", &detail)]))
+}
+
+fn copy_with_pbcopy(bytes: &[u8]) -> Result<(), String> {
     let mut child = utf8(&mut Command::new("pbcopy"))
         .stdin(Stdio::piped())
         .spawn()

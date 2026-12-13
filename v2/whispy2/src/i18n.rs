@@ -51,7 +51,7 @@ pub enum Language {
 }
 
 impl Language {
-    /// In the order of the menu: « Language: System / Français / English ».
+    /// In the order of the menu: « Interface language: System / Français / English ».
     pub const ALL: [Language; 3] = [Language::System, Language::French, Language::English];
 
     /// The value stored in `language`.
@@ -247,6 +247,15 @@ texts! {
     AlertInputMonitoringNotGranted => "alert.input_monitoring_not_granted",
     AlertAccessibilityRefusedPaste => "alert.accessibility_refused_paste",
     AlertAccessibilityRefusedTyping => "alert.accessibility_refused_typing",
+    InsertPostingRefused => "insert.posting_refused",
+    InsertPasteFailed => "insert.paste_failed",
+    InsertTypingFailed => "insert.typing_failed",
+    InsertClipboardFailed => "insert.clipboard_failed",
+    ErrorModelMissing => "error.model_missing",
+    ErrorDownloadFailed => "error.download_failed",
+    ErrorUnsupportedAudio => "error.unsupported_audio",
+    ErrorInference => "error.inference",
+    ErrorIo => "error.io",
     LoginApproval => "login.approval",
     LoginFailed => "login.failed",
     UpdateCurrent => "update.current",
@@ -316,10 +325,60 @@ pub fn fill(text: Text, values: &[(&str, &str)]) -> String {
     fill_in(current(), text, values)
 }
 
+/// An engine error in the language in force; the details it carries (paths,
+/// URLs, the OS's words) stay as they are. The log keeps its English form.
+pub fn core_error(error: &whispy_core::Error) -> String {
+    use whispy_core::Error;
+    match error {
+        Error::ModelMissing(detail) => fill(Text::ErrorModelMissing, &[("detail", detail)]),
+        Error::Download { url, reason } => fill(
+            Text::ErrorDownloadFailed,
+            &[("url", url), ("reason", reason)],
+        ),
+        Error::UnsupportedAudio(detail) => fill(Text::ErrorUnsupportedAudio, &[("detail", detail)]),
+        Error::Inference(detail) => fill(Text::ErrorInference, &[("detail", detail)]),
+        Error::Io(error) => fill(Text::ErrorIo, &[("detail", &error.to_string())]),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn an_engine_error_reads_in_french_with_its_details_kept() {
+        set(Lang::Fr);
+        let download = whispy_core::Error::Download {
+            url: "https://example.org/model.onnx".into(),
+            reason: "curl exited with exit status: 6".into(),
+        };
+        let text = fill(Text::NoteModelsFailed, &[("error", &core_error(&download))]);
+        assert_eq!(
+            text,
+            "Les modèles n'ont pas pu être chargés : le téléchargement de \
+             https://example.org/model.onnx a échoué (curl exited with exit status: 6)"
+        );
+        assert!(!text.contains("model missing"));
+        assert!(!text.contains("could not download"));
+        let missing = whispy_core::Error::ModelMissing("/x has no model.onnx".into());
+        assert_eq!(
+            core_error(&missing),
+            "modèle manquant : /x has no model.onnx"
+        );
+    }
+
+    #[test]
+    fn the_log_keeps_the_english_form_of_a_download_error() {
+        let download = whispy_core::Error::Download {
+            url: "https://example.org/m".into(),
+            reason: "offline".into(),
+        };
+        assert_eq!(
+            download.to_string(),
+            "model missing: could not download https://example.org/m: offline"
+        );
+    }
 
     fn keys(source: &str) -> Vec<String> {
         match parse_json(source).expect("the translation file is valid JSON") {
