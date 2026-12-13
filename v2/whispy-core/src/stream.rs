@@ -436,17 +436,48 @@ impl Streamer {
         // on with it (« je pense » heard « je pense que », #83). Voice, not
         // level: the end of a sentence is often said under every level floor.
         // Without voice the default pipeline below hears the open audio
-        // alone, and its gates drop silence.
-        if self.context > 0 && !open.is_empty() && vad::speech_span(open).carries_speech() {
+        // alone, and its gates drop silence. A word the caption shows over
+        // voice is not silence (#104): a short last word said low holds too
+        // little voice for that check, yet the last pass heard it. The
+        // stream's detector must have marked a frame inside the word: over
+        // silence a shown word can be the engine going on with the sentence.
+        let shown: Vec<Word> = self
+            .previous
+            .iter()
+            .filter(|word| self.has_voice(samples(word.start_s), samples(word.end_s)))
+            .cloned()
+            .collect();
+        let is_heard = !shown.is_empty() || vad::speech_span(open).carries_speech();
+        if self.context > 0 && !open.is_empty() && is_heard {
             let heard = pipeline.transcribe_timed(&self.window)?.unwrap_or_default();
             let first_open = first_after(&heard, seconds(self.context));
             let skip = reheard(&heard[..first_open], &heard[first_open..], &self.raw);
-            let words = &heard[first_open + skip..];
+            let mut words = heard[first_open + skip..].to_vec();
+            // Never less than the caption: this hearing can lose a word the
+            // last pass heard (« ensemble. » without « Oui. »). Only the shown
+            // words after all it heard: one it re-timed is not typed twice.
+            let heard_end_s = words
+                .last()
+                .map_or(seconds(self.context), |word| word.end_s);
+            words.extend(
+                shown
+                    .iter()
+                    .filter(|word| word.start_s >= heard_end_s)
+                    .cloned(),
+            );
             if !words.is_empty() {
-                return Ok((joined(words), Some(pipeline.primary_name()), true));
+                return Ok((joined(&words), Some(pipeline.primary_name()), true));
             }
         }
         let transcript = pipeline.transcribe_raw(open)?;
+        if transcript.text.trim().is_empty() && !shown.is_empty() {
+            // Never less than the caption: the shown words said over voice.
+            return Ok((
+                joined(&shown),
+                Some(pipeline.primary_name()),
+                self.context > 0,
+            ));
+        }
         Ok((transcript.text, transcript.engine, false))
     }
 
@@ -612,6 +643,10 @@ impl Streamer {
 
 fn seconds(samples: usize) -> f32 {
     samples as f32 / SAMPLE_RATE as f32
+}
+
+fn samples(seconds: f32) -> usize {
+    (seconds * SAMPLE_RATE as f32) as usize
 }
 
 fn joined(words: &[Word]) -> String {
@@ -1643,6 +1678,107 @@ mod tests {
         );
         assert_eq!(reheard(&words(&["de"]), &words(&["donc"]), committed), 0);
         assert_eq!(reheard(&[], &words(&["temps"]), ""), 0);
+    }
+
+    /// The stop right after a short last word (#104), the stop's hearing
+    /// being `at_stop`: what the field gets. Said low after a pause that
+    /// commits « Bonjour », « Ok » has too little voice for the detector to
+    /// call the open audio speech on its own, but the last pass heard it in
+    /// its context and the caption showed it.
+    fn stop_after_a_short_last_word(at_stop: Vec<Word>) -> Finish {
+        let bonjour = word("Bonjour", 0.2, 0.8);
+        let ok = word("Ok", 2.85, 3.15);
+        let (mut pipeline, _) = pipeline(
+            // Four passes commit « Bonjour », the fifth hears « Ok ».
+            queue(
+                std::iter::repeat_n(vec![bonjour.clone()], 4)
+                    .chain([vec![bonjour, ok], at_stop])
+                    .collect(),
+            ),
+            no_plain(),
+        );
+        let mut streamer = Streamer::new();
+        streamer.push(&voiced(0.8));
+        streamer.push(&silence(0.2));
+        pass_now(&mut streamer, &mut pipeline);
+        let mut typed = String::new();
+        while typed.is_empty() {
+            streamer.push(&silence(0.6));
+            typed = pass_now(&mut streamer, &mut pipeline).typed;
+        }
+        assert_eq!(typed, "Bonjour");
+        // « Ok », said low as a sentence ends, then the trigger 0.15 s after it.
+        let low: Vec<f32> = voiced(0.3).iter().map(|sample| sample * 0.3).collect();
+        streamer.push(&low);
+        streamer.push(&silence(0.3));
+        let update = pass_now(&mut streamer, &mut pipeline);
+        assert_eq!(
+            (update.typed.as_str(), update.provisional.as_str()),
+            ("", "Ok")
+        );
+        streamer.push(&silence(0.15));
+        assert!(!vad::speech_span(streamer.rest()).carries_speech());
+        streamer.finish(&mut pipeline).unwrap()
+    }
+
+    #[test]
+    fn a_short_last_word_the_caption_showed_is_heard_again_at_the_stop() {
+        let at_stop = vec![word("Bonjour", 0.2, 0.8), word("Ok.", 2.85, 3.15)];
+        let finish = stop_after_a_short_last_word(at_stop);
+        assert_eq!(finish.typed, " Ok.");
+        assert_eq!(finish.engine, Some("fake"));
+        assert_eq!(finish.lost, None);
+    }
+
+    #[test]
+    fn the_stop_never_types_less_than_the_caption_showed() {
+        let finish = stop_after_a_short_last_word(vec![word("Bonjour", 0.2, 0.8)]);
+        assert_eq!(finish.typed, " Ok");
+        assert_eq!(finish.engine, Some("fake"));
+    }
+
+    /// The user's trial (#104): the stop heard « ensemble. » again but not the
+    /// low « Oui. » after it that the last pass heard and the caption showed.
+    #[test]
+    fn a_shown_last_word_the_stop_hears_no_more_is_still_typed() {
+        let bonjour = word("Bonjour", 0.2, 0.8);
+        let ensemble = word("ensemble.", 2.85, 3.25);
+        let (mut pipeline, _) = pipeline(
+            queue(
+                std::iter::repeat_n(vec![bonjour.clone()], 4)
+                    .chain([
+                        vec![bonjour.clone(), ensemble.clone(), word("Oui.", 3.4, 3.7)],
+                        vec![bonjour, ensemble],
+                    ])
+                    .collect(),
+            ),
+            no_plain(),
+        );
+        let mut streamer = Streamer::new();
+        streamer.push(&voiced(0.8));
+        streamer.push(&silence(0.2));
+        pass_now(&mut streamer, &mut pipeline);
+        let mut typed = String::new();
+        while typed.is_empty() {
+            streamer.push(&silence(0.6));
+            typed = pass_now(&mut streamer, &mut pipeline).typed;
+        }
+        streamer.push(&voiced(0.4));
+        streamer.push(&silence(0.15));
+        let low: Vec<f32> = voiced(0.3).iter().map(|sample| sample * 0.3).collect();
+        streamer.push(&low);
+        streamer.push(&silence(0.3));
+        let update = pass_now(&mut streamer, &mut pipeline);
+        assert_eq!(update.provisional, "ensemble. Oui.");
+        streamer.push(&silence(0.15));
+        let finish = streamer.finish(&mut pipeline).unwrap();
+        assert_eq!(finish.typed, " ensemble. Oui.");
+    }
+
+    #[test]
+    fn a_shown_last_word_the_stop_re_times_is_typed_once() {
+        let at_stop = vec![word("Bonjour", 0.2, 0.8), word("Ok.", 2.8, 3.0)];
+        assert_eq!(stop_after_a_short_last_word(at_stop).typed, " Ok.");
     }
 
     #[test]
