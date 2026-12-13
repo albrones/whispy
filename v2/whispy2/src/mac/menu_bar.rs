@@ -507,7 +507,11 @@ impl MenuBar {
                 return;
             }
         };
-        let args = menu_logic::restart_command(self.handles.socket.as_deref(), target);
+        let args = menu_logic::restart_command(
+            self.handles.socket.as_deref(),
+            Some(std::process::id()),
+            target,
+        );
         let spawned = Command::new("/bin/sh")
             .args(&args)
             .stdin(Stdio::null())
