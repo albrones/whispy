@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.8.5] — 2026-12-13
+
+### Fixes
+
+- **v2:** the stop types every word the caption showed (#104) (#105)
+
 ## [2.8.4] — 2026-12-13
 
 ### Fixes
