@@ -346,7 +346,12 @@ fn run(
     while let Ok(input) = receiver.recv() {
         let mut models_loaded = status.models_loaded;
         let note = match input {
-            Input::Quit => return,
+            Input::Quit => {
+                if matches!(machine.state(), State::Recording { .. }) {
+                    log::line("recording stopped: Whispy quit");
+                }
+                return;
+            }
             // Clears the loading note only: a problem reported meanwhile
             // (Input Monitoring missing) must stay on screen.
             Input::ModelsLoaded(Ok(())) => {
@@ -400,12 +405,17 @@ fn run(
             Input::Event(event, source) => {
                 let note = note_for(&event);
                 let is_tick = matches!(event, Event::Tick(_));
+                let stop_event = event.clone();
                 if let Some(action) = machine.handle(event) {
                     if action == Action::StartCapture {
                         recorder.trigger = source;
                     }
+                    if let Some(reason) = stop_reason(&stop_event, source, &action) {
+                        log::line(&format!("recording stopped: {reason}"));
+                    }
                     let alert = alert_for(&action, is_tick, models_loaded, is_load_failed);
                     if let Err(error) = recorder.perform(action, machine.state(), &jobs) {
+                        log::line("recording stopped: the microphone could not be opened");
                         machine.handle(Event::CaptureFailed);
                         raise(
                             &mut feedback,
@@ -489,6 +499,29 @@ fn note_for(event: &Event) -> Option<Option<String>> {
         Event::TranscriptionFailed => Some(Some(tr(Text::NoteTranscriptionFailed).into())),
         _ => None,
     }
+}
+
+/// Why a recording ended, for the log: every stop and every discard names its
+/// cause, so a dictation that « stopped by itself » can be traced to a press, the
+/// socket or the watchdog. `None` when `action` does not end a recording.
+fn stop_reason(event: &Event, source: Source, action: &Action) -> Option<&'static str> {
+    let is_discard = match action {
+        Action::StopCaptureAndTranscribe => false,
+        Action::DiscardCapture => true,
+        _ => return None,
+    };
+    Some(match (event, source) {
+        (Event::Tick(_), _) => "recording limit reached",
+        (Event::OtherKeyDown, _) => "another key pressed with the trigger",
+        (Event::TriggerDown(_) | Event::TriggerUp(_), Source::Socket) if is_discard => {
+            "control socket, shorter than the minimum hold"
+        }
+        (Event::TriggerDown(_) | Event::TriggerUp(_), Source::Socket) => "control socket",
+        (Event::TriggerUp(_), Source::Fn) if is_discard => "trigger released too soon",
+        (Event::TriggerDown(_), Source::Fn) => "trigger pressed",
+        (Event::TriggerUp(_), Source::Fn) => "trigger released",
+        _ => "other",
+    })
 }
 
 /// The controller's side of a recording: the microphone and the audio it hands,
@@ -1993,6 +2026,81 @@ mod tests {
         assert_eq!(alert_for(&stop, false, false, true), None);
         assert_eq!(
             alert_for(&Action::DiscardCapture, false, false, false),
+            None
+        );
+    }
+
+    #[test]
+    fn every_end_of_a_recording_names_its_reason() {
+        use crate::settings::TriggerMode;
+        let start = Instant::now();
+        let at = |millis| start + Duration::from_millis(millis);
+        // Runs `events` through a fresh machine in `mode`; the reason of the
+        // last one's action.
+        let reason = |mode, events: Vec<(Event, Source)>| {
+            let mut machine = Machine::new();
+            machine.handle(Event::Settings(mode));
+            let mut last = None;
+            for (event, source) in events {
+                last = machine
+                    .handle(event.clone())
+                    .and_then(|action| stop_reason(&event, source, &action));
+            }
+            last
+        };
+        let key = |event| (event, Source::Fn);
+        let socket = |event| (event, Source::Socket);
+        use Event::{OtherKeyDown, Tick, TriggerDown, TriggerUp};
+        use TriggerMode::{Hold, Toggle};
+
+        assert_eq!(
+            reason(
+                Toggle,
+                vec![
+                    key(TriggerDown(at(0))),
+                    key(TriggerUp(at(100))),
+                    key(TriggerDown(at(5_000)))
+                ]
+            ),
+            Some("trigger pressed")
+        );
+        assert_eq!(
+            reason(
+                Hold,
+                vec![key(TriggerDown(at(0))), key(TriggerUp(at(2_000)))]
+            ),
+            Some("trigger released")
+        );
+        assert_eq!(
+            reason(Hold, vec![key(TriggerDown(at(0))), key(TriggerUp(at(100)))]),
+            Some("trigger released too soon")
+        );
+        assert_eq!(
+            reason(Hold, vec![key(TriggerDown(at(0))), key(OtherKeyDown)]),
+            Some("another key pressed with the trigger")
+        );
+        assert_eq!(
+            reason(
+                Toggle,
+                vec![key(TriggerDown(at(0))), key(Tick(start + RECORDING_LIMIT))]
+            ),
+            Some("recording limit reached")
+        );
+        assert_eq!(
+            reason(
+                Toggle,
+                vec![
+                    socket(TriggerDown(at(0))),
+                    socket(TriggerUp(at(0))),
+                    socket(TriggerDown(at(3_000)))
+                ]
+            ),
+            Some("control socket")
+        );
+        // Starting is not a stop, and neither is a tick within the limit.
+        assert_eq!(reason(Toggle, vec![key(TriggerDown(at(0)))]), None);
+        assert_eq!(
+            reason(Toggle, vec![key(TriggerDown(at(0))), key(Tick(at(60_000)))]),
             None
         );
     }
