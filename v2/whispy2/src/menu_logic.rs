@@ -151,14 +151,22 @@ pub enum Relaunch<'a> {
 
 /// How long the waiter lets the old process free the socket: 50 x 0.1 s.
 const WAIT_STEPS: u32 = 50;
+/// How long the waiter then lets the old process exit: 100 x 0.1 s.
+const EXIT_STEPS: u32 = 100;
 
 /// The arguments of `/bin/sh` for a detached restart: wait until nothing
-/// answers on the control socket (capped at 5 s), then start the new instance.
+/// answers on the control socket (capped at 5 s), then until the process
+/// `pid` is gone (capped at 10 s), then start the new instance.
+///
+/// The socket goes first on Quit, before the models are freed: `open` on a
+/// bundle whose process still runs only activates that dying instance (#98).
 /// The paths are positional parameters, never part of the script text.
-pub fn restart_command(socket: Option<&Path>, target: Relaunch) -> Vec<String> {
+pub fn restart_command(socket: Option<&Path>, pid: Option<u32>, target: Relaunch) -> Vec<String> {
     let script = format!(
         "n=0; if [ -n \"$1\" ]; then while [ \"$n\" -lt {WAIT_STEPS} ] && \
          printf 'status\\n' | nc -w 1 -U \"$1\" >/dev/null 2>&1; do n=$((n+1)); sleep 0.1; done; fi; \
+         n=0; if [ -n \"$4\" ]; then while [ \"$n\" -lt {EXIT_STEPS} ] && \
+         kill -0 \"$4\" 2>/dev/null; do n=$((n+1)); sleep 0.1; done; fi; \
          if [ \"$3\" = open ]; then exec open \"$2\"; else exec \"$2\"; fi"
     );
     let (path, kind) = match target {
@@ -172,6 +180,7 @@ pub fn restart_command(socket: Option<&Path>, target: Relaunch) -> Vec<String> {
         socket.map(|s| s.display().to_string()).unwrap_or_default(),
         path.display().to_string(),
         kind.to_string(),
+        pid.map(|pid| pid.to_string()).unwrap_or_default(),
     ]
 }
 
@@ -329,16 +338,18 @@ mod tests {
     fn the_restart_waits_then_opens_the_bundle_or_runs_the_executable() {
         let bundle = restart_command(
             Some(Path::new("/tmp/a b.sock")),
+            Some(42),
             Relaunch::Bundle(Path::new("/Applications/Whispy V2.app")),
         );
         assert_eq!(bundle[0], "-c");
         assert_eq!(
             &bundle[3..],
-            ["/tmp/a b.sock", "/Applications/Whispy V2.app", "open"]
+            ["/tmp/a b.sock", "/Applications/Whispy V2.app", "open", "42"]
         );
         assert!(bundle[1].contains("nc -w 1 -U"));
-        let exe = restart_command(None, Relaunch::Executable(Path::new("/x/whispy2")));
-        assert_eq!(&exe[3..], ["", "/x/whispy2", "exec"]);
+        assert!(bundle[1].contains("kill -0"));
+        let exe = restart_command(None, None, Relaunch::Executable(Path::new("/x/whispy2")));
+        assert_eq!(&exe[3..], ["", "/x/whispy2", "exec", ""]);
     }
 
     #[test]
@@ -358,6 +369,7 @@ mod tests {
         // Nothing listens on this socket: the wait ends at once.
         let args = restart_command(
             Some(&directory.join("none.sock")),
+            None,
             Relaunch::Executable(&target),
         );
         let status = std::process::Command::new("/bin/sh")
@@ -365,6 +377,44 @@ mod tests {
             .status()
             .unwrap();
         assert!(status.success());
+        assert!(marker.exists());
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    /// #98: the socket is freed before the process exits. The waiter must not
+    /// start the new instance while the old process still runs.
+    #[test]
+    fn the_restart_waits_for_the_old_process_to_exit() {
+        let directory =
+            std::env::temp_dir().join(format!("whispy2-restart-pid-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).unwrap();
+        let marker = directory.join("started");
+        let target = directory.join("target.sh");
+        std::fs::write(
+            &target,
+            format!("#!/bin/sh\ntouch '{}'\n", marker.display()),
+        )
+        .unwrap();
+        std::fs::set_permissions(&target, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .unwrap();
+        // The "old process": alive while the socket is already gone.
+        let mut old = std::process::Command::new("/bin/sleep")
+            .arg("1")
+            .spawn()
+            .unwrap();
+        let args = restart_command(
+            Some(&directory.join("none.sock")),
+            Some(old.id()),
+            Relaunch::Executable(&target),
+        );
+        let mut waiter = std::process::Command::new("/bin/sh")
+            .args(&args)
+            .spawn()
+            .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        assert!(!marker.exists(), "started while the old process still ran");
+        old.wait().unwrap();
+        assert!(waiter.wait().unwrap().success());
         assert!(marker.exists());
         let _ = std::fs::remove_dir_all(&directory);
     }
