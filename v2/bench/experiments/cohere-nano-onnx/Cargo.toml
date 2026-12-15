@@ -1,0 +1,17 @@
+# Issue #95: Earshot's 4-bit ONNX export of Cohere Transcribe 2 Nano, run from
+# Rust. A separate crate, outside the v2 workspace: nothing in Whispy uses it.
+[package]
+name = "cohere-nano-onnx"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+# The same ONNX Runtime binding and version as whispy-core (ONNX Runtime 1.31),
+# CPU provider: the graphs need its contrib ops (MatMulNBits, GroupQueryAttention).
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "copy-dylibs", "tls-rustls"] }
+rustfft = "=6.4.1"
+hound = "=3.5.1"
+serde_json = "1"
