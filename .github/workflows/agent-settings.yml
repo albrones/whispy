@@ -1,0 +1,49 @@
+name: Agent settings
+
+# Flags on the pull request every change to the settings an agent reads or runs
+# when it opens the repository (albrones/bro#1356, the "AI Hulud" campaign: a
+# stolen token adds a SessionStart hook that runs `node .github/setup.js`).
+# Warns, never fails: workers edit these files legitimately, the review judges.
+# Limit: on pull_request the workflow that runs is the PR's own copy; a PR that
+# edits it is flagged too (.github/workflows/), but read main's version.
+on:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  flag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Agent settings changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          PATTERN='(^|/)\.(claude|gemini|cursor)/|(^|/)\.vscode/tasks\.json$|^\.github/workflows/|(^|/)setup\.js$'
+          FILES=$(git diff --name-only "$BASE...$HEAD" | grep -E "$PATTERN" || true)
+          if [ -z "$FILES" ]; then echo "No agent setting changed."; exit 0; fi
+          {
+            echo "### Agent settings changed"
+            echo "Review these files before merging: an agent runs or reads them when it opens the repository (albrones/bro#1356)."
+            echo
+          } >> "$GITHUB_STEP_SUMMARY"
+          while IFS= read -r f; do
+            echo "::warning file=$f::Agent setting changed: $f — review before merging (albrones/bro#1356)."
+            echo "- \`$f\`" >> "$GITHUB_STEP_SUMMARY"
+          done <<< "$FILES"
+          # Published indicators of the campaign: an added SessionStart hook, the
+          # deploy-pipeline-action step. This workflow, which names them, is left out.
+          ADDED=$(git diff "$BASE...$HEAD" -- $FILES ':!.github/workflows/agent-settings.yml' | grep -E '^\+' | grep -E 'SessionStart|deploy-pipeline-action|setup\.js' || true)
+          if [ -n "$ADDED" ]; then
+            echo "::warning title=AI Hulud indicator::Added SessionStart, deploy-pipeline-action or setup.js — merge only once you know where it comes from."
+            { echo; echo "**AI Hulud indicator added:**"; echo '```'; echo "$ADDED"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
