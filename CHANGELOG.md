@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.8.9] — 2026-12-18
+
+### Fixes
+
+- **v2:** stop looking for Whispy V1 (#115)
+
 ## [2.8.8] — 2026-12-18
 
 ### Fixes
