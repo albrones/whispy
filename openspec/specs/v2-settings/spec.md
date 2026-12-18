@@ -8,7 +8,7 @@ Rust app and back.
 ## Requirements
 
 ### Requirement: V2 reads V1's config file
-V2 SHALL read `~/.config/whispy/config.json` at startup and SHALL take three keys from it, `copy_to_clipboard`, `trigger_mode` and `trigger`, with V1's defaults (`true`, `"hold"`, `null` meaning Fn). A missing file, unparseable JSON, or a value of the wrong type or outside V1's accepted values SHALL fall back to that key's default without failing the start, and SHALL be logged.
+V2 SHALL read `~/.config/whispy/config.json` at startup and SHALL take six keys from it: V1's `copy_to_clipboard`, `trigger_mode`, `trigger` and `type_while_speaking`, with V1's defaults (`true`, `"hold"`, `null` meaning Fn, `true`), and its own `language` (`"system"`, `"fr"` or `"en"`, default `"system"`) and `keep_lost_audio` (default `true`, see `v2-trial`). A missing file, unparseable JSON, or a value of the wrong type or outside the accepted values SHALL fall back to that key's default without failing the start, and SHALL be logged. The Omarchy dictation backend and bar panel, not the app, read and write `omarchy_trigger` (see `linux-support`). Under Linux the app reads `copy_to_clipboard` but always types the text (see `v2-linux-app`).
 
 #### Scenario: V1's choices are picked up
 - **WHEN** the file holds `{"trigger_mode": "toggle", "trigger": 61, "copy_to_clipboard": true}`
@@ -84,3 +84,24 @@ _Tier: unit — `tests/paste_key.rs`, on the main thread Text Input Sources requ
 - **THEN** the inserter SHALL type « bonjour » and the clipboard SHALL hold what it held before
 
 _Tier: unit — `strokes` in `mac/inserter.rs`; manual — real typing._
+
+### Requirement: The interface language is a setting; the dictation language is not
+The `language` setting SHALL choose the language of the app's menus, alerts, notifications and update row, and of the Omarchy panel, which follows the `lang` of the socket's `status`: `system` SHALL give French when the system is in French (macOS: the first preferred language; Linux: `LC_ALL`, `LC_MESSAGES`, then `LANG`) and English otherwise; `fr` and `en` SHALL force one. The menu SHALL offer it as « Interface language: <System, Français or English> », a submenu that checks the setting in force; a choice SHALL be saved like any menu change and take effect at once, the menu redrawn in that language. It SHALL NOT change the dictation: the engines detect the spoken language on their own (whisper is given `auto`, never a forced language), and spoken French numbers are turned into digits whatever the interface language (see `v2-transcription-core`). The log SHALL stay in English.
+
+#### Scenario: Choosing Français
+- **WHEN** the user picks Français in « Interface language »
+- **THEN** `language` SHALL be `"fr"` in config.json, every other key unchanged, and the menu SHALL read in French
+
+_Tier: unit — `settings` (`the_language_is_read_saved_and_kept_across_a_restart`), `menu_model` (`the_language_submenu_offers_system_french_english_and_checks_the_setting`)._
+
+#### Scenario: System follows the operating system
+- **WHEN** `language` is `"system"` and the system's first preferred language is French
+- **THEN** the interface SHALL be in French; with `"en"` it SHALL be in English whatever the system
+
+_Tier: unit — `i18n` (`the_system_language_is_read_from_the_os`, `a_forced_language_ignores_the_system`)._
+
+#### Scenario: Every text exists in both languages
+- **WHEN** a text is added to `i18n/en.json`
+- **THEN** `i18n/fr.json` SHALL hold the same key with the same placeholders
+
+_Tier: unit — `i18n` (`every_text_is_translated_in_both_languages`, `both_languages_fill_the_same_placeholders`)._

@@ -13,69 +13,6 @@ Scenario test tiers follow the convention in `../TESTING-TIERS.md`.
 
 ## Requirements
 
-### Requirement: Linux X11 hotkey listening
-On Linux, the hotkey listener SHALL detect the configured trigger key globally under an X11 session using `pynput`, emitting press and release events to the engine. When the global listen cannot be established, it SHALL degrade gracefully and emit an actionable message to stderr rather than crash.
-
-#### Scenario: Configured trigger drives recording on X11
-- **WHEN** the user presses and releases the configured trigger key under an X11 session
-- **THEN** the listener SHALL emit a press event (start recording) on press and a release event (stop recording) on release
-
-_Tier: linux-real — requires a live X11 session; not verifiable in CI._
-
-#### Scenario: Listen failure degrades with a hint
-- **WHEN** the global key listen cannot be established
-- **THEN** the listener SHALL print an actionable message and SHALL NOT crash the daemon
-
-_Tier: linux-real — deferred to a Linux smoke run._
-
-### Requirement: Linux text injection
-On Linux, the text injector SHALL inject transcribed text into the focused application via `xdotool`, honoring the same `copy_to_clipboard` configuration as macOS: clipboard-paste mode SHALL set the clipboard and synthesize paste, and keystroke mode SHALL type the text directly. Empty text SHALL be a no-op.
-
-#### Scenario: Clipboard mode pastes via xdotool
-- **WHEN** `copy_to_clipboard` is enabled and a transcription completes on Linux
-- **THEN** the injector SHALL set the clipboard to the text and synthesize a paste into the focused application
-
-_Tier: linux-real — needs a live X11 session and focused app; deferred to a Linux smoke run._
-
-#### Scenario: Keystroke mode types via xdotool
-- **WHEN** `copy_to_clipboard` is disabled and a transcription completes on Linux
-- **THEN** the injector SHALL type the text directly via `xdotool` keystrokes
-
-_Tier: linux-real — deferred to a Linux smoke run._
-
-#### Scenario: xdotool missing is reported
-- **WHEN** the `xdotool` binary is not available at startup
-- **THEN** the Linux injector SHALL emit an actionable install hint rather than fail silently at injection time
-
-_Tier: unit-mocked — binary probe patched._
-
-### Requirement: Linux tray UI
-On Linux under X11, the status/menu surface SHALL be provided via `pystray` by default, exposing the same control actions as the macOS menu (status, settings, quit). The macOS overlay windows SHALL NOT be required on Linux; recording state SHALL be conveyed through the tray. The tray SHALL NOT block dictation: when it cannot start, Whispy SHALL keep running with notification-only feedback and SHALL notify the user once. When the `tray_icon` config key is false, Whispy SHALL NOT start the tray and SHALL use notification-only feedback.
-
-#### Scenario: Tray reflects recording state
-- **WHEN** the engine transitions between idle and recording on Linux
-- **THEN** the pystray tray SHALL reflect the state change (icon and/or menu) without requiring an overlay window
-
-_Tier: linux-real — needs a live tray host; deferred to a Linux smoke run._
-
-#### Scenario: A tray that cannot start does not stop Whispy
-- **WHEN** the tray fails to start under X11 (pystray import fails or the icon loop raises)
-- **THEN** Whispy SHALL log the reason, post one desktop notification, keep running with notification-only feedback, and exit cleanly on `quit()`
-
-_Tier: unit-mocked — `tests/test_linux_adapters.py`._
-
-#### Scenario: The tray is switched off in config
-- **WHEN** `tray_icon` is false and Whispy starts under X11
-- **THEN** the notification-only tray SHALL be used and the pystray tray SHALL NOT be started
-
-_Tier: unit-mocked — `tests/test_linux_adapters.py`._
-
-#### Scenario: The tray is on by default
-- **WHEN** `tray_icon` is unset and Whispy starts under X11
-- **THEN** the pystray tray SHALL be used
-
-_Tier: unit-mocked — `tests/test_linux_adapters.py`._
-
 ### Requirement: Advertised Linux install path is honest
 The documented Linux install path SHALL actually install and start the daemon, OR the documentation SHALL NOT advertise an install path that does not function on Linux.
 
@@ -84,54 +21,6 @@ The documented Linux install path SHALL actually install and start the daemon, O
 - **THEN** either the daemon SHALL be installed and started (e.g. via a `systemd --user` unit), OR the docs SHALL clearly scope that path to macOS and present the supported Linux procedure — never silently no-op
 
 _Tier: live — `v2/whispy2/linux-e2e/install.sh` (the one-liner on a fresh Debian with systemd)._
-
-### Requirement: Linux hotkey listener does not latch
-The Linux hotkey listener SHALL reset its held-key state on start so a previously missed release does not permanently swallow the next press.
-
-#### Scenario: Restart after a missed release
-- **WHEN** the listener is (re)started while its internal held flag was left set
-- **THEN** `start()` SHALL reset the held flag so the next press is detected
-
-_Tier: unit-mocked — `tests/test_linux_adapters.py`._
-
-### Requirement: Wayland session support
-On Linux, Whispy SHALL detect a Wayland session (`XDG_SESSION_TYPE=wayland` or a non-empty `WAYLAND_DISPLAY`) and bind the Wayland adapter set: no in-process global key listener (the compositor's key binding drives `POST /start` and `POST /stop`), text injection through `wtype`, and no tray icon. Under an X11 session the X11 adapter set (pynput, xdotool, pystray) SHALL be bound unchanged.
-
-#### Scenario: Wayland session binds the Wayland adapters
-- **WHEN** Whispy starts on Linux under a Wayland session
-- **THEN** it SHALL NOT start the pynput listener, SHALL inject through `wtype`, SHALL run without the pystray tray, and SHALL log that the trigger is the compositor's binding
-
-_Tier: unit-mocked — `tests/test_linux_adapters.py` (session env patched)._
-
-#### Scenario: X11 session is unchanged
-- **WHEN** Whispy starts on Linux under an X11 session
-- **THEN** it SHALL bind the pynput listener, the xdotool injector and the pystray tray
-
-_Tier: unit-mocked — `tests/test_linux_adapters.py`._
-
-#### Scenario: Keystroke mode types via wtype
-- **WHEN** a transcription completes under Wayland with `copy_to_clipboard` disabled
-- **THEN** the injector SHALL type the text with `wtype`, reading it from stdin
-
-_Tier: unit-mocked — `tests/test_linux_adapters.py` (subprocess patched)._
-
-#### Scenario: Clipboard mode copies then types
-- **WHEN** a transcription completes under Wayland with `copy_to_clipboard` enabled and `wl-copy` installed
-- **THEN** the injector SHALL put the text on the clipboard with `wl-copy` and type it with `wtype` (Ctrl+V is ignored by terminals, and `wtype` is independent of the keyboard layout)
-
-_Tier: unit-mocked — `tests/test_linux_adapters.py`._
-
-#### Scenario: wtype missing is reported
-- **WHEN** the `wtype` binary is not available at startup under Wayland
-- **THEN** the injector SHALL emit an actionable install hint
-
-_Tier: unit-mocked — `tests/test_linux_adapters.py`._
-
-#### Scenario: Errors surface as desktop notifications without a tray
-- **WHEN** under Wayland the recording limit is reached, the model fails to load, or capture fails
-- **THEN** Whispy SHALL post a desktop notification through `notify-send` (stderr when absent)
-
-_Tier: unit-mocked — `tests/test_linux_adapters.py`._
 
 ### Requirement: Omarchy dictation backend
 Whispy SHALL ship an Omarchy dictation adapter, `omarchy-dictation-whispy start|stop|toggle`, that drives Whispy V2 through its control socket (`whispy2 send start|stop|toggle`), with no network port and no token; Whispy V1 need not be installed. `whispy2` SHALL be found through `WHISPY2_BIN`, then `PATH`, then `~/.local/bin`. When Whispy does not answer, refuses, or is not installed, the adapter SHALL post the desktop notification « Whispy is not answering » and exit non-zero, so a dictation is never lost silently. The Linux installer SHALL link it into `~/.local/bin` when Omarchy's `omarchy-dictation` is present.
