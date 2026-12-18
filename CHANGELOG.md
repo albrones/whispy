@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.8.6] — 2026-12-18
+
+### Fixes
+
+- **v2:** lost clips are private and bounded (#110) (#116)
+
 ## [2.8.5] — 2026-12-13
 
 ### Fixes
