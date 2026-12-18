@@ -86,17 +86,29 @@ The Parakeet engine SHALL run on the ONNX Runtime CPU provider, never CoreML: a 
 
 _Tier: review — `whispy-core/src/parakeet.rs`, `session`._
 
-### Requirement: Model files are found, never downloaded
-The core SHALL use the model files already on the Mac — Parakeet from the Hugging Face cache V1 filled, whisper small from `~/.whispy/models/` or `~/.jarvis/models/`, each overridable by an environment variable — and SHALL fail with the paths it looked at when one is missing, without any network call.
+### Requirement: Model files are found, or downloaded once and checked
+Looking a model up SHALL never download anything: Parakeet SHALL be taken from `WHISPY_PARAKEET_DIR`, else the Hugging Face cache V1 filled, else `~/.whispy/models/parakeet-tdt-0.6b-v3-int8/`; whisper small from `WHISPY_WHISPER_MODEL`, else `~/.whispy/models/`, else `~/.jarvis/models/`. A missing model SHALL fail with the paths looked at and the variable that overrides them; the bench and the engines stop there. Only the app SHALL download the missing files, once, before it loads the models: each from a pinned Hugging Face revision, through the system `curl`, checked against its SHA-256 before it is moved into place (a file that does not match SHALL be dropped), into `~/.whispy/models/`. The app SHALL first say how much it downloads (« First launch: Whispy is downloading its models (N MB). ») and SHALL report a failed download as a model problem.
 
 #### Scenario: A missing model names where it was looked for
 - **WHEN** the whisper model is absent from every location
 - **THEN** loading SHALL fail with an error listing those paths and the variable that overrides them
 
-_Tier: review — `whispy-core/src/models.rs`._
+_Tier: unit — `whispy-core` `models`._
+
+#### Scenario: A fresh install plans only what is missing
+- **WHEN** neither model is on the machine, or one Parakeet file is already downloaded
+- **THEN** the plan SHALL hold the three Parakeet files and whisper small, or every file but the one already there, each with a Hugging Face URL and a 64-character SHA-256
+
+_Tier: unit — `models` (`a_fresh_install_plans_the_three_parakeet_files_and_whisper_small`, `a_parakeet_file_already_downloaded_is_not_fetched_again`)._
+
+#### Scenario: A file that does not match its checksum is dropped
+- **WHEN** a downloaded file's SHA-256 differs from the pinned one
+- **THEN** the download SHALL fail and the file SHALL NOT be left in place
+
+_Tier: unit — `models` (`a_checked_file_lands_in_place_and_a_wrong_one_is_dropped`)._
 
 ### Requirement: The bench compares V2 with V1 and picks the default
-`cargo run --release --bin banc` SHALL replay the lost clips of `~/.whispy/lost/`, the reference clips with a known text, their quiet copies and non-speech clips through every engine and strategy, alone and with the other engine as fallback, and through V1's own engine; it SHALL report per configuration the share of clips with text, the word error rate, latency p50 and p95 and the ~5 s sentence p95, write `v2/bench/REPORT.md` naming the pick, and exit non-zero when the pick differs from the core's default. When the user's labelled clips are on the machine (`~/.whispy/bench`), the bench SHALL also replay them through every configuration, each as a whole pipeline (split and joined as the app does), and rank the pick on them before any unlabelled clip: a configuration that returns text on a clip labelled noise SHALL be out; then one that holds criterion 3 on those clips, the most lost speech clips with text and the fewest word errors SHALL come first. The unlabelled lost clips SHALL rank only when there are no labelled clips. Only counts from the labelled clips SHALL reach the report.
+`cargo run --release --bin banc` SHALL replay the lost clips of `~/.whispy/lost/`, the reference clips with a known text, their quiet copies and non-speech clips through every engine and strategy, alone and with the other engine as fallback, and through V1's own engine when a V1 venv is given (`WHISPY_V1_PYTHON`, a checkout of the git tag `v1`: V1's code is no longer in the tree; without one the report SHALL say V1 was not measured, and `--skip-v1` skips it); it SHALL report per configuration the share of clips with text, the word error rate, latency p50 and p95 and the ~5 s sentence p95, write `v2/bench/REPORT.md` naming the pick, and exit non-zero when the pick differs from the core's default. When the user's labelled clips are on the machine (`~/.whispy/bench`), the bench SHALL also replay them through every configuration, each as a whole pipeline (split and joined as the app does), and rank the pick on them before any unlabelled clip: a configuration that returns text on a clip labelled noise SHALL be out; then one that holds criterion 3 on those clips, the most lost speech clips with text and the fewest word errors SHALL come first. The unlabelled lost clips SHALL rank only when there are no labelled clips. Only counts from the labelled clips SHALL reach the report.
 
 #### Scenario: The report names the default the core uses
 - **WHEN** the bench runs on a Mac holding both models and V1's venv
@@ -142,6 +154,15 @@ _Tier: unit — `banc` `oracle`._
 - **THEN** its table, clip copies and `listen.html` SHALL be written under `v2/bench/oracle/`, which is gitignored, and `REPORT.md` SHALL hold classes and counts, never the decoded text
 
 _Tier: review — `v2/.gitignore`, `v2/bench/oracle.py`, `banc/src/report.rs`._
+
+### Requirement: A clip is trimmed, made louder and padded before an engine hears it
+Under the default strategy, a clip that passes the gates SHALL be trimmed to its voiced span with 0.3 s of margin on each side, made louder towards an RMS of 0.05 when quieter, and, when shorter than 3 s, padded with 0.5 s of silence before and after. Parakeet then frames it with its own 0.25 s (below), so a short clip reaches it with 0.75 s of silence on each side: both paddings were measured good (V1 then `banc`) and are kept as they are. Timed passes of a dictation typed while spoken SHALL be gated but neither trimmed nor padded, so word times stay those of the recording.
+
+#### Scenario: A short quiet clip is padded and made louder
+- **WHEN** a 1 s clip of quiet speech is prepared under the default strategy
+- **THEN** it SHALL come out louder and 0.5 s longer on each side than its trimmed span
+
+_Tier: unit — `whispy-core` `pipeline` (`short_clips_are_padded_and_quiet_ones_made_louder`, `timed_words_are_gated_but_neither_trimmed_nor_padded`)._
 
 ### Requirement: Parakeet hears every input framed by silence
 The Parakeet engine SHALL put 0.25 s of digital silence before and after every input it transcribes: cut tight to its speech, a clip makes Parakeet drop phrases or answer French in English (measured in V1, fcf7861, and again on the user's labelled clips).
@@ -229,3 +250,45 @@ The bench SHALL read the numbers of the expected text and of V2's text in digits
 - **THEN** no word error SHALL be counted
 
 _Tier: unit — `banc` `wer`; the labelled WER is measured on the Mac._
+
+### Requirement: Parakeet gives each word its time in the audio
+Parakeet SHALL return, on request, the words of its transcript with their start and end time in the input samples, read from the TDT decoder's encoder frames (80 ms each), with the silence it adds in front subtracted and every time within the input's duration. The words' texts joined by single spaces SHALL equal the plain transcript of the same input. An engine without timings SHALL say so rather than invent them.
+
+#### Scenario: Times follow the speech
+- **WHEN** Parakeet transcribes a French reference sentence with its timings
+- **THEN** the words SHALL equal the plain transcript joined by spaces, their start and end times SHALL never decrease, and the last end SHALL be within the clip
+
+_Tier: unit when the model is on the Mac — `whispy-core` `parakeet`._
+
+### Requirement: A dictation typed while spoken is committed word by word, in context
+While a dictation is typed while spoken, V2 SHALL re-transcribe its window, about 5 s already typed (starting in a gap between words) followed by the audio not yet typed, with timings at least every 0.6 s of new audio when it holds speech, and SHALL drop the words heard in the typed part. It SHALL commit a word only where two consecutive passes agree word for word up to it, and only once the model has heard 1.5 s of audio past it with more words following, or 2 s of silence when none follows. After a pause of 2 s or more with nothing pending, the audio before it SHALL be closed (silence with no engine call; any voiced sound through the full default pipeline, fallback included) and what follows heard without the typed context. No engine call SHALL receive more than 20 s: before that, the untyped audio SHALL go through the full default pipeline and be committed whole. At the stop, the untyped audio SHALL be transcribed once more in its context, or through the full default pipeline when there is no context or that hears nothing. Every committed text and the stop's text joined in order SHALL be the dictation's text, each word typed exactly once. Each pass SHALL log its counts (window length, pass time, words, stable words, committed words, overflow or not) and no dictated text.
+
+#### Scenario: A word heard far enough past is committed
+- **WHEN** two passes agree on « Je vais envoyer le rapport. Pense » and the model has heard 2.1 s past « rapport. » but only 1.2 s past « Pense »
+- **THEN** « Je vais envoyer le rapport. » SHALL be committed, « Pense » SHALL stay provisional, and the next window SHALL keep the typed audio before it as context
+
+_Tier: unit — `whispy-core` `stream`, with a scripted timed engine._
+
+#### Scenario: A provisional period is not committed
+- **WHEN** a pass ends with « on pourrait faire. » at a 1.2 s pause and the next pass, after more speech, reads « on pourrait faire vraiment de l'affichage. »
+- **THEN** « faire. » SHALL never be committed with its period
+
+_Tier: unit — `whispy-core` `stream`._
+
+#### Scenario: Every word once, in order
+- **WHEN** a 30-word dictation with pauses is streamed 50 ms at a time to an engine that hears the audio it is given
+- **THEN** the typed text SHALL be the 30 words once each in order, typed in at least five commits while spoken, and no engine call SHALL receive more than 20 s
+
+_Tier: unit — `whispy-core` `stream`._
+
+#### Scenario: Silence costs nothing
+- **WHEN** 10 s of silence follow a committed sentence
+- **THEN** no engine call SHALL be made during them
+
+_Tier: unit — `whispy-core` `stream`._
+
+#### Scenario: The bench compares the three ways
+- **WHEN** `banc --streaming` runs
+- **THEN** it SHALL report, for one block, the pieces cut at pauses and the rolling re-transcription, on the reference clips and the user's labelled speech clips of 8 s or more: WER, extra sentence ends against one block, commit delay p50/p95, stop latency p50/p95 and mean pass cost; and SHALL exit 1 when a criterion of the change fails
+
+_Tier: bench._

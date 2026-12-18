@@ -1,166 +1,93 @@
 # ci-cd-pipeline Specification
 
 ## Purpose
-TBD - created by archiving change add-vercel-deploy-pipeline. Update Purpose after archive.
+How a change to Whispy is checked, released and published: the CI suite on every pull request, a version for every `feat` or `fix` merged on `main`, the supply-chain checks, the install one-liner, and the website deployed by Vercel. Requirements that described V1's Python suite (pytest tiers on a real Mac, coverage floor, `setup_app.py`, sox) went with V1, kept at the git tag `v1`.
+
+Scenario test tiers follow the convention in `../TESTING-TIERS.md`.
+
 ## Requirements
-### Requirement: Install scripts do not require sox
 
-The install scripts (`install.sh`, `bootstrap.sh`) and the CI workflow (`.github/workflows/ci.yml`) SHALL NOT require or gate on `sox`, since the audio backend uses sounddevice/PortAudio.
+### Requirement: Every pull request runs the CI suite
+`.github/workflows/ci.yml` SHALL run on every pull request to `main`, and SHALL be called by the release workflow on every push to `main`. It SHALL hold four jobs:
+- `lint` (Ubuntu): ruff check and format on the Python tooling, and a syntax check of the shell scripts;
+- `tooling` (Ubuntu): the pytest guards of `tests/` (website, docs, install scripts, release script, Omarchy packaging), each test bounded by a 120 s timeout (`pyproject.toml`);
+- `v2` (macOS): `cargo fmt --check`, `cargo test --release --locked` and `cargo clippy --release --locked --all-targets -- -D warnings` on the whole workspace, then the Intel build (see below);
+- `v2-linux` (Ubuntu): `cargo test` and clippy on `whispy2` and `whispy-core` under Linux.
 
-#### Scenario: Clean machine without sox
+The model files SHALL NOT be needed by any job: tests that need them are `#[ignore]`d or skip, and the bench runs on a Mac with the models.
 
-- **WHEN** the one-liner installer runs on a machine that does not have
-  `sox`
-- **THEN** it SHALL proceed and complete the install (no sox check, no
-  abort)
+#### Scenario: A failing test blocks the pull request
+- **WHEN** a Rust test or a pytest guard fails on a pull request
+- **THEN** its CI job SHALL fail
 
-#### Scenario: CI test job does not install sox
+_Tier: script — `.github/workflows/ci.yml`._
 
-- **WHEN** the `test` job (or any other job) in `.github/workflows/ci.yml`
-  runs
-- **THEN** it SHALL NOT contain a `brew install sox` (or equivalent
-  package-manager) step
+### Requirement: Intel Macs build with ONNX Runtime 1.22
+The `v2` job SHALL build `whispy2` for `x86_64-apple-darwin` through `packaging/macos-v2/intel_ort.sh`, with clippy, and SHALL check that the Intel target resolves `ort` 2.0.0-rc.10 while Apple Silicon and Linux resolve `ort` 2.0.0-rc.15, and that the build left `Cargo.lock` and `whispy-core/Cargo.toml` unchanged. ONNX Runtime ships no Intel macOS build after 1.23 (issue #89).
+
+#### Scenario: The swap leaves the tree clean
+- **WHEN** the Intel build has run
+- **THEN** `git diff --exit-code -- Cargo.lock whispy-core/Cargo.toml` SHALL pass
+
+_Tier: script — `.github/workflows/ci.yml`, step « Intel build »._
+
+### Requirement: Every feat or fix merged to main publishes a version
+The release workflow (`.github/workflows/release.yml`) SHALL run on every push to `main`, run the full CI suite on the pushed commit within the same run, and only then publish the next semantic version computed by `scripts/release.py` from the conventional commits since the last `vX.Y.Z` tag.
+
+#### Scenario: A fix publishes a patch, a feat a minor
+- **WHEN** a push to `main` brings a `fix(...)` commit since the last tag
+- **THEN** the workflow SHALL commit `chore(release): vX.Y.Z` (the version stamped into `v2/whispy2/Cargo.toml`, its `v2/Cargo.lock` and `packaging/macos-v2/intel-ort.lock` entries, the website's menu demo, and the CHANGELOG), tag it `vX.Y.Z` and create the GitHub release, the patch number bumped
+- **AND** a `feat(...)` commit SHALL bump the minor number instead, and a `!` or `BREAKING CHANGE:` footer the major
+
+_Tier: unit — `tests/test_release.py` (`test_a_fix_publishes_the_patch_after_the_last_tag`, `test_a_feat_publishes_a_minor_and_chores_alone_publish_nothing`)._
+
+#### Scenario: Chores alone publish nothing
+- **WHEN** the commits since the last tag are only `chore`, `docs`, `test`, `refactor` or other non-feat, non-fix commits
+- **THEN** no tag, release or CHANGELOG entry SHALL be created
+
+_Tier: unit — `tests/test_release.py`._
+
+#### Scenario: A failing CI job blocks the release
+- **WHEN** any job invoked by the release workflow's CI gate fails
+- **THEN** the `release` job SHALL NOT run, and no version SHALL be published for that push
+
+_Tier: script — `.github/workflows/release.yml` (`needs: [ci]`)._
+
+#### Scenario: One version across the checkout
+- **WHEN** the files `scripts/release.py` stamps are read on a checkout
+- **THEN** they SHALL all state the same version, and the app's menu header SHALL read « Whispy X.Y.Z · voice dictation » with it
+
+_Tier: unit — `tests/test_release.py` (`test_the_checkout_states_one_version`); `menu_model` (`the_header_names_the_version_of_the_last_release`)._
+
+### Requirement: Supply-chain checks run on every pull request and weekly
+`.github/workflows/supply-chain.yml` SHALL check the Rust workspace with `cargo deny` (RustSec advisories apart from licenses, sources and bans, as configured in `v2/deny.toml`) and the Python tooling's hash-locked `requirements-dev.lock` with `pip-audit`, on every pull request, every Monday and by hand. A known vulnerability SHALL fail the advisories leg; unsound or unmaintained notices of transitive crates SHALL only warn.
+
+#### Scenario: A new advisory is caught without a code change
+- **WHEN** a RustSec advisory is published for a crate in `v2/Cargo.lock` after a merge
+- **THEN** the next weekly run SHALL fail its advisories leg
+
+_Tier: script — `.github/workflows/supply-chain.yml`._
 
 ### Requirement: One-liner install succeeds under curl | bash
-The bootstrap installer SHALL complete successfully when piped from `curl` (a non-interactive, non-TTY shell), without a prompt that defaults to aborting.
+`scripts/bootstrap.sh` SHALL complete when piped from `curl` (a non-interactive shell with no TTY), without a prompt that defaults to aborting, and no package manager SHALL read the piped script as its input. Under `WHISPY_UNATTENDED=1` it SHALL never ask for a password and SHALL exit 3 when a step needs one (see `v2-update`).
 
 #### Scenario: Non-interactive install
 - **WHEN** `bootstrap.sh` runs via `curl … | bash` with no controlling TTY
 - **THEN** it SHALL NOT block on or abort due to an unanswered prompt
 
+_Tier: unit-mocked — `tests/test_install_scripts.py` (`test_bootstrap_has_no_blocking_prompt`, `test_bootstrap_package_manager_never_reads_the_piped_script`, `test_bootstrap_unattended_never_asks_for_sudo_and_exits_3`); live — `v2/whispy2/linux-e2e/install.sh`._
+
 ### Requirement: Website deployment via Vercel Git integration
-The system SHALL deploy the `website/` directory to Vercel using Vercel's native Git integration connected to the repository, rather than a GitHub Actions workflow, with configuration versioned in the repository's root `vercel.json` (`framework: null`, no build command, `outputDirectory: website`) and `.vercelignore`.
+The `website/` directory SHALL be deployed by Vercel's Git integration, with no GitHub Actions workflow and no repository secret, configured by the root `vercel.json` (`framework: null`, no build command, `outputDirectory: website`). Every push to `main` SHALL deploy to production; preview deployments SHALL be skipped (`ignoreCommand` on `VERCEL_ENV=preview`). A workflow run that is green SHALL NOT be taken as proof of a deployment: the production deployment's state and the commit it serves are.
 
 #### Scenario: Production deploy on push to main
-- **WHEN** a commit is pushed to the `main` branch
-- **THEN** Vercel's Git integration SHALL build and deploy the site defined by `vercel.json` as a production deployment, with no GitHub Actions workflow involved
+- **WHEN** a commit is pushed to `main`
+- **THEN** Vercel SHALL build and deploy `website/` as a production deployment
 
-#### Scenario: Preview deploy on pull request
-- **WHEN** a pull request is opened or updated against any branch
-- **THEN** Vercel's Git integration SHALL create a preview deployment for that pull request
+_Tier: manual — the deployment READY on Vercel for that commit, and the page fetched._
 
-#### Scenario: No GitHub secrets required
-- **WHEN** a maintainer sets up or audits the website deploy path
-- **THEN** no GitHub repository secrets SHALL be required, since Vercel's Git integration authenticates and builds independently of the repository's CI
+#### Scenario: No preview deployment
+- **WHEN** a pull request is opened or updated
+- **THEN** Vercel SHALL skip its preview build
 
-#### Scenario: Manual deploy fallback
-- **WHEN** a maintainer needs to deploy outside the normal push/PR flow
-- **THEN** project documentation SHALL describe running `npx vercel deploy --prod` from a checkout linked to the Vercel project via `.vercel/`
-
-### Requirement: macOS real-seam tests execute in CI
-The macOS real-seam tier SHALL run against the real transcription model in CI, loading `nemo-parakeet-tdt-0.6b-v3` int8 through `onnx-asr` on `CPUExecutionProvider`. The job SHALL allow enough wall-clock for the first-run model download (639 MB) and SHALL override the default per-test timeout for real model load and inference.
-
-#### Scenario: Real model tier runs with an adequate timeout
-- **WHEN** the macOS real-seam job executes
-- **THEN** it SHALL run the `macos`-marked tests with a timeout longer than the default, covering model download, load, and inference
-
-#### Scenario: No Whisper model is fetched in CI
-- **WHEN** the CI workflows are inspected
-- **THEN** no job SHALL download or cache a faster-whisper model
-
-### Requirement: Default test tier executes on Linux in CI
-
-CI SHALL run the default (mocked/unit) test tier on a Linux runner, in addition to macOS, so that Linux-conditional code (`src/whispy/platform/linux/*`, OS-detection branches) is exercised on the operating system it targets rather than only under macOS-side mocking.
-
-#### Scenario: Linux job runs the default tier across the supported Python matrix
-
-- **WHEN** the CI workflow runs on a push or pull request
-- **THEN** a job SHALL run on an `ubuntu-latest` (or equivalent) runner,
-  across the same supported Python versions as the macOS default-tier job,
-  invoking the same default `pytest` command (no `-m macos`/`-m linux`
-  override)
-
-#### Scenario: Linux real-hardware tier remains local-only
-
-- **WHEN** the CI workflow runs
-- **THEN** it SHALL NOT attempt to run the `linux`-marked real-hardware
-  tests (`tests/test_e2e_smoke_linux.py`), since hosted Linux runners lack
-  a live X11 session, a real audio input device, and `xdotool` — that tier
-  stays local-only, per `openspec/specs/TESTING-TIERS.md`'s `linux-real`
-  definition
-
-### Requirement: Every feat or fix merged to main publishes a version
-
-The release workflow (`.github/workflows/release.yml`) SHALL run on every push to `main`, run the full CI suite (lint + all test jobs) on the pushed commit within the same workflow run, and only then publish the next semantic version computed by `scripts/release.py` from the conventional commits since the last `vX.Y.Z` tag: a tag, a GitHub release and a CHANGELOG entry, with no version PR to merge and no tag pushed by hand.
-
-#### Scenario: A fix publishes a patch, a feat a minor
-
-- **WHEN** a push to `main` brings a `fix(...)` commit since the last tag
-- **THEN** the workflow SHALL commit `chore(release): vX.Y.Z` (the version
-  stamped into `v2/whispy2/Cargo.toml`, its `v2/Cargo.lock` entry,
-  `pyproject.toml`, the website's menu demo, and the CHANGELOG), tag it
-  `vX.Y.Z` and create the GitHub release, the patch number bumped
-- **AND** a `feat(...)` commit SHALL bump the minor number instead, and a
-  `!` or `BREAKING CHANGE:` footer the major
-
-#### Scenario: Chores alone publish nothing
-
-- **WHEN** the commits since the last tag are only `chore`, `docs`, `test`
-  or other non-feat, non-fix commits
-- **THEN** no tag, release or CHANGELOG entry SHALL be created
-
-#### Scenario: A failing CI job blocks the release
-
-- **WHEN** any job invoked by the release workflow's CI gate fails
-- **THEN** the `release` job SHALL NOT run, and no version SHALL be
-  published for that push
-
-#### Scenario: The V2 app knows its version
-
-- **WHEN** Whispy V2 is built
-- **THEN** its menu header SHALL read « Whispy X.Y.Z · voice dictation »
-  and its bundle's `CFBundleShortVersionString` SHALL be X.Y.Z, X.Y.Z being
-  the version of the last release tag in the checkout
-
-### Requirement: Coverage has an enforced floor
-
-The CI test invocation SHALL enforce a minimum coverage percentage (`--cov-fail-under`) on the default test tier, so a coverage regression fails the job instead of merging silently.
-
-#### Scenario: Coverage drops below the floor
-
-- **WHEN** the default-tier test run's total coverage (as measured by
-  `pytest-cov`) falls below the configured floor
-- **THEN** the job SHALL fail
-
-#### Scenario: Coverage at or above the floor passes
-
-- **WHEN** the default-tier test run's total coverage is at or above the
-  configured floor
-- **THEN** the coverage check SHALL NOT fail the job on that basis
-
-### Requirement: Individual tests are bounded by a timeout
-
-The test suite SHALL enforce a default per-test timeout so that a hung test fails with a clear timeout error instead of blocking the job indefinitely.
-
-#### Scenario: A test exceeds the default timeout
-
-- **WHEN** a test in the default (mocked/unit) tier runs longer than the
-  configured default timeout
-- **THEN** `pytest-timeout` SHALL fail that test with a timeout error,
-  rather than the job hanging until the GitHub Actions job-level timeout
-
-#### Scenario: Real-seam tests use a longer timeout
-
-- **WHEN** a `macos`-marked test performs real model load/inference or
-  real audio capture
-- **THEN** its effective timeout SHALL be longer than the default-tier
-  timeout, to accommodate real, non-mocked latency, while still bounding
-  the maximum run time of a single test
-
-### Requirement: Shipped version stays consistent across the codebase
-
-The version declared in `pyproject.toml`'s `[project].version` SHALL match the version declared in `packaging/macos/setup_app.py`'s `VERSION`. A mismatch SHALL be caught automatically before release.
-
-#### Scenario: Versions match
-
-- **WHEN** the version-consistency test runs
-- **THEN** it SHALL pass if `pyproject.toml`'s `[project].version` equals
-  `packaging/macos/setup_app.py`'s `VERSION`
-
-#### Scenario: Versions diverge
-
-- **WHEN** `pyproject.toml`'s `[project].version` and
-  `packaging/macos/setup_app.py`'s `VERSION` differ
-- **THEN** the version-consistency test SHALL fail, and since it runs as
-  part of the default test tier, it SHALL fail CI on every push/PR where
-  the mismatch exists — not only at release time
+_Tier: review — `vercel.json` `ignoreCommand`._

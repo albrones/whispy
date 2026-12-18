@@ -6,7 +6,9 @@ tag `v1`); it is still named below where V2 kept its behaviour or its files.
 
 It holds the transcription engines and the audio pipeline (`whispy-core`),
 the bench (`banc`), and the app built on them (`whispy2`): macOS, and Linux
-under X11 and Wayland (see [Under Linux](#under-linux)).
+under X11 and Wayland (see [Under Linux](#under-linux)). What it must do is
+specified in `openspec/specs/v2-*`; why its numbers are what they are, and the
+traps already paid for, in [`DECISIONS.md`](DECISIONS.md).
 
 ```
 v2/
@@ -14,6 +16,7 @@ v2/
 ├── whispy2/       the app: V1's menu, a trigger key to dictate, text inserted
 ├── banc/          the bench binary
 ├── TRIAL.md       how the V1 → V2 trial runs and what decides it
+├── DECISIONS.md   values tuned on the bench, product choices, platform pitfalls
 └── bench/
     ├── reference/ synthetic reference clips with a known text (+ generate.sh)
     ├── v1_replay.py   runs V1's own engine on the same clips (read-only)
@@ -162,7 +165,7 @@ socket) and **Quit** (frees the models and exits). Toggles show a trailing
 green ✓, presets a leading one; the green follows the menu's appearance.
 
 **Settings are V1's file.** V2 reads `~/.config/whispy/config.json` at start
-and writes only its five keys there: `copy_to_clipboard`, `trigger_mode`
+and writes only the five keys its menu changes: `copy_to_clipboard`, `trigger_mode`
 (`"hold"` or `"toggle"`), `trigger` (`null` for Fn, else a keycode),
 `type_while_speaking` (`true` by default, as in V1) and `language`
 (`"system"` by default, `"fr"` or `"en"`). Each

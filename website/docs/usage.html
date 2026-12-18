@@ -131,7 +131,7 @@ rm -rf ~/.whispy ~/.config/whispy</code></pre>
 <p data-os="linux">rebuilds <code>whispy2</code>, replaces <code>~/.local/bin/whispy2</code> and restarts the unit. From your own checkout, <code>make reinstall</code> does the same.</p>
 </details>
 <details><summary>Can I use a different model or language?</summary>
-<p>No. Whispy ships one model, <code>nvidia/parakeet-tdt-0.6b-v3</code>, which covers 25 languages and detects them automatically. There is no model setting and no dictation language to set: <strong>Interface language</strong> in the menu only changes the language of the menus and notifications. Speech outside those languages will not transcribe.</p>
+<p>No. Whispy ships two models and picks for you: <code>nvidia/parakeet-tdt-0.6b-v3</code>, which covers 25 languages and detects them automatically, and whisper small, which only retries a dictation Parakeet heard nothing in. There is no model setting and no dictation language to set: <strong>Interface language</strong> in the menu only changes the language of the menus and notifications. Speech outside those languages will not transcribe.</p>
 </details>
 <details><summary>I spoke and nothing was typed.</summary>
 <p>The clip may have been discarded: a tap rather than a hold (under 0.3 s), near-silent, or with too little detected voice. <code>~/.whispy/v2/whispy2.log</code> has one line per dictation with its outcome. A muted or wrong input device is another usual cause: Whispy opens the current default input at each dictation. <a href="#model">Why short clips are ignored</a>. See <a href="troubleshooting.html">Troubleshooting</a>.</p>
