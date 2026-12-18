@@ -21,7 +21,6 @@
   "key.right_option": "Option droite",
   "key.f13": "F13",
   "key.right_ctrl": "Ctrl droite",
-  "status.yielded": "Whispy V1 est ouvert — la touche de dictée lui est laissée",
   "status.listening": "À l'écoute…",
   "status.loading_model": "Chargement du modèle…",
   "status.model_not_loaded": "⚠ Modèle non chargé",

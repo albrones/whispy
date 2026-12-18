@@ -7,7 +7,6 @@ var TEXTS = {
   "phase.loading": "Loading model",
   "phase.no_model": "Model not loaded",
   "phase.stopped": "Whispy stopped",
-  "phase.yielded": "An older Whispy is running",
   "preset.right_option_hold": "Right Option (hold)",
   "preset.right_ctrl_hold": "Right Ctrl (hold)",
   "preset.f9_hold": "F9 (hold)",

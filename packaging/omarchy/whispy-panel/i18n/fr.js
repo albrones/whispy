@@ -7,7 +7,6 @@ var TEXTS = {
   "phase.loading": "Chargement du modèle",
   "phase.no_model": "Modèle non chargé",
   "phase.stopped": "Whispy arrêté",
-  "phase.yielded": "Une ancienne version de Whispy est ouverte",
   "preset.right_option_hold": "Option droite (maintenir)",
   "preset.right_ctrl_hold": "Ctrl droite (maintenir)",
   "preset.f9_hold": "F9 (maintenir)",

@@ -65,7 +65,6 @@ function phase(reachable, status) {
   if (!reachable || !status) return "stopped"
   if (status.state === "recording") return "recording"
   if (status.state === "transcribing" || status.state === "inserting") return "transcribing"
-  if (status.state === "yielded") return "yielded"
   if (!status.models_loaded) return status.last_problem ? "no-model" : "loading"
   return "ready"
 }
@@ -76,7 +75,6 @@ function phaseLabel(value, t) {
   if (value === "loading") return text(t, "phase.loading")
   if (value === "no-model") return text(t, "phase.no_model")
   if (value === "stopped") return text(t, "phase.stopped")
-  if (value === "yielded") return text(t, "phase.yielded")
   return text(t, "phase.ready")
 }
 

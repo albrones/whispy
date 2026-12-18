@@ -14,8 +14,6 @@ path = "src/main.rs"
 whispy-core = { path = "../whispy-core" }
 # Microphone capture (CoreAudio on macOS, ALSA on Linux), opened on the default input at each dictation.
 cpal = "=0.16.0"
-# macOS: V1 detection (proc_listallpids, proc_pidpath). Linux: nothing yet, but harmless.
-libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # The Fn key: a listen-only CGEventTap, and the live Fn state to recover a missed release.

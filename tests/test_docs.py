@@ -158,6 +158,14 @@ def test_agents_describes_the_rust_app(agents: str):
     assert "localhost:9090" not in agents
 
 
+@pytest.mark.parametrize("probe", ["9090", "TcpStream::connect", "proc_listallpids", '"/proc"'])
+def test_the_app_no_longer_looks_for_v1(probe: str):
+    # V1 is gone: a program on its old port must not leave V2 deaf to the trigger.
+    sources = (ROOT / "v2" / "whispy2" / "src").rglob("*.rs")
+    hits = [str(path.relative_to(ROOT)) for path in sources if probe in path.read_text(encoding="utf-8")]
+    assert not hits, f"{probe!r} still appears in {hits}"
+
+
 # --- Test suite documentation matches the tests/ directory -----------------
 
 

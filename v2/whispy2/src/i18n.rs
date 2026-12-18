@@ -208,7 +208,6 @@ texts! {
     KeyRightOption => "key.right_option",
     KeyF13 => "key.f13",
     KeyRightCtrl => "key.right_ctrl",
-    StatusYielded => "status.yielded",
     StatusListening => "status.listening",
     StatusLoadingModel => "status.loading_model",
     StatusModelNotLoaded => "status.model_not_loaded",

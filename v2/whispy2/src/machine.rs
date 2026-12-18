@@ -51,8 +51,6 @@ pub enum State {
         delivery: Delivery,
     },
     Inserting,
-    /// V1 is running: the trigger belongs to it, and V2 ignores the key.
-    Yielded,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,7 +71,6 @@ pub enum Event {
     Transcribed(String),
     TranscriptionFailed,
     Inserted,
-    V1Running(bool),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,7 +85,6 @@ pub enum Action {
 pub struct Machine {
     state: State,
     is_key_held: bool,
-    is_v1_running: bool,
     mode: TriggerMode,
     /// A mode received mid-dictation, applied at the next rest.
     pending_mode: Option<TriggerMode>,
@@ -105,7 +101,6 @@ impl Machine {
         Machine {
             state: State::Idle,
             is_key_held: false,
-            is_v1_running: false,
             mode: TriggerMode::Hold,
             pending_mode: None,
         }
@@ -148,7 +143,6 @@ impl Machine {
                 self.on_finished(matches!(self.state, State::Transcribing { .. }))
             }
             Event::Inserted => self.on_finished(self.state == State::Inserting),
-            Event::V1Running(is_running) => self.on_v1_running(is_running),
         }
     }
 
@@ -196,7 +190,7 @@ impl Machine {
             return None;
         };
         if at.saturating_duration_since(pressed_at) < MIN_HOLD {
-            self.state = self.rest_state();
+            self.state = State::Idle;
             return Some(Action::DiscardCapture);
         }
         self.stop_recording(Delivery::Paste)
@@ -216,7 +210,7 @@ impl Machine {
         if !(is_holding && self.is_key_held) {
             return None;
         }
-        self.state = self.rest_state();
+        self.state = State::Idle;
         Some(Action::DiscardCapture)
     }
 
@@ -235,7 +229,7 @@ impl Machine {
             return None;
         };
         if text.trim().is_empty() {
-            self.state = self.rest_state();
+            self.state = State::Idle;
             return None;
         }
         self.state = State::Inserting;
@@ -244,18 +238,7 @@ impl Machine {
 
     fn on_finished(&mut self, is_expected: bool) -> Option<Action> {
         if is_expected {
-            self.state = self.rest_state();
-        }
-        None
-    }
-
-    fn on_v1_running(&mut self, is_running: bool) -> Option<Action> {
-        self.is_v1_running = is_running;
-        // A dictation already under way finishes; the switch happens at rest.
-        match (self.state, is_running) {
-            (State::Idle, true) => self.state = State::Yielded,
-            (State::Yielded, false) => self.state = State::Idle,
-            _ => {}
+            self.state = State::Idle;
         }
         None
     }
@@ -266,18 +249,10 @@ impl Machine {
     }
 
     fn apply_pending_mode(&mut self) {
-        if matches!(self.state, State::Idle | State::Yielded) {
+        if self.state == State::Idle {
             if let Some(mode) = self.pending_mode.take() {
                 self.mode = mode;
             }
-        }
-    }
-
-    fn rest_state(&self) -> State {
-        if self.is_v1_running {
-            State::Yielded
-        } else {
-            State::Idle
         }
     }
 }
@@ -512,37 +487,6 @@ mod tests {
                 delivery: Delivery::Clipboard
             })
         );
-    }
-
-    #[test]
-    fn while_v1_runs_fn_does_nothing() {
-        let start = Instant::now();
-        let mut machine = Machine::new();
-        machine.handle(Event::V1Running(true));
-        assert_eq!(machine.state(), State::Yielded);
-        assert_eq!(machine.handle(Event::TriggerDown(start)), None);
-        assert_eq!(machine.handle(Event::TriggerUp(later(start, 2_000))), None);
-        machine.handle(Event::V1Running(false));
-        assert_eq!(machine.state(), State::Idle);
-        assert_eq!(
-            machine.handle(Event::TriggerDown(later(start, 3_000))),
-            Some(Action::StartCapture)
-        );
-    }
-
-    #[test]
-    fn v1_starting_mid_dictation_lets_it_finish_then_yields() {
-        let start = Instant::now();
-        let mut machine = Machine::new();
-        machine.handle(Event::TriggerDown(start));
-        machine.handle(Event::V1Running(true));
-        assert_eq!(
-            machine.handle(Event::TriggerUp(later(start, 1_000))),
-            Some(Action::StopCaptureAndTranscribe)
-        );
-        machine.handle(Event::Transcribed("fin".into()));
-        machine.handle(Event::Inserted);
-        assert_eq!(machine.state(), State::Yielded);
     }
 
     #[test]

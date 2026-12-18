@@ -84,7 +84,7 @@ pub fn run() {
     updater.set_on_change(|_| menu_bar::refresh());
     updater.start_daily();
 
-    app::spawn_housekeeping(inputs, boot.is_v1_running, move || {
+    app::spawn_housekeeping(inputs, move || {
         tap_health.as_ref().and_then(|health| health.revive())
     });
 
