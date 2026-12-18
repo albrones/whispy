@@ -188,8 +188,8 @@ _Tier: live — `v2/whispy2/linux-e2e/omarchy.sh` (the panel's picker, then the 
 On Omarchy, the installer SHALL link a bar widget (`whispy.panel`) and place it in the right section of the bar. The widget SHALL read Whispy V2's control socket directly (Quickshell's `Socket`, `status` and `last`), with no network port, no token and no process per read. Its icon SHALL show Whispy's state with the macOS braille waveform; a click SHALL open a panel with a power switch, the dictation key, model and language (information only), Start at login, and the last dictation (click to copy). The power switch (and a « Start Whispy » row while it is stopped) SHALL start or stop the `systemd --user` unit `whispy2.service`; Start at login SHALL enable or disable it and show `systemctl --user is-enabled`. The dictation key SHALL be read from `config.json`; the key and Start at login SHALL be changeable while Whispy is stopped. At rest the widget SHALL NOT poll: it reads `status` when the shell starts, when the panel opens, when the dictation backend nudges it, every 500 ms while Whispy transcribes or loads, and every 50 ms while it listens.
 
 #### Scenario: State logic
-- **WHEN** the socket does not answer, or `status` says recording, transcribing or inserting, yielded, models not loaded (with or without a problem), or idle
-- **THEN** the widget state SHALL be stopped, recording, transcribing, yielded, loading or no-model, or ready respectively
+- **WHEN** the socket does not answer, or `status` says recording, transcribing or inserting, models not loaded (with or without a problem), or idle
+- **THEN** the widget state SHALL be stopped, recording, transcribing, loading or no-model, or ready respectively
 
 _Tier: unit-pure — `tests/test_omarchy_panel_model.py` (node); live — `v2/whispy2/linux-e2e/omarchy.sh` (the real `Service.qml` under Quickshell against a running V2)._
 
