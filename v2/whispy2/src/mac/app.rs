@@ -12,7 +12,9 @@ use crate::app::{self, Platform};
 use crate::control::{self, Control};
 use crate::controller::{Controller, Input, Source};
 use crate::log;
-use crate::mac::{inserter::PasteInserter, menu_bar, notify, pill::PillFeedback, trigger_tap};
+use crate::mac::{
+    inserter::PasteInserter, menu_bar, notify, paste_key, pill::PillFeedback, trigger_tap,
+};
 use crate::menu_model::Alert;
 use crate::settings::Settings;
 use crate::update::Updater;
@@ -29,6 +31,7 @@ pub fn run() {
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
 
     notify::request_authorization();
+    paste_key::watch(mtm);
     let updater = Updater::new();
     let controller = boot.start(
         PasteInserter::new(),

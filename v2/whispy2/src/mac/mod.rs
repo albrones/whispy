@@ -2,9 +2,11 @@
 //! item; [`app`] wires them.
 
 pub mod app;
+pub mod clipboard;
 pub mod inserter;
 pub mod login_item;
 pub mod menu_bar;
 pub mod notify;
+pub mod paste_key;
 pub mod pill;
 pub mod trigger_tap;

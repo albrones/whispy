@@ -5,6 +5,11 @@ description = "Whispy V2 app (macOS and Linux): a trigger key to dictate, text i
 edition.workspace = true
 publish.workspace = true
 
+# Text Input Sources abort off the main thread: this test runs its own main.
+[[test]]
+name = "paste_key"
+harness = false
+
 [[bin]]
 name = "whispy2"
 path = "src/main.rs"
@@ -21,10 +26,11 @@ libc = "0.2"
 # The Fn key: a listen-only CGEventTap, and the live Fn state to recover a missed release.
 core-graphics = "=0.25.0"
 core-foundation = "=0.10.1"
-# The menu bar icon and menu (NSStatusItem), and main-thread hops for status updates.
+# The menu bar icon and menu (NSStatusItem), main-thread hops for status updates, the
+# clipboard (NSPasteboard) and the input source switches that move the ⌘V key.
 objc2 = "=0.6.5"
-objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSString", "NSThread", "NSObject", "NSArray", "NSEnumerator", "NSError", "NSTimer", "NSAttributedString", "NSRange", "NSValue", "NSRunLoop", "NSBundle", "NSDictionary", "NSLocale"] }
-objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSStatusBar", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl", "NSView", "NSMenu", "NSMenuItem", "NSImage", "NSCell", "NSButtonCell", "NSRunningApplication", "objc2-core-foundation", "NSGraphics", "NSPanel", "NSWindow", "NSScreen", "NSEvent", "NSLevelIndicator", "NSLevelIndicatorCell", "NSTextField", "NSColor", "NSSound", "NSMenuItem", "NSBezierPath", "NSAttributedString", "NSAppearance", "NSFont", "NSParagraphStyle", "NSStringDrawing", "NSText"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSString", "NSThread", "NSObject", "NSArray", "NSEnumerator", "NSError", "NSTimer", "NSAttributedString", "NSRange", "NSValue", "NSRunLoop", "NSBundle", "NSDictionary", "NSLocale", "NSData", "NSDistributedNotificationCenter", "NSNotification", "NSOperation", "block2"] }
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSStatusBar", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl", "NSView", "NSMenu", "NSMenuItem", "NSImage", "NSCell", "NSButtonCell", "NSRunningApplication", "objc2-core-foundation", "NSGraphics", "NSPanel", "NSWindow", "NSScreen", "NSEvent", "NSLevelIndicator", "NSLevelIndicatorCell", "NSTextField", "NSColor", "NSSound", "NSMenuItem", "NSBezierPath", "NSAttributedString", "NSAppearance", "NSFont", "NSParagraphStyle", "NSStringDrawing", "NSText", "NSPasteboard", "NSPasteboardItem"] }
 # "Start at login": SMAppService.mainApp register/unregister/status for the V2 bundle.
 objc2-service-management = { version = "=0.3.2", default-features = false, features = ["std", "SMAppService", "objc2", "objc2-foundation"] }
 # Alerts as notifications (UNUserNotificationCenter), the V1 alert surface. 0.3.2 is the
