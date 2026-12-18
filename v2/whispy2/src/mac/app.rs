@@ -1,138 +1,50 @@
-//! The macOS composition root: wires the macOS adapters to the controller and
-//! runs the AppKit loop on the main thread.
+//! The macOS composition root: the shared start-up ([`crate::app`]) with the
+//! macOS adapters (event tap, paste inserter, pill, menu bar), and the AppKit
+//! loop on the main thread.
 
 use std::cell::RefCell;
-use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
-use std::thread;
-use std::time::{Duration, Instant};
 
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
 
-use crate::control::{self, Claim, Control};
-use crate::controller::{Controller, Input, LostClips, Source};
-use crate::i18n::Lang;
-use crate::journal::Journal;
+use crate::app::{self, Platform};
+use crate::control::{self, Control};
+use crate::controller::{Controller, Input, Source};
 use crate::log;
 use crate::mac::{inserter::PasteInserter, menu_bar, notify, pill::PillFeedback, trigger_tap};
 use crate::machine::Event;
 use crate::menu_model::Alert;
-use crate::microphone::Microphone;
+use crate::settings::Settings;
 use crate::update::Updater;
-use crate::v1;
-
-/// The watchdog's clock and the tap's health check.
-const HOUSEKEEPING_PERIOD: Duration = Duration::from_secs(1);
-/// How often V1 is looked for: a V1 started after V2 takes Fn back within this.
-const V1_CHECK_EVERY: u32 = 2;
 
 pub fn run() {
-    let v2_dir = home().map(|home| home.join(".whispy/v2"));
-    if let Some(directory) = &v2_dir {
-        log::init(directory.clone());
-    }
-    // The trial counts these lines: a start that is neither a login nor a
-    // reinstall is a relaunch to rescue the app (v2/TRIAL.md, criterion 5).
-    log::line(&format!(
-        "whispy2 started (version {}, pid {})",
-        env!("CARGO_PKG_VERSION"),
-        std::process::id()
-    ));
-    // One V2 per user, decided before anything else is started: a second launch
-    // must not show a second icon or load the models twice.
-    let control = match control::default_path().map(|path| control::claim(&path)) {
-        Some(Ok(Claim::AlreadyRunning)) => {
-            log::line("another Whispy V2 is already running; exiting");
-            std::process::exit(0);
-        }
-        Some(Ok(Claim::Listening(control))) => Some(control),
-        Some(Err(error)) => {
-            log::line(&format!("the control socket is unavailable: {error}"));
-            None
-        }
-        None => None,
-    };
-    let control: Rc<RefCell<Option<Control>>> = Rc::new(RefCell::new(control));
+    let boot = app::boot(&Platform {
+        started: String::new(),
+        settings_line,
+        fixed_trigger: false,
+    });
     let mtm = MainThreadMarker::new().expect("whispy2 must start on the main thread");
     let app = NSApplication::sharedApplication(mtm);
     // A menu bar app: no Dock icon, no main window.
     app.setActivationPolicy(NSApplicationActivationPolicy::Accessory);
-    // Quit must free the models before `exit`: see `Controller::stop`.
-    let running: Rc<RefCell<Option<Controller>>> = Rc::new(RefCell::new(None));
-    let to_stop = Rc::clone(&running);
-    let socket_to_remove = Rc::clone(&control);
-
-    // Settings are read once, here: the menu keeps them current after that.
-    let settings_path = crate::settings::default_path();
-    let (settings, notes) = crate::settings::load(&settings_path.clone().unwrap_or_default());
-    // Only the keys V2 owns are ever logged: the file holds other things.
-    log::line(&format!(
-        "settings: copy_to_clipboard={}, trigger_mode={}, trigger={}, type_while_speaking={}",
-        settings.copy_to_clipboard,
-        settings.trigger_mode.as_config(),
-        crate::menu_model::trigger_label(settings.trigger.keycode),
-        settings.type_while_speaking,
-    ));
-    for note in &notes {
-        log::line(note);
-    }
-    let lang = crate::i18n::apply(settings.language);
-    log::line(&format!(
-        "language: {} ({})",
-        settings.language.as_config(),
-        lang.code()
-    ));
-    let initial_mode = settings.trigger_mode;
-    let initial_type_while_speaking = settings.type_while_speaking;
-    let initial_keycode = settings.trigger.keycode;
-    let settings = Rc::new(RefCell::new(settings));
-    // Typed delivery is "copy to clipboard" off; shared so the menu can flip it live.
-    let typed = Arc::new(AtomicBool::new(!settings.borrow().copy_to_clipboard));
 
     notify::request_authorization();
-    let controller = Controller::start(
-        Microphone::new,
-        || crate::controller::load_models(notify::post),
-        PasteInserter::new(Arc::clone(&typed)),
-        LostClips {
-            directory: settings
-                .borrow()
-                .keep_lost_audio
-                .then(home)
-                .flatten()
-                .map(|home| home.join(".whispy/v2-lost")),
-        },
-        Journal {
-            directory: v2_dir.clone(),
-        },
+    let updater = Updater::new();
+    let controller = boot.start(
+        PasteInserter::new(),
         PillFeedback,
-        |status| {
-            match &status.note {
-                Some(note) => log::line(&format!("{} ({note})", status.headline_in(Lang::En))),
-                None => log::line(status.headline_in(Lang::En)),
-            }
-            menu_bar::show(status.clone());
-        },
+        notify::post,
+        |status| menu_bar::show(status.clone()),
+        &updater,
     );
     let inputs = controller.inputs.clone();
-    let updater = Updater::new();
-    if let Some(control) = control.borrow().as_ref() {
-        let for_socket = inputs.clone();
-        let socket_updater = updater.clone();
-        control
-            .serve(move |request| control::dispatch(&for_socket, Some(&socket_updater), request));
-    }
-
-    // Before the first trigger event can arrive: V1 already running means the key is not ours.
-    let mut is_v1_running = v1::is_running();
-    controller.send(Event::V1Running(is_v1_running));
-    // The configured trigger mode, also before the first trigger event.
-    controller.send(Event::Settings(initial_mode));
-    let _ = inputs.send(Input::TypeWhileSpeaking(initial_type_while_speaking));
-    *running.borrow_mut() = Some(controller);
+    let initial_keycode = boot.settings.trigger.keycode;
+    // Quit must free the models before `exit`: see `Controller::stop`.
+    let running: Rc<RefCell<Option<Controller>>> = Rc::new(RefCell::new(Some(controller)));
+    let to_stop = Rc::clone(&running);
+    let control: Rc<RefCell<Option<Control>>> = Rc::new(RefCell::new(boot.control));
+    let socket_to_remove = Rc::clone(&control);
 
     let forward = inputs.clone();
     let trigger = trigger_tap::install(initial_keycode, move |event| {
@@ -158,9 +70,8 @@ pub fn run() {
     menu_bar::install(
         mtm,
         menu_bar::Handles {
-            settings,
-            settings_path,
-            typed,
+            settings: Rc::new(RefCell::new(boot.settings)),
+            settings_path: boot.settings_path,
             trigger_key: trigger.as_ref().ok().map(|tap| tap.key.clone()),
             inputs: inputs.clone(),
             socket: control::default_path(),
@@ -179,31 +90,9 @@ pub fn run() {
     updater.set_on_change(|_| menu_bar::refresh());
     updater.start_daily();
 
-    thread::Builder::new()
-        .name("whispy2-housekeeping".into())
-        .spawn(move || {
-            for beat in 1u32.. {
-                thread::sleep(HOUSEKEEPING_PERIOD);
-                let mut events = vec![Event::Tick(Instant::now())];
-                if let Some(missed_release) = tap_health.as_ref().and_then(|health| health.revive())
-                {
-                    events.push(missed_release);
-                }
-                if beat % V1_CHECK_EVERY == 0 {
-                    let is_running = v1::is_running();
-                    if is_running != is_v1_running {
-                        is_v1_running = is_running;
-                        events.push(Event::V1Running(is_running));
-                    }
-                }
-                for event in events {
-                    if inputs.send(Input::Event(event, Source::Fn)).is_err() {
-                        return;
-                    }
-                }
-            }
-        })
-        .expect("the housekeeping thread could not be started");
+    app::spawn_housekeeping(inputs, boot.is_v1_running, move || {
+        tap_health.as_ref().and_then(|health| health.revive())
+    });
 
     app.run();
     // `terminate:` exits inside `run`; this only runs if the loop ever returns.
@@ -215,6 +104,12 @@ pub fn run() {
     }
 }
 
-fn home() -> Option<PathBuf> {
-    std::env::var_os("HOME").map(PathBuf::from)
+fn settings_line(settings: &Settings) -> String {
+    format!(
+        "settings: copy_to_clipboard={}, trigger_mode={}, trigger={}, type_while_speaking={}",
+        settings.copy_to_clipboard,
+        settings.trigger_mode.as_config(),
+        crate::keys::label(settings.trigger.keycode),
+        settings.type_while_speaking,
+    )
 }

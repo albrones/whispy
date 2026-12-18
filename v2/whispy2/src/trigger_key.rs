@@ -7,6 +7,8 @@
 //! missed event cannot invert the ones after it. Any other key arrives as
 //! `keyDown`/`keyUp`, and the autorepeat of a held key is not a new press.
 
+use crate::keys::FN_KEYCODE;
+
 /// The kind of event the tap saw.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EventKind {
@@ -21,9 +23,6 @@ pub enum Edge {
     Down,
     Up,
 }
-
-/// Fn / Globe.
-pub const FN_KEYCODE: i64 = 63;
 
 /// CGEventFlagSecondaryFn.
 const FN_FLAG: u64 = 0x80_0000;

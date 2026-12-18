@@ -8,9 +8,10 @@ use whispy_core::json::Json;
 
 use crate::controller::{Status, LOADING_NOTE};
 use crate::i18n::Language;
+use crate::keys;
 use crate::machine::State;
 use crate::menu_model::{MenuAction, StatusFacts};
-use crate::settings::{trigger_presets, Settings, Trigger, TriggerMode};
+use crate::settings::{Settings, Trigger, TriggerMode};
 
 /// The facts V1's status line is chosen from. `trigger_down` is the live key
 /// state: [`Status`] does not carry it, the tap callback reports it.
@@ -70,7 +71,7 @@ impl Change {
         match self {
             Change::Copy(copy) => settings.copy_to_clipboard = *copy,
             Change::Mode(mode) => settings.trigger_mode = *mode,
-            Change::Trigger(trigger) => settings.trigger = trigger.clone(),
+            Change::Trigger(trigger) => settings.trigger = *trigger,
             Change::TypeWhileSpeaking(is_on) => settings.type_while_speaking = *is_on,
             Change::Language(language) => settings.language = *language,
         }
@@ -89,12 +90,8 @@ pub fn change_for(action: MenuAction, current: &Settings) -> Option<Change> {
         MenuAction::ToggleTypeWhileSpeaking => {
             Some(Change::TypeWhileSpeaking(!current.type_while_speaking))
         }
-        MenuAction::SelectTrigger(value) => {
-            let keycode = value.unwrap_or(crate::settings::FN_KEYCODE);
-            trigger_presets()
-                .into_iter()
-                .find(|trigger| trigger.keycode == keycode)
-                .map(Change::Trigger)
+        MenuAction::SelectTrigger(keycode) => {
+            keys::is_preset(keycode).then_some(Change::Trigger(Trigger { keycode }))
         }
         MenuAction::SelectLanguage(language) => Some(Change::Language(language)),
         _ => None,
@@ -113,11 +110,11 @@ pub fn action_tag(action: MenuAction) -> isize {
         MenuAction::Quit => 6,
         MenuAction::ToggleTypeWhileSpeaking => 7,
         MenuAction::InstallUpdate => 9,
-        MenuAction::SelectTrigger(None) => 100,
+        MenuAction::SelectTrigger(keys::FN_KEYCODE) => 100,
         MenuAction::SelectLanguage(Language::System) => 200,
         MenuAction::SelectLanguage(Language::French) => 201,
         MenuAction::SelectLanguage(Language::English) => 202,
-        MenuAction::SelectTrigger(Some(keycode)) => 1000 + keycode as isize,
+        MenuAction::SelectTrigger(keycode) => 1000 + keycode as isize,
     }
 }
 
@@ -131,11 +128,11 @@ pub fn tag_action(tag: isize) -> Option<MenuAction> {
         6 => MenuAction::Quit,
         7 => MenuAction::ToggleTypeWhileSpeaking,
         9 => MenuAction::InstallUpdate,
-        100 => MenuAction::SelectTrigger(None),
+        100 => MenuAction::SelectTrigger(keys::FN_KEYCODE),
         200 => MenuAction::SelectLanguage(Language::System),
         201 => MenuAction::SelectLanguage(Language::French),
         202 => MenuAction::SelectLanguage(Language::English),
-        tag if tag >= 1000 => MenuAction::SelectTrigger(Some((tag - 1000) as i64)),
+        tag if tag >= 1000 => MenuAction::SelectTrigger((tag - 1000) as i64),
         _ => return None,
     })
 }
@@ -249,12 +246,12 @@ mod tests {
             (mode.key(), mode.value()),
             ("trigger_mode", Json::Text("toggle".into()))
         );
-        let right_command = change_for(MenuAction::SelectTrigger(Some(54)), &settings).unwrap();
+        let right_command = change_for(MenuAction::SelectTrigger(54), &settings).unwrap();
         assert_eq!(
             (right_command.key(), right_command.value()),
             ("trigger", Json::Int(54))
         );
-        let fn_key = change_for(MenuAction::SelectTrigger(None), &settings).unwrap();
+        let fn_key = change_for(MenuAction::SelectTrigger(keys::FN_KEYCODE), &settings).unwrap();
         assert_eq!(fn_key.value(), Json::Null);
         let live_typing = change_for(MenuAction::ToggleTypeWhileSpeaking, &settings).unwrap();
         assert_eq!(
@@ -270,7 +267,7 @@ mod tests {
         english.apply(&mut forced);
         assert_eq!(forced.language, Language::English);
         assert!(change_for(MenuAction::Quit, &settings).is_none());
-        assert!(change_for(MenuAction::SelectTrigger(Some(7)), &settings).is_none());
+        assert!(change_for(MenuAction::SelectTrigger(7), &settings).is_none());
     }
 
     #[test]
@@ -278,7 +275,7 @@ mod tests {
         let mut settings = Settings::default();
         Change::Copy(false).apply(&mut settings);
         Change::Mode(TriggerMode::Toggle).apply(&mut settings);
-        change_for(MenuAction::SelectTrigger(Some(61)), &settings)
+        change_for(MenuAction::SelectTrigger(61), &settings)
             .unwrap()
             .apply(&mut settings);
         assert!(!settings.copy_to_clipboard);
@@ -322,9 +319,9 @@ mod tests {
             MenuAction::Quit,
             MenuAction::ToggleTypeWhileSpeaking,
             MenuAction::InstallUpdate,
-            MenuAction::SelectTrigger(None),
-            MenuAction::SelectTrigger(Some(54)),
-            MenuAction::SelectTrigger(Some(105)),
+            MenuAction::SelectTrigger(keys::FN_KEYCODE),
+            MenuAction::SelectTrigger(54),
+            MenuAction::SelectTrigger(105),
             MenuAction::SelectLanguage(Language::System),
             MenuAction::SelectLanguage(Language::French),
             MenuAction::SelectLanguage(Language::English),
