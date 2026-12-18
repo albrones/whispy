@@ -197,7 +197,7 @@ source (the tap only listens, it cannot swallow the key).
 | `~/.whispy/v2/whispy2.log` | status lines, errors, one line per dictation (never its text); rotated to `whispy2.log.1` past 5 MB |
 | `~/.whispy/v2/dictations.jsonl` | one JSON line per dictation for the trial: time, duration, latency, trigger, outcome, engine, text length — never the text |
 | `~/.whispy/v2/control.sock` | the control socket (below) |
-| `~/.whispy/v2-lost/` | dictations whose speech came back empty or failed, as WAV, for the bench |
+| `~/.whispy/v2-lost/` | dictations whose speech came back empty or failed, as WAV, for the bench: 0600 in a 0700 folder, the 50 newest and none past 30 days (`keep_lost_audio: false` keeps none) |
 
 **Control socket.** V2 listens on a Unix socket at `~/.whispy/v2/control.sock`
 (override with `WHISPY_V2_SOCKET`), in an owner-only directory, and opens no
@@ -256,7 +256,9 @@ dictation, if any, is inserted. V1 itself is not touched.
   private event source: a held Right Option (the toggle's stop) no longer
   turns « a » into « å » (#77).
 - A dictation whose speech came back empty, or failed, is kept as a WAV in
-  `~/.whispy/v2-lost/`, ready for the bench.
+  `~/.whispy/v2-lost/`, ready for the bench. It is the user's voice: 0600 in a
+  0700 folder, the 50 newest only and none older than 30 days (`lost.rs`), and
+  none at all with `keep_lost_audio: false`.
 
 **Latency (criterion 4).** `whispy2/tests/latency.rs` runs the whole app path —
 state machine, threads, resampling from 48 kHz, default pipeline with the real

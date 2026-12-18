@@ -22,6 +22,33 @@ _Tier: unit — controller with a fake inserter and a temporary journal._
 
 _Tier: unit._
 
+### Requirement: Lost clips are private and bounded
+A dictation whose speech came back empty, or whose transcription failed, SHALL be kept as a WAV `lost-<unix ms>.wav` in `~/.whispy/v2-lost/` for the bench, unless `keep_lost_audio` is `false` in the settings file (read at launch, default `true`, no menu entry). Each clip SHALL be created with mode 0600 in a 0700 directory. After each clip is kept, and once at launch, V2 SHALL delete the clips older than 30 days, then the oldest beyond the 50 newest, and SHALL set the modes above on the directory and the clips left. Files not named `lost-<millis>.wav` SHALL be left alone. A failed write or deletion SHALL be logged and SHALL NOT affect the dictation.
+
+#### Scenario: A kept clip is readable by its owner only
+- **WHEN** a lost dictation is kept
+- **THEN** its file SHALL have mode 0600 and `~/.whispy/v2-lost/` mode 0700
+
+_Tier: unit — `lost.rs` on a temporary directory._
+
+#### Scenario: The folder keeps the 50 newest clips
+- **WHEN** the folder holds 50 clips and a 51st is kept
+- **THEN** the oldest SHALL be deleted and the 50 newest kept
+
+_Tier: unit._
+
+#### Scenario: A clip older than 30 days is deleted
+- **WHEN** at launch the folder holds a clip kept 30 days and one millisecond ago, one kept 30 days ago and a file `notes.txt`
+- **THEN** only the first SHALL be deleted
+
+_Tier: unit._
+
+#### Scenario: The setting off keeps nothing
+- **WHEN** the settings file holds `"keep_lost_audio": false` and a dictation is lost
+- **THEN** no clip SHALL be written
+
+_Tier: unit — settings parser; manual for the app._
+
 ### Requirement: banc --trial reports the trial from the journal
 `banc --trial` SHALL read the journal, optionally from a given date. It SHALL print the dictation count, the number of days with at least one dictation, the count and share of each outcome, and the release-to-delivery latency p50, p95 and max over inserted dictations. It SHALL print the list of lost clips kept in `~/.whispy/v2-lost/` over the same period.
 

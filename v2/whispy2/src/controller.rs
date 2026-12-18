@@ -225,7 +225,8 @@ enum Job {
 }
 
 /// Where a dictation that produced no text, or failed, is kept, so a lost
-/// dictation can be replayed by the bench instead of being gone.
+/// dictation can be replayed by the bench instead of being gone ([`crate::lost`]).
+/// `None` keeps nothing (`keep_lost_audio` off).
 pub struct LostClips {
     pub directory: Option<PathBuf>,
 }
@@ -647,6 +648,9 @@ fn spawn_worker<I: Inserter + 'static>(
     let worker_thread = thread::Builder::new()
         .name("whispy2-worker".into())
         .spawn(move || {
+            if let Some(directory) = &lost_clips.directory {
+                crate::lost::tidy(directory, now_ms());
+            }
             let mut pipeline = match load_pipeline() {
                 Ok(pipeline) => {
                     let _ = controller.send(Input::ModelsLoaded(Ok(())));
@@ -1199,20 +1203,19 @@ fn keep_lost_clip(samples: &[f32], lost_clips: &LostClips) {
     if samples.is_empty() {
         return;
     }
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|elapsed| elapsed.as_millis())
-        .unwrap_or_default();
-    let path = directory.join(format!("lost-{stamp}.wav"));
-    let written = std::fs::create_dir_all(directory)
-        .map_err(whispy_core::Error::from)
-        .and_then(|()| whispy_core::audio::write_wav(&path, samples));
-    if let Err(error) = written {
+    if let Err(error) = crate::lost::keep(directory, samples, now_ms()) {
         log::line(&format!(
-            "could not keep the lost clip at {}: {error}",
-            path.display()
+            "could not keep the lost clip in {}: {error}",
+            directory.display()
         ));
     }
+}
+
+fn now_ms() -> u128 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
