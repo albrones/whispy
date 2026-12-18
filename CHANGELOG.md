@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.8.7] — 2026-12-18
+
+### Fixes
+
+- **v2:** typed states and one source of status; the menu keeps « Loading model… » (#118)
+
 ## [2.8.6] — 2026-12-18
 
 ### Fixes
