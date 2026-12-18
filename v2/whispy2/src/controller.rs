@@ -65,10 +65,41 @@ pub trait Capture {
 
 /// Puts text where the user is.
 pub trait Inserter: Send {
-    fn deliver(&mut self, text: &str, delivery: Delivery) -> Result<(), String>;
+    fn deliver(&mut self, text: &str, delivery: Delivery) -> Result<(), InsertError>;
     /// A dictation begins: with `is_typed` ("Copy to clipboard" off) its text
     /// is typed rather than pasted. An inserter that always types ignores it.
     fn set_typed(&mut self, _is_typed: bool) {}
+}
+
+/// Why an insertion failed, told apart by its kind: the message is translated,
+/// so its words say nothing a test or the alert can rely on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InsertError {
+    /// macOS refused the posted keystrokes (Accessibility): V1's « Can't type
+    /// into apps ». The message names the pane, in the language in force.
+    AccessibilityRefused(String),
+    Other(String),
+}
+
+impl InsertError {
+    pub fn message(&self) -> &str {
+        match self {
+            InsertError::AccessibilityRefused(message) | InsertError::Other(message) => message,
+        }
+    }
+}
+
+impl std::fmt::Display for InsertError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.message())
+    }
+}
+
+/// Any other failure: a clipboard tool, a key event that could not be made.
+impl From<String> for InsertError {
+    fn from(message: String) -> Self {
+        InsertError::Other(message)
+    }
 }
 
 /// What triggered an edge: the trigger key (Fn by default) or the control socket. Only the
@@ -88,55 +119,143 @@ impl Source {
     }
 }
 
+/// Where the models are: loading at start, then loaded or failed for good.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModelState {
+    Loading,
+    Ready,
+    /// The load failed, with its error; nothing retries it.
+    Failed(String),
+}
+
 /// What the menu shows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Status {
     pub state: State,
-    /// The last thing worth telling the user (loading, an error), if any.
+    /// The last problem worth telling the user (an error, a missing permission), if any.
     pub note: Option<String>,
-    pub models_loaded: bool,
+    pub models: ModelState,
     /// How the trigger key works right now (a change applies at the next rest).
     pub trigger_mode: TriggerMode,
+    /// The trigger key is held, as its listener reported it last (« Listening… »).
+    /// The control socket's start and stop are not a key: they leave it alone.
+    pub trigger_down: bool,
     /// The System Settings pane of the last permission alert, if any: the menu
     /// shows « Missing permission… » and opens it.
     pub permission_pane: Option<Pane>,
 }
 
-impl Status {
-    /// What Whispy is doing, in the language in force.
-    pub fn headline(&self) -> &'static str {
-        self.headline_in(i18n::current())
+/// What Whispy is doing: the one answer every surface words its own way (the
+/// menu bar's status line, the tray's line, the log). Chosen by V1's
+/// precedence, see [`Status::activity`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Activity {
+    /// V2 leaves the trigger key to a running Whispy V1.
+    Yielded,
+    /// The trigger key is held and nothing records.
+    Listening,
+    LoadingModels,
+    /// The models failed to load: nothing can be transcribed.
+    ModelsMissing,
+    Recording(Mode),
+    Transcribing,
+    Inserting,
+    Ready(TriggerMode),
+}
+
+impl Activity {
+    /// The menu bar's status line: V1's short words.
+    pub fn menu_text(self) -> &'static str {
+        tr(match self {
+            Activity::Yielded => Text::StatusYielded,
+            Activity::Listening => Text::StatusListening,
+            Activity::LoadingModels => Text::StatusLoadingModel,
+            Activity::ModelsMissing => Text::StatusModelNotLoaded,
+            Activity::Recording(_) => Text::StatusRecording,
+            Activity::Transcribing | Activity::Inserting => Text::StatusTranscribing,
+            Activity::Ready(_) => Text::StatusReady,
+        })
     }
 
-    /// What Whispy is doing, in `lang` (the log is written in English).
-    pub fn headline_in(&self, lang: Lang) -> &'static str {
+    /// The headline in `lang`: the line of the tray and of the log (written in
+    /// English), which also says what the trigger key does next.
+    pub fn headline_in(self, lang: Lang) -> &'static str {
         tr_in(
             lang,
-            match self.state {
-                State::Idle => match self.trigger_mode {
-                    TriggerMode::Hold => Text::HeadlineReadyHold,
-                    TriggerMode::Toggle => Text::HeadlineReadyToggle,
-                },
-                State::Recording {
-                    mode: Mode::Hold, ..
-                } => Text::HeadlineRecordingHold,
-                State::Recording {
-                    mode: Mode::Toggle, ..
-                } => Text::HeadlineRecordingToggle,
-                State::Transcribing { .. } => Text::HeadlineTranscribing,
-                State::Inserting => Text::HeadlineInserting,
-                State::Yielded => Text::StatusYielded,
+            match self {
+                Activity::Yielded => Text::StatusYielded,
+                Activity::Listening => Text::StatusListening,
+                Activity::LoadingModels => Text::HeadlineLoading,
+                Activity::ModelsMissing => Text::StatusModelNotLoaded,
+                Activity::Recording(Mode::Hold) => Text::HeadlineRecordingHold,
+                Activity::Recording(Mode::Toggle) => Text::HeadlineRecordingToggle,
+                Activity::Transcribing => Text::HeadlineTranscribing,
+                Activity::Inserting => Text::HeadlineInserting,
+                Activity::Ready(TriggerMode::Hold) => Text::HeadlineReadyHold,
+                Activity::Ready(TriggerMode::Toggle) => Text::HeadlineReadyToggle,
             },
         )
     }
 
+    /// Whether the title waveform scrolls (V1's `_is_active`).
+    pub fn is_busy(self) -> bool {
+        !matches!(
+            self,
+            Activity::Yielded | Activity::ModelsMissing | Activity::Ready(_)
+        )
+    }
+}
+
+impl Status {
+    /// The status at launch: idle, the models loading.
+    pub fn starting(trigger_mode: TriggerMode) -> Status {
+        Status {
+            state: State::Idle,
+            note: None,
+            models: ModelState::Loading,
+            trigger_mode,
+            trigger_down: false,
+            permission_pane: None,
+        }
+    }
+
+    /// What Whispy is doing, by V1's precedence (`_update_status_on_main`):
+    /// yielding first (V2 then listens to nothing, every other line would
+    /// mislead), the trigger held before recording, the models loading or
+    /// missing, then the dictation's state.
+    pub fn activity(&self) -> Activity {
+        let is_recording = matches!(self.state, State::Recording { .. });
+        match (&self.models, self.state) {
+            (_, State::Yielded) => Activity::Yielded,
+            _ if self.trigger_down && !is_recording => Activity::Listening,
+            (ModelState::Loading, _) => Activity::LoadingModels,
+            (ModelState::Failed(_), _) => Activity::ModelsMissing,
+            (ModelState::Ready, State::Recording { mode, .. }) => Activity::Recording(mode),
+            (ModelState::Ready, State::Transcribing { .. }) => Activity::Transcribing,
+            (ModelState::Ready, State::Inserting) => Activity::Inserting,
+            (ModelState::Ready, State::Idle) => Activity::Ready(self.trigger_mode),
+        }
+    }
+
+    pub fn models_loaded(&self) -> bool {
+        self.models == ModelState::Ready
+    }
+
     /// The line a one-line surface shows (the Linux tray icon): the last
-    /// problem, else the models loading, else the headline.
+    /// problem, else the headline.
     pub fn line(&self) -> String {
         match self.note.as_deref() {
-            Some(LOADING_NOTE) => tr(Text::HeadlineLoading).to_string(),
             Some(problem) => problem.to_string(),
-            None => self.headline().to_string(),
+            None => self.activity().headline_in(i18n::current()).to_string(),
+        }
+    }
+
+    /// The log's line: the headline in English, and the problem after it.
+    pub fn log_line(&self) -> String {
+        let headline = self.activity().headline_in(Lang::En);
+        match &self.note {
+            Some(note) => format!("{headline} ({note})"),
+            None => headline.to_string(),
         }
     }
 
@@ -151,9 +270,9 @@ impl Status {
         }
     }
 
-    /// The note, unless it is only the "loading" progress line.
+    /// The last problem, for the socket and the menu.
     pub fn last_problem(&self) -> Option<&str> {
-        self.note.as_deref().filter(|note| *note != LOADING_NOTE)
+        self.note.as_deref()
     }
 }
 
@@ -299,10 +418,6 @@ impl Controller {
     }
 }
 
-/// The note while the models load: a marker the menus recognise and draw in
-/// the language in force (`headline.loading`); the log reads it as is.
-pub const LOADING_NOTE: &str = "Loading the models…";
-
 /// The worker's loader: the models a fresh install lacks are downloaded first
 /// (`announce` tells the user, it takes minutes), then the pipeline is loaded.
 pub fn load_models(announce: impl Fn(&Alert)) -> Result<Pipeline, whispy_core::Error> {
@@ -339,20 +454,16 @@ fn run(
         is_typing_while_speaking: Settings::default().type_while_speaking,
         is_typed: !Settings::default().copy_to_clipboard,
     };
-    let mut status = Status {
-        state: machine.state(),
-        note: Some(LOADING_NOTE.into()),
-        models_loaded: false,
-        trigger_mode: machine.trigger_mode(),
-        permission_pane: None,
-    };
-    let mut is_load_failed = false;
+    let mut status = Status::starting(machine.trigger_mode());
     let mut permission_pane: Option<Pane> = None;
     let mut phase = Phase::Hidden;
     let mut live = Live::default();
+    let mut logged = status.log_line();
+    log::line(&logged);
     show(&status);
     while let Ok(input) = receiver.recv() {
-        let mut models_loaded = status.models_loaded;
+        let mut models = status.models.clone();
+        let mut trigger_down = status.trigger_down;
         // The recorder reads its part at the next start; the machine holds
         // the mode until it is idle.
         let input = match input {
@@ -370,14 +481,13 @@ fn run(
                 }
                 return;
             }
-            // Clears the loading note only: a problem reported meanwhile
-            // (Input Monitoring missing) must stay on screen.
+            // A problem reported meanwhile (Input Monitoring missing) stays on screen.
             Input::ModelsLoaded(Ok(())) => {
-                models_loaded = true;
-                (status.note.as_deref() == Some(LOADING_NOTE)).then_some(None)
+                models = ModelState::Ready;
+                None
             }
             Input::ModelsLoaded(Err(error)) => {
-                is_load_failed = true;
+                models = ModelState::Failed(error.clone());
                 let alert = Alert::model_failed(&error);
                 let note = alert.message.clone();
                 raise(&mut feedback, &mut permission_pane, alert);
@@ -421,6 +531,13 @@ fn run(
             Input::Event(event, source) => {
                 let note = note_for(&event);
                 let is_tick = matches!(event, Event::Tick(_));
+                if source == Source::Fn {
+                    match event {
+                        Event::TriggerDown(_) => trigger_down = true,
+                        Event::TriggerUp(_) => trigger_down = false,
+                        _ => {}
+                    }
+                }
                 let stop_event = event.clone();
                 if let Some(action) = machine.handle(event) {
                     if action == Action::StartCapture {
@@ -429,7 +546,7 @@ fn run(
                     if let Some(reason) = stop_reason(&stop_event, source, &action) {
                         log::line(&format!("recording stopped: {reason}"));
                     }
-                    let alert = alert_for(&action, is_tick, models_loaded, is_load_failed);
+                    let alert = alert_for(&action, is_tick, &models);
                     if let Err(error) = recorder.perform(action, machine.state(), &jobs) {
                         log::line("recording stopped: the microphone could not be opened");
                         machine.handle(Event::CaptureFailed);
@@ -460,12 +577,18 @@ fn run(
         let next = Status {
             state: machine.state(),
             note: note.unwrap_or_else(|| status.note.clone()),
-            models_loaded,
+            models,
             trigger_mode: machine.trigger_mode(),
+            trigger_down,
             permission_pane,
         };
         if next != status {
             status = next;
+            let line = status.log_line();
+            if line != logged {
+                log::line(&line);
+                logged = line;
+            }
             show(&status);
         }
     }
@@ -482,12 +605,7 @@ fn raise(feedback: &mut impl Feedback, permission_pane: &mut Option<Pane>, alert
 /// The V1 alert an action carries, if any: a watchdog stop (the Tick that
 /// ended the recording), or a dictation that ended while the models were
 /// still loading (V1's `_on_recording_stop`).
-fn alert_for(
-    action: &Action,
-    is_tick: bool,
-    models_loaded: bool,
-    is_load_failed: bool,
-) -> Option<Alert> {
+fn alert_for(action: &Action, is_tick: bool, models: &ModelState) -> Option<Alert> {
     if *action != Action::StopCaptureAndTranscribe {
         return None;
     }
@@ -497,15 +615,16 @@ fn alert_for(
             &[("minutes", &(RECORDING_LIMIT.as_secs() / 60).to_string())],
         )));
     }
-    (!models_loaded && !is_load_failed).then(Alert::model_still_loading)
+    (*models == ModelState::Loading).then(Alert::model_still_loading)
 }
 
 /// The alert an insertion failure is, if it is V1's « Can't type into apps »:
-/// the inserter's message names Accessibility (« Accessibilité » in French)
-/// when macOS refused the keystrokes.
-pub fn insertion_alert(error: &str) -> Option<Alert> {
-    (error.contains("Accessibility") || error.contains("Accessibilité"))
-        .then(|| Alert::cannot_type(error))
+/// macOS refused the keystrokes.
+pub fn insertion_alert(error: &InsertError) -> Option<Alert> {
+    match error {
+        InsertError::AccessibilityRefused(message) => Some(Alert::cannot_type(message)),
+        InsertError::Other(_) => None,
+    }
 }
 
 /// `Some(new note)` when the event changes what the menu should say beyond the state.
@@ -846,10 +965,10 @@ const LEVEL_SCALE: f32 = 10.0;
 const LEVEL_WINDOW: usize = 480;
 
 /// What an insertion failure tells the controller: V1's alert when it is one, else a note.
-fn insertion_input(error: String) -> Input {
+fn insertion_input(error: InsertError) -> Input {
     match insertion_alert(&error) {
         Some(alert) => Input::Alert(alert),
-        None => Input::Note(error),
+        None => Input::Note(error.message().to_string()),
     }
 }
 
@@ -1127,7 +1246,7 @@ impl LiveDictation {
         &mut self,
         pipeline: Option<&mut Pipeline>,
         inserter: &mut impl Inserter,
-    ) -> (Option<String>, Option<Caption>) {
+    ) -> (Option<InsertError>, Option<Caption>) {
         let (Some(streamer), Some(pipeline)) = (self.streamer.as_mut(), pipeline) else {
             return (None, None);
         };
@@ -1293,7 +1412,7 @@ mod tests {
 
     struct Recorder(Sender<(String, Delivery)>);
     impl Inserter for Recorder {
-        fn deliver(&mut self, text: &str, delivery: Delivery) -> Result<(), String> {
+        fn deliver(&mut self, text: &str, delivery: Delivery) -> Result<(), InsertError> {
             let _ = self.0.send((text.to_string(), delivery));
             Ok(())
         }
@@ -1379,7 +1498,7 @@ mod tests {
     }
 
     #[test]
-    fn a_problem_reported_while_loading_outlives_the_loading_note() {
+    fn a_problem_reported_while_loading_outlives_the_load() {
         let (delivered, _inserted) = mpsc::channel();
         let (statuses, shown) = mpsc::channel();
         let (release_loading, loading_released) = mpsc::channel::<()>();
@@ -1862,7 +1981,7 @@ mod tests {
             controller.inputs.send(Input::Query(reply)).unwrap();
             answer.recv_timeout(Duration::from_secs(2)).unwrap()
         };
-        wait_for("models never loaded", || asked(&controller).models_loaded);
+        wait_for("models never loaded", || asked(&controller).models_loaded());
         let status = asked(&controller);
         assert_eq!(status.state_name(), "idle");
         assert_eq!(status.last_problem(), None);
@@ -1961,6 +2080,137 @@ mod tests {
     }
 
     #[test]
+    fn only_the_trigger_key_is_held_down_not_the_socket() {
+        let now = Instant::now();
+        let (_, held) = raised(vec![Input::Event(Event::TriggerDown(now), Source::Fn)]);
+        assert!(held.trigger_down);
+        let (_, released) = raised(vec![
+            Input::Event(Event::TriggerDown(now), Source::Fn),
+            Input::Event(Event::TriggerUp(now), Source::Fn),
+        ]);
+        assert!(!released.trigger_down);
+        let (_, socket) = raised(vec![Input::Event(Event::TriggerDown(now), Source::Socket)]);
+        assert!(!socket.trigger_down);
+    }
+
+    fn at_rest(models: ModelState) -> Status {
+        Status {
+            models,
+            ..Status::starting(TriggerMode::Hold)
+        }
+    }
+
+    #[test]
+    fn the_activity_follows_v1s_precedence() {
+        let now = Instant::now();
+        let ready = at_rest(ModelState::Ready);
+        let recording = Status {
+            state: State::Recording {
+                mode: Mode::Hold,
+                pressed_at: now,
+                started_at: now,
+            },
+            ..ready.clone()
+        };
+        assert_eq!(ready.activity(), Activity::Ready(TriggerMode::Hold));
+        let held = Status {
+            trigger_down: true,
+            ..ready.clone()
+        };
+        assert_eq!(held.activity(), Activity::Listening);
+        // Held while recording is "Recording", not "Listening".
+        let held_recording = Status {
+            trigger_down: true,
+            ..recording.clone()
+        };
+        assert_eq!(held_recording.activity(), Activity::Recording(Mode::Hold));
+        let transcribing = Status {
+            state: State::Inserting,
+            ..ready.clone()
+        };
+        assert_eq!(transcribing.activity().menu_text(), "Transcribing\u{2026}");
+        assert_eq!(
+            transcribing.activity().headline_in(Lang::En),
+            "Inserting\u{2026}"
+        );
+        let loading = at_rest(ModelState::Loading);
+        assert_eq!(loading.activity().menu_text(), "Loading model\u{2026}");
+        assert_eq!(loading.line(), "Loading the models\u{2026}");
+        let failed = at_rest(ModelState::Failed("offline".into()));
+        assert_eq!(failed.activity().menu_text(), "\u{26a0} Model not loaded");
+        // Listening beats loading; yielding beats everything.
+        let held_loading = Status {
+            trigger_down: true,
+            ..loading.clone()
+        };
+        assert_eq!(held_loading.activity(), Activity::Listening);
+        let yielded = Status {
+            state: State::Yielded,
+            trigger_down: true,
+            ..loading.clone()
+        };
+        assert_eq!(
+            yielded.activity().menu_text(),
+            "Whispy V1 is running \u{2014} the trigger key is left to it"
+        );
+        assert!(!ready.activity().is_busy() && !failed.activity().is_busy());
+        assert!(held.activity().is_busy() && loading.activity().is_busy());
+        assert!(transcribing.activity().is_busy() && !yielded.activity().is_busy());
+    }
+
+    #[test]
+    fn the_models_still_read_loading_after_a_problem_or_a_press() {
+        // The loading used to be a note: a problem reported meanwhile, or a
+        // press (which clears the note), made the menu read « Model not loaded ».
+        let problem = Status {
+            note: Some("Input Monitoring is missing".into()),
+            ..at_rest(ModelState::Loading)
+        };
+        assert_eq!(problem.activity(), Activity::LoadingModels);
+        assert_eq!(problem.last_problem(), Some("Input Monitoring is missing"));
+        assert_eq!(
+            problem.log_line(),
+            "Loading the models\u{2026} (Input Monitoring is missing)"
+        );
+        // The same through the controller, the load held back until it stops.
+        let (delivered, _inserted) = mpsc::channel();
+        let (statuses, shown) = mpsc::channel();
+        let (_release_loading, loading_released) = mpsc::channel::<()>();
+        let controller = Controller::start(
+            || Clip(Vec::new()),
+            move || {
+                let _ = loading_released.recv();
+                pipeline(Echo)
+            },
+            Recorder(delivered),
+            LostClips { directory: None },
+            no_journal(),
+            crate::feedback::NoFeedback,
+            move |status: &Status| {
+                let _ = statuses.send(status.clone());
+            },
+        );
+        let now = Instant::now();
+        let _ = controller
+            .inputs
+            .send(Input::Note("Fn is not available".into()));
+        controller.send(Event::TriggerDown(now));
+        controller.send(Event::TriggerUp(now + Duration::from_millis(300)));
+        let _ = controller
+            .inputs
+            .send(Input::Note("Fn is not available".into()));
+        let (asked, answer) = mpsc::channel();
+        let _ = controller.inputs.send(Input::Query(asked));
+        let status = answer.recv().unwrap();
+        assert_eq!(status.models, ModelState::Loading);
+        assert_eq!(status.activity(), Activity::LoadingModels);
+        let seen: Vec<Activity> = shown.try_iter().map(|status| status.activity()).collect();
+        assert!(!seen.contains(&Activity::ModelsMissing), "{seen:?}");
+        drop(_release_loading);
+        controller.stop();
+    }
+
+    #[test]
     fn a_failed_model_load_raises_v1s_alert() {
         let (alerts, status) = raised(vec![Input::ModelsLoaded(Err("offline".into()))]);
         assert_eq!(alerts.len(), 1);
@@ -1983,11 +2233,27 @@ mod tests {
         assert_eq!(status.permission_pane, Some(Pane::InputMonitoring));
         assert_eq!(status.note.as_deref(), Some("no tap"));
 
-        let denied = insertion_alert("macOS refused the paste: grant Accessibility to Whispy V2")
-            .expect("an Accessibility refusal is an alert");
+        let denied = insertion_alert(&InsertError::AccessibilityRefused(
+            "macOS refused the paste: grant Accessibility to Whispy V2".into(),
+        ))
+        .expect("an Accessibility refusal is an alert");
         assert_eq!(denied.subtitle, "Can't type into apps");
         assert_eq!(denied.pane, Some(Pane::Accessibility));
-        assert_eq!(insertion_alert("the clipboard is busy"), None);
+        assert_eq!(
+            insertion_alert(&InsertError::Other("the clipboard is busy".into())),
+            None
+        );
+        // The kind decides, not the words: a message in any language, or one
+        // that never names the pane, is still the alert.
+        let worded = insertion_alert(&InsertError::AccessibilityRefused(
+            "macOS a refusé la frappe".into(),
+        ))
+        .expect("a refusal in other words is the same alert");
+        assert_eq!(worded.message, "macOS a refusé la frappe");
+        assert_eq!(
+            insertion_alert(&InsertError::Other("grant Accessibility".into())),
+            None
+        );
         let (_, status) = raised(vec![Input::Alert(denied)]);
         assert_eq!(status.permission_pane, Some(Pane::Accessibility));
     }
@@ -2034,23 +2300,24 @@ mod tests {
     #[test]
     fn the_watchdog_stop_and_a_dictation_over_loading_models_have_v1s_texts() {
         let stop = Action::StopCaptureAndTranscribe;
-        let watchdog = alert_for(&stop, true, true, false).unwrap();
+        let watchdog = alert_for(&stop, true, &ModelState::Ready).unwrap();
         assert_eq!(watchdog.subtitle, "Dictation stopped");
         assert_eq!(
             watchdog.message,
             "Dictation stopped after 5 minutes. Any transcribed text was copied to the clipboard."
         );
-        let loading = alert_for(&stop, false, false, false).unwrap();
+        let loading = alert_for(&stop, false, &ModelState::Loading).unwrap();
         assert_eq!(loading.subtitle, "Model still loading");
         assert_eq!(
             loading.message,
             "Whispy is still loading the transcription model \u{2014} try again in a moment."
         );
         // Loaded, or failed (that has its own alert): nothing more to say.
-        assert_eq!(alert_for(&stop, false, true, false), None);
-        assert_eq!(alert_for(&stop, false, false, true), None);
+        assert_eq!(alert_for(&stop, false, &ModelState::Ready), None);
+        let failed = ModelState::Failed("no model".into());
+        assert_eq!(alert_for(&stop, false, &failed), None);
         assert_eq!(
-            alert_for(&Action::DiscardCapture, false, false, false),
+            alert_for(&Action::DiscardCapture, false, &ModelState::Loading),
             None
         );
     }
@@ -2315,7 +2582,7 @@ mod tests {
             heard: Sender<(String, bool)>,
         }
         impl Inserter for Typing {
-            fn deliver(&mut self, text: &str, _: Delivery) -> Result<(), String> {
+            fn deliver(&mut self, text: &str, _: Delivery) -> Result<(), InsertError> {
                 let _ = self.heard.send((text.to_string(), self.is_typed));
                 Ok(())
             }
@@ -2427,10 +2694,10 @@ mod tests {
         /// Refuses its first insertion, like a paste macOS refused once.
         struct RefusesFirst(Sender<(String, Delivery)>, bool);
         impl Inserter for RefusesFirst {
-            fn deliver(&mut self, text: &str, delivery: Delivery) -> Result<(), String> {
+            fn deliver(&mut self, text: &str, delivery: Delivery) -> Result<(), InsertError> {
                 if !self.1 {
                     self.1 = true;
-                    return Err("the clipboard is busy".into());
+                    return Err(String::from("the clipboard is busy").into());
                 }
                 let _ = self.0.send((text.to_string(), delivery));
                 Ok(())

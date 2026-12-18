@@ -94,36 +94,75 @@ pub fn default_path() -> Option<PathBuf> {
     Some(PathBuf::from(home).join(".config/whispy/config.json"))
 }
 
+/// A problem [`load`] met, one per problem. Shown as an English sentence: the
+/// log is its only reader.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SettingsNote {
+    /// The file could not be used: every key has its default.
+    File(String),
+    /// A key's value V1 would reject: that key has its default.
+    Value(&'static str),
+    /// The trigger is a key combination, not supported yet: Fn is used.
+    TriggerCombination,
+    /// The trigger is neither null, a keycode nor a key name: Fn is used.
+    TriggerUnreadable,
+}
+
+impl SettingsNote {
+    /// Whether the note is about the configured trigger key, which only macOS
+    /// reads (Linux listens to Right Ctrl).
+    pub fn is_about_trigger(&self) -> bool {
+        matches!(
+            self,
+            SettingsNote::TriggerCombination | SettingsNote::TriggerUnreadable
+        )
+    }
+}
+
+impl std::fmt::Display for SettingsNote {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SettingsNote::File(sentence) => f.write_str(sentence),
+            SettingsNote::Value(sentence) => f.write_str(sentence),
+            SettingsNote::TriggerCombination => {
+                f.write_str("Trigger combinations are not supported yet; using Fn")
+            }
+            SettingsNote::TriggerUnreadable => {
+                f.write_str("trigger is not null, a keycode or a key name; using Fn")
+            }
+        }
+    }
+}
+
 /// The settings in `path`. Never fails: a missing or broken file, or a value V1
-/// would reject, gives that key's default and a note for the log. Notes are
-/// plain sentences, one per problem.
-pub fn load(path: &Path) -> (Settings, Vec<String>) {
+/// would reject, gives that key's default and a note for the log.
+pub fn load(path: &Path) -> (Settings, Vec<SettingsNote>) {
     let mut settings = Settings::default();
     let mut notes = Vec::new();
     let text = match fs::read_to_string(path) {
         Ok(text) => text,
         Err(error) => {
-            notes.push(format!(
+            notes.push(SettingsNote::File(format!(
                 "settings file {} could not be read ({error}); using the defaults",
                 path.display()
-            ));
+            )));
             return (settings, notes);
         }
     };
     let root = match parse_json(&text) {
         Ok(root @ Json::Object(_)) => root,
         Ok(_) => {
-            notes.push(format!(
+            notes.push(SettingsNote::File(format!(
                 "settings file {} is not a JSON object; using the defaults",
                 path.display()
-            ));
+            )));
             return (settings, notes);
         }
         Err(error) => {
-            notes.push(format!(
+            notes.push(SettingsNote::File(format!(
                 "settings file {} could not be used ({error}); using the defaults",
                 path.display()
-            ));
+            )));
             return (settings, notes);
         }
     };
@@ -131,34 +170,42 @@ pub fn load(path: &Path) -> (Settings, Vec<String>) {
     if let Some(value) = root.get("copy_to_clipboard") {
         match value.bool() {
             Some(copy) => settings.copy_to_clipboard = copy,
-            None => notes.push("copy_to_clipboard is not true or false; using true".to_string()),
+            None => notes.push(SettingsNote::Value(
+                "copy_to_clipboard is not true or false; using true",
+            )),
         }
     }
     if let Some(value) = root.get("type_while_speaking") {
         match value.bool() {
             Some(is_on) => settings.type_while_speaking = is_on,
-            None => notes.push("type_while_speaking is not true or false; using true".to_string()),
+            None => notes.push(SettingsNote::Value(
+                "type_while_speaking is not true or false; using true",
+            )),
         }
     }
     if let Some(value) = root.get("keep_lost_audio") {
         match value.bool() {
             Some(keep) => settings.keep_lost_audio = keep,
-            None => notes.push("keep_lost_audio is not true or false; using true".to_string()),
+            None => notes.push(SettingsNote::Value(
+                "keep_lost_audio is not true or false; using true",
+            )),
         }
     }
     if let Some(value) = root.get("language") {
         match value.text().and_then(Language::from_config) {
             Some(language) => settings.language = language,
-            None => notes.push(
-                "language is not \"system\", \"fr\" or \"en\"; following the system".to_string(),
-            ),
+            None => notes.push(SettingsNote::Value(
+                "language is not \"system\", \"fr\" or \"en\"; following the system",
+            )),
         }
     }
     if let Some(value) = root.get("trigger_mode") {
         match value.text() {
             Some("hold") => settings.trigger_mode = TriggerMode::Hold,
             Some("toggle") => settings.trigger_mode = TriggerMode::Toggle,
-            _ => notes.push("trigger_mode is not \"hold\" or \"toggle\"; using hold".to_string()),
+            _ => notes.push(SettingsNote::Value(
+                "trigger_mode is not \"hold\" or \"toggle\"; using hold",
+            )),
         }
     }
     if let Some(value) = root.get("trigger") {
@@ -166,9 +213,9 @@ pub fn load(path: &Path) -> (Settings, Vec<String>) {
             Json::Null => {}
             Json::Int(keycode) if *keycode >= 0 => settings.trigger = Trigger { keycode: *keycode },
             Json::Text(text) if !text.trim().is_empty() => {
-                notes.push("Trigger combinations are not supported yet; using Fn".to_string())
+                notes.push(SettingsNote::TriggerCombination)
             }
-            _ => notes.push("trigger is not null, a keycode or a key name; using Fn".to_string()),
+            _ => notes.push(SettingsNote::TriggerUnreadable),
         }
     }
     (settings, notes)
@@ -286,7 +333,10 @@ mod tests {
         let (settings, notes) = load(&path);
         assert_eq!(settings, Settings::default());
         assert_eq!(notes.len(), 1);
-        assert!(notes[0].contains("could not be used"), "{notes:?}");
+        assert!(
+            notes[0].to_string().contains("could not be used"),
+            "{notes:?}"
+        );
     }
 
     #[test]
@@ -337,7 +387,12 @@ mod tests {
         fs::write(&path, r#"{"keep_lost_audio": "no"}"#).unwrap();
         let (settings, notes) = load(&path);
         assert!(settings.keep_lost_audio);
-        assert_eq!(notes, ["keep_lost_audio is not true or false; using true"]);
+        assert_eq!(
+            notes,
+            [SettingsNote::Value(
+                "keep_lost_audio is not true or false; using true"
+            )]
+        );
     }
 
     #[test]
@@ -368,7 +423,9 @@ mod tests {
         assert!(settings.type_while_speaking);
         assert_eq!(
             notes,
-            ["type_while_speaking is not true or false; using true"]
+            [SettingsNote::Value(
+                "type_while_speaking is not true or false; using true"
+            )]
         );
     }
 
@@ -423,10 +480,12 @@ mod tests {
         fs::write(&path, r#"{"trigger": "ctrl+alt+cmd+e"}"#).unwrap();
         let (settings, notes) = load(&path);
         assert_eq!(settings.trigger, Trigger::fn_key());
+        assert_eq!(notes, [SettingsNote::TriggerCombination]);
         assert_eq!(
-            notes,
-            ["Trigger combinations are not supported yet; using Fn"]
+            notes[0].to_string(),
+            "Trigger combinations are not supported yet; using Fn"
         );
+        assert!(notes[0].is_about_trigger());
     }
 
     #[test]

@@ -22,7 +22,7 @@ use std::process::{Command, Stdio};
 use core_graphics::event::{CGEvent, CGEventFlags, CGEventTapLocation, CGKeyCode};
 use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
 
-use crate::controller::Inserter;
+use crate::controller::{InsertError, Inserter};
 use crate::i18n::{fill, tr, Text};
 use crate::machine::Delivery;
 
@@ -72,10 +72,11 @@ extern "C" {
     fn CGPreflightPostEventAccess() -> bool;
 }
 
-/// The paste or the typing macOS refused, in the language in force; the
-/// text names the Accessibility pane, which [`crate::controller::insertion_alert`] looks for.
-fn accessibility_refused(text: Text, detail: &str) -> String {
-    fill(text, &[("detail", detail)])
+/// The paste or the typing macOS refused, in the language in force: the text
+/// names the Accessibility pane; [`crate::controller::insertion_alert`] makes it
+/// « Can't type into apps ».
+fn accessibility_refused(text: Text, detail: &str) -> InsertError {
+    InsertError::AccessibilityRefused(fill(text, &[("detail", detail)]))
 }
 
 impl Inserter for PasteInserter {
@@ -83,9 +84,9 @@ impl Inserter for PasteInserter {
         self.typed = is_typed;
     }
 
-    fn deliver(&mut self, text: &str, delivery: Delivery) -> Result<(), String> {
+    fn deliver(&mut self, text: &str, delivery: Delivery) -> Result<(), InsertError> {
         if delivery == Delivery::Clipboard {
-            return copy(text.as_bytes());
+            return Ok(copy(text.as_bytes())?);
         }
         if self.typed {
             return type_text(text);
@@ -99,7 +100,7 @@ impl Inserter for PasteInserter {
 /// Presses ⌘V in the frontmost app: key down and up on V, from a private
 /// source with the Command flag alone, so a key the user still holds (Right
 /// Option, the toggle's stop) does not join in.
-fn paste() -> Result<(), String> {
+fn paste() -> Result<(), InsertError> {
     // SAFETY: plain CoreGraphics query without arguments (macOS 10.15+).
     if !unsafe { CGPreflightPostEventAccess() } {
         return Err(accessibility_refused(
@@ -121,7 +122,7 @@ fn paste() -> Result<(), String> {
 /// Types `text` into the frontmost app; the clipboard is left alone. Every
 /// event is posted with empty flags from a private source, so the keys the
 /// user holds meanwhile do not join in.
-fn type_text(text: &str) -> Result<(), String> {
+fn type_text(text: &str) -> Result<(), InsertError> {
     if text.is_empty() {
         return Ok(());
     }

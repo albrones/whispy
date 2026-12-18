@@ -22,7 +22,7 @@ use std::process::{Command, Stdio};
 use enigo::{Direction, Enigo, Key, Keyboard, Settings};
 
 use super::session::Session;
-use crate::controller::Inserter;
+use crate::controller::{InsertError, Inserter};
 use crate::machine::Delivery;
 
 /// A display name no X server or Wayland compositor answers to: no `:` for
@@ -51,9 +51,9 @@ pub fn enigo_settings(session: Session) -> Settings {
 }
 
 impl Inserter for EnigoInserter {
-    fn deliver(&mut self, text: &str, delivery: Delivery) -> Result<(), String> {
+    fn deliver(&mut self, text: &str, delivery: Delivery) -> Result<(), InsertError> {
         if delivery == Delivery::Clipboard {
-            return copy(self.session, text);
+            return Ok(copy(self.session, text)?);
         }
         // A fresh connection per delivery: enigo's is not `Send`, and a
         // compositor or X server restarted since the last one is picked up.

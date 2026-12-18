@@ -32,7 +32,7 @@ The app SHALL show no Dock icon. Its menu SHALL follow V1's structure, top to bo
 - Restart;
 - Quit (⌘Q).
 
-The status line SHALL be V1's, with a leading brand-green « ● »: « Listening… » while the trigger is down before recording, then « Loading model… », « ⚠ Model not loaded », « Recording », « Transcribing… » and « Ready ». While V2 yields to V1, it SHALL read « Whispy V1 is running — the trigger key is left to it », whichever key the trigger is.
+The status line SHALL be V1's, with a leading brand-green « ● »: « Listening… » while the trigger is down before recording, then « Loading model… », « ⚠ Model not loaded », « Recording », « Transcribing… » and « Ready ». While V2 yields to V1, it SHALL read « Whispy V1 is running — the trigger key is left to it », whichever key the trigger is. This precedence SHALL be decided once, from the controller's status (state, models loading, loaded or failed, trigger key held), and the menu bar, the Linux tray and the log SHALL each word that one answer. The models SHALL read « Loading model… » for as long as they load, whatever problem is reported or key pressed meanwhile.
 
 Theming SHALL follow V1:
 - toggles show a trailing green ✓ when on;
@@ -41,6 +41,12 @@ Theming SHALL follow V1:
 - the green is #24bf9e on dark menus and #1c9a7f on light menus, re-rendered when the appearance changes.
 
 Restart SHALL relaunch the app once the running instance has released its control socket. Quit SHALL free the models before the process exits.
+
+#### Scenario: A press while the models load
+- **WHEN** the trigger is pressed and released, or a problem is reported, before the models have loaded
+- **THEN** the status line SHALL still read « Loading model… », never « ⚠ Model not loaded »
+
+_Tier: unit — `controller` (`the_models_still_read_loading_after_a_problem_or_a_press`)._
 
 #### Scenario: Quit exits cleanly
 - **WHEN** Quit is chosen after the models are loaded
@@ -210,7 +216,7 @@ _Tier: unit — bar-height function._
 _Tier: manual._
 
 ### Requirement: V1's alerts are posted as notifications
-V2 SHALL post a macOS notification titled « Whispy », with V1's subtitle and message, for each of these events: missing permission, can't type into apps, model failed to load, no microphone available, microphone heard nothing, dictation stopped by the time limit, and model still loading at the end of a dictation. A permission alert SHALL also reveal the « ⚠ Missing permission — fix in System Settings… » menu item. Clicking that item SHALL open the System Settings pane for that permission: Microphone, Input Monitoring, Accessibility or Automation. If notifications are not allowed, the alert SHALL still reach the log and the menu.
+V2 SHALL post a macOS notification titled « Whispy », with V1's subtitle and message, for each of these events: missing permission, can't type into apps, model failed to load, no microphone available, microphone heard nothing, dictation stopped by the time limit, and model still loading at the end of a dictation. A permission alert SHALL also reveal the « ⚠ Missing permission — fix in System Settings… » menu item. Clicking that item SHALL open the System Settings pane for that permission: Microphone, Input Monitoring, Accessibility or Automation. If notifications are not allowed, the alert SHALL still reach the log and the menu. « Can't type into apps » SHALL be recognised by the kind of failure the inserter reports (macOS refused the keystrokes), never by the words of its message, which are translated.
 
 #### Scenario: Heard nothing is notified
 - **WHEN** a dictation is a deaf take on « MacBook Pro Microphone »
@@ -223,6 +229,12 @@ _Tier: unit — alert model; manual — notification seen._
 - **THEN** System Settings SHALL open on Privacy & Security → Input Monitoring
 
 _Tier: unit — URL per permission kind; manual — click._
+
+#### Scenario: A refusal in any wording is « Can't type into apps »
+- **WHEN** macOS refuses the posted keystrokes and the message is worded in any language
+- **THEN** the « Can't type into apps » alert SHALL be posted and the menu SHALL offer the Accessibility pane
+
+_Tier: unit — `controller` (`a_permission_alert_carries_its_pane_to_the_status`)._
 
 ### Requirement: Type while speaking in toggle mode
 When the trigger mode is toggle and `type_while_speaking` is on in V1's config file (V1's default: on), V2 SHALL cut the recording at pauses while it records, transcribe each piece as soon as it is cut, and type it into the frontmost app in recording order. The stopping press SHALL transcribe and type the last piece. The pieces joined end to end SHALL be the dictation, with no piece typed twice and none dropped. In hold mode, or with the setting off, the whole dictation SHALL be inserted once at the end, as before. The menu SHALL show V1's « Type while speaking » row under SETTINGS, with V1's trailing ✓ when on, and toggling it SHALL save only that key and apply to the next dictation.

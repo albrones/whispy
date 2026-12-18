@@ -268,7 +268,8 @@ mod tests {
         Some(Status {
             state: crate::machine::State::Idle,
             note: None,
-            models_loaded: true,
+            models: crate::controller::ModelState::Ready,
+            trigger_down: false,
             trigger_mode: crate::settings::TriggerMode::Hold,
             permission_pane: None,
         })

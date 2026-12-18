@@ -13,7 +13,6 @@ use crate::control::{self, Control};
 use crate::controller::{Controller, Input, Source};
 use crate::log;
 use crate::mac::{inserter::PasteInserter, menu_bar, notify, pill::PillFeedback, trigger_tap};
-use crate::machine::Event;
 use crate::menu_model::Alert;
 use crate::settings::Settings;
 use crate::update::Updater;
@@ -48,11 +47,6 @@ pub fn run() {
 
     let forward = inputs.clone();
     let trigger = trigger_tap::install(initial_keycode, move |event| {
-        match &event {
-            Event::TriggerDown(_) => menu_bar::set_trigger_down(true),
-            Event::TriggerUp(_) => menu_bar::set_trigger_down(false),
-            _ => {}
-        }
         let _ = forward.send(Input::Event(event, Source::Fn));
     });
     let tap_health = match &trigger {

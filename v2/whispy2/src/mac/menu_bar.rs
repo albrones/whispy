@@ -1,15 +1,14 @@
 //! The menu bar title and menu, V1's look: the braille waveform as the title,
 //! and the menu `menu_model::build` describes, rendered as `NSMenuItem`s.
 //!
-//! AppKit objects live on the main thread only; [`show`] and
-//! [`set_trigger_down`] may be called from any thread.
+//! AppKit objects live on the main thread only; [`show`] may be called from
+//! any thread.
 
 use std::cell::{OnceCell, RefCell};
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 
 use dispatch2::DispatchQueue;
@@ -27,14 +26,11 @@ use objc2_foundation::{
 
 use super::login_item::{self, LoginState};
 use super::trigger_tap::TriggerKeyHandle;
-use crate::controller::{Input, Status, LOADING_NOTE};
+use crate::controller::{Input, Status};
 use crate::i18n::{self, Text};
 use crate::log;
-use crate::machine::State;
 use crate::menu_logic::{self, Relaunch};
-use crate::menu_model::{
-    self, LoginRow, MenuAction, MenuInput, MenuRow, Pane, RowKind, StatusFacts,
-};
+use crate::menu_model::{self, LoginRow, MenuAction, MenuInput, MenuRow, Pane, RowKind};
 use crate::settings::{self, Settings};
 use crate::theme::{self, Title};
 use crate::title_anim;
@@ -71,7 +67,6 @@ struct Inner {
     rendered: Option<Rendered>,
     frame: usize,
     shown_title: String,
-    was_trigger_down: bool,
 }
 
 struct MenuBar {
@@ -89,15 +84,6 @@ struct MenuBar {
 thread_local! {
     static MENU_BAR: OnceCell<MenuBar> = const { OnceCell::new() };
     static ON_QUIT: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
-}
-
-/// The trigger key is held, as the tap callback saw it last ("Listening…").
-static TRIGGER_DOWN: AtomicBool = AtomicBool::new(false);
-
-/// Reports the trigger key's state, from the tap callback. The next animation
-/// tick (90 ms) picks it up.
-pub fn set_trigger_down(down: bool) {
-    TRIGGER_DOWN.store(down, Ordering::SeqCst);
 }
 
 define_class!(
@@ -176,13 +162,7 @@ pub fn install(mtm: MainThreadMarker, handles: Handles, on_quit: impl FnOnce() +
         timer
     };
 
-    let status = Status {
-        state: State::Idle,
-        note: Some(LOADING_NOTE.into()),
-        models_loaded: false,
-        trigger_mode: handles.settings.borrow().trigger_mode,
-        permission_pane: None,
-    };
+    let status = Status::starting(handles.settings.borrow().trigger_mode);
     let menu_bar = MenuBar {
         item,
         menu,
@@ -195,7 +175,6 @@ pub fn install(mtm: MainThreadMarker, handles: Handles, on_quit: impl FnOnce() +
             rendered: None,
             frame: 0,
             shown_title: String::new(),
-            was_trigger_down: false,
         }),
         mtm,
         _timer: timer,
@@ -247,12 +226,11 @@ fn pane_of(status: &Status) -> Option<Pane> {
 
 impl MenuBar {
     /// One animation step: the title frame, and a menu rebuild when what the
-    /// menu shows changed under it (appearance, trigger key).
+    /// menu shows changed under it (appearance).
     fn tick(&self) {
-        let trigger_down = TRIGGER_DOWN.load(Ordering::SeqCst);
         let dark = is_dark(self.mtm);
         let mut inner = self.inner.borrow_mut();
-        let active = menu_logic::is_active(&inner.status, trigger_down);
+        let active = inner.status.activity().is_busy();
         if active {
             inner.frame = inner.frame.wrapping_add(1);
         } else {
@@ -265,8 +243,7 @@ impl MenuBar {
             }
             inner.shown_title = frame.to_string();
         }
-        let flipped = dark != inner.dark || trigger_down != inner.was_trigger_down;
-        inner.was_trigger_down = trigger_down;
+        let flipped = dark != inner.dark;
         drop(inner);
         if flipped {
             self.rebuild();
@@ -291,10 +268,8 @@ impl MenuBar {
             let mut inner = self.inner.borrow_mut();
             inner.dark = dark;
             let settings = self.handles.settings.borrow();
-            let facts: StatusFacts =
-                menu_logic::status_facts(&inner.status, TRIGGER_DOWN.load(Ordering::SeqCst));
             let input = MenuInput {
-                status_text: menu_model::status_text(&facts).to_string(),
+                status_text: inner.status.activity().menu_text().to_string(),
                 copy_to_clipboard: settings.copy_to_clipboard,
                 toggle_mode: settings.trigger_mode == settings::TriggerMode::Toggle,
                 type_while_speaking: settings.type_while_speaking,
