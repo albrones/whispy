@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.8.8] — 2026-12-18
+
+### Fixes
+
+- **v2:** native macOS paste, ⌘V by layout, clipboard given back (#117)
+
 ## [2.8.7] — 2026-12-18
 
 ### Fixes
