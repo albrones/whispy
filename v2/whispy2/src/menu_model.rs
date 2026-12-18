@@ -3,25 +3,13 @@
 //! [`build`] turns a [`MenuInput`] into an ordered list of [`MenuRow`]s that
 //! `mac/menu_bar.rs` renders as `NSMenuItem`s. Keeping the order, titles and
 //! check states here makes the "menu matches V1" scenario a plain unit test.
-//! The module also holds V1's status-line precedence, trigger labels, System
-//! Settings URLs and alert texts, all ported verbatim from
-//! `src/whispy/ui/menu_bar.py`. Every text is drawn through [`crate::i18n`],
+//! The module also holds V1's status-line precedence, System Settings URLs
+//! and alert texts, all ported verbatim from `src/whispy/ui/menu_bar.py`. Every text is drawn through [`crate::i18n`],
 //! in the language in force when the menu is built.
 
 use crate::i18n::{fill, tr, Language, Text};
+use crate::keys;
 use crate::theme::{check_title, section_title, status_title, toggle_title, Title};
-
-/// V1's trigger presets: label and keycode (`None` is Fn, stored as unset;
-/// its keycode is [`FN_KEYCODE`]).
-pub const TRIGGER_PRESETS: [(Text, Option<i64>); 4] = [
-    (Text::KeyFn, None),
-    (Text::KeyRightCommand, Some(54)),
-    (Text::KeyRightOption, Some(61)),
-    (Text::KeyF13, Some(105)),
-];
-
-/// The Fn key's keycode, what the unset trigger means.
-pub const FN_KEYCODE: i64 = 63;
 
 /// Whispy's version, as the last release tag stamped it into Cargo.toml
 /// (scripts/release.py, run by the release workflow on every feat or fix).
@@ -38,8 +26,8 @@ pub enum MenuAction {
     ToggleCopy,
     ToggleMode,
     ToggleTypeWhileSpeaking,
-    /// `None` selects Fn (the default, stored as unset).
-    SelectTrigger(Option<i64>),
+    /// A preset of [`keys::PRESETS`], by keycode.
+    SelectTrigger(i64),
     /// « Interface language: System / Français / English ».
     SelectLanguage(Language),
     ToggleLogin,
@@ -122,9 +110,9 @@ pub struct MenuInput {
     /// V1's `type_while_speaking`. Like V1, the row shows the setting alone:
     /// it only acts in toggle mode, and V1 does not flag it in hold mode.
     pub type_while_speaking: bool,
-    /// The configured trigger's keycode ([`FN_KEYCODE`] for Fn).
+    /// The configured trigger's keycode ([`keys::FN_KEYCODE`] for Fn).
     pub trigger_keycode: i64,
-    /// The label shown in « Trigger: <label> » (see [`trigger_label`]).
+    /// The label shown in « Trigger: <label> » (see [`keys::label`]).
     pub trigger_label: String,
     /// The `language` setting, checked in « Language: … ».
     pub language: Language,
@@ -169,30 +157,6 @@ pub fn status_text(f: &StatusFacts) -> &'static str {
     })
 }
 
-/// Whether the preset `value` is the configured trigger (Fn is `None`).
-fn preset_active(value: Option<i64>, keycode: i64) -> bool {
-    value.unwrap_or(FN_KEYCODE) == keycode
-}
-
-/// V1's `_trigger_label`: the preset's label when one matches, else the
-/// keycode's name (a hand-edited config).
-pub fn trigger_label(keycode: i64) -> String {
-    for (label, value) in TRIGGER_PRESETS {
-        if preset_active(value, keycode) {
-            return tr(label).to_string();
-        }
-    }
-    keycode_to_name(keycode)
-}
-
-/// V1's `keycode_to_name`: a readable name, or `keyNN`.
-pub fn keycode_to_name(keycode: i64) -> String {
-    match KEYCODE_NAMES.iter().find(|(k, _)| *k == keycode) {
-        Some((_, name)) => (*name).to_string(),
-        None => format!("key{keycode}"),
-    }
-}
-
 /// The menu, top to bottom, as V1's `_build_menu` lays it out.
 pub fn build(input: &MenuInput) -> Vec<MenuRow> {
     let _ = input.dark; // The colour is applied by the renderer from `theme::accent`.
@@ -229,13 +193,13 @@ pub fn build(input: &MenuInput) -> Vec<MenuRow> {
         ),
     ];
 
-    let items = TRIGGER_PRESETS
+    let items = keys::PRESETS
         .iter()
-        .map(|&(label, value)| {
-            let checked = preset_active(value, input.trigger_keycode);
+        .map(|&(label, keycode)| {
+            let checked = keycode == input.trigger_keycode;
             MenuRow::new(
                 RowKind::Choice {
-                    action: MenuAction::SelectTrigger(value),
+                    action: MenuAction::SelectTrigger(keycode),
                     checked,
                 },
                 check_title(tr(label), checked),
@@ -479,105 +443,6 @@ impl Alert {
     }
 }
 
-/// V1's `_KEYCODE_TO_NAME` table (`hardware/event_decode.py`).
-const KEYCODE_NAMES: [(i64, &str); 95] = [
-    (0, "a"),
-    (1, "s"),
-    (2, "d"),
-    (3, "f"),
-    (4, "h"),
-    (5, "g"),
-    (6, "z"),
-    (7, "x"),
-    (8, "c"),
-    (9, "v"),
-    (11, "b"),
-    (12, "q"),
-    (13, "w"),
-    (14, "e"),
-    (15, "r"),
-    (16, "y"),
-    (17, "t"),
-    (18, "1"),
-    (19, "2"),
-    (20, "3"),
-    (21, "4"),
-    (22, "6"),
-    (23, "5"),
-    (24, "="),
-    (25, "9"),
-    (26, "7"),
-    (27, "-"),
-    (28, "8"),
-    (29, "0"),
-    (30, "]"),
-    (31, "o"),
-    (32, "u"),
-    (33, "["),
-    (34, "i"),
-    (35, "p"),
-    (36, "enter"),
-    (37, "l"),
-    (38, "j"),
-    (39, "'"),
-    (40, "k"),
-    (41, ";"),
-    (42, "\\"),
-    (43, ","),
-    (44, "/"),
-    (45, "n"),
-    (46, "m"),
-    (47, "."),
-    (48, "tab"),
-    (49, "space"),
-    (50, "`"),
-    (51, "backspace"),
-    (53, "escape"),
-    (54, "right_command"),
-    (55, "command"),
-    (56, "shift"),
-    (57, "caps_lock"),
-    (58, "option"),
-    (59, "control"),
-    (60, "right_shift"),
-    (61, "right_option"),
-    (62, "right_control"),
-    (63, "fn"),
-    (64, "f17"),
-    (72, "volume_up"),
-    (73, "volume_down"),
-    (74, "mute"),
-    (79, "f18"),
-    (80, "f19"),
-    (90, "f20"),
-    (96, "f5"),
-    (97, "f6"),
-    (98, "f7"),
-    (99, "f3"),
-    (100, "f8"),
-    (101, "f9"),
-    (103, "f11"),
-    (105, "f13"),
-    (106, "f16"),
-    (107, "f14"),
-    (109, "f10"),
-    (111, "f12"),
-    (113, "f15"),
-    (114, "help"),
-    (115, "home"),
-    (116, "page_up"),
-    (117, "delete"),
-    (118, "f4"),
-    (119, "end"),
-    (120, "f2"),
-    (121, "page_down"),
-    (122, "f1"),
-    (123, "left"),
-    (124, "right"),
-    (125, "down"),
-    (126, "up"),
-];
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -588,8 +453,8 @@ mod tests {
             copy_to_clipboard: true,
             toggle_mode: false,
             type_while_speaking: true,
-            trigger_keycode: FN_KEYCODE,
-            trigger_label: trigger_label(FN_KEYCODE),
+            trigger_keycode: keys::FN_KEYCODE,
+            trigger_label: keys::label(keys::FN_KEYCODE),
             language: Language::System,
             login: LoginRow::Hidden,
             permission_warning: false,
@@ -706,7 +571,7 @@ mod tests {
             ..Default::default()
         })
         .to_string();
-        input.trigger_label = trigger_label(54);
+        input.trigger_label = keys::label(54);
         let rows = build(&input);
         let titles: Vec<&str> = rows.iter().map(|r| r.title.text.as_str()).collect();
         assert_eq!(
@@ -761,14 +626,14 @@ mod tests {
         assert_eq!(
             items[1].kind,
             RowKind::Choice {
-                action: MenuAction::SelectTrigger(Some(54)),
+                action: MenuAction::SelectTrigger(54),
                 checked: false
             }
         );
         assert_eq!(
             items[0].kind,
             RowKind::Choice {
-                action: MenuAction::SelectTrigger(None),
+                action: MenuAction::SelectTrigger(keys::FN_KEYCODE),
                 checked: true
             }
         );
@@ -876,15 +741,6 @@ mod tests {
         assert_eq!(dark, light);
         assert_ne!(accent(true), accent(false));
         assert_eq!(accent(false), (0x1C, 0x9A, 0x7F));
-    }
-
-    #[test]
-    fn trigger_label_for_preset_and_hand_set_keycode() {
-        assert_eq!(trigger_label(63), "Fn");
-        assert_eq!(trigger_label(54), "Right Command");
-        assert_eq!(trigger_label(105), "F13");
-        assert_eq!(trigger_label(107), "f14");
-        assert_eq!(trigger_label(250), "key250");
     }
 
     #[test]

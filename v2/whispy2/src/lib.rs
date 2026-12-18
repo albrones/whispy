@@ -8,6 +8,7 @@
 //! - [`control`]: the local socket that drives V2 and keeps it single.
 //! - [`feedback`]: the indicator and alert sound, behind a port.
 //! - [`i18n`]: the interface in French or English, from `i18n/*.json`.
+//! - [`keys`]: the trigger keys, their presets and names, for both platforms.
 //! - [`journal`] and [`log`]: what V2 records about its dictations and itself.
 //! - [`lost`]: the clips of lost dictations, kept private and bounded for the bench.
 //! - [`update`]: checks for a newer release and installs it from the menu.
@@ -18,6 +19,7 @@ pub mod controller;
 pub mod feedback;
 pub mod i18n;
 pub mod journal;
+pub mod keys;
 #[cfg(target_os = "linux")]
 pub mod linux;
 pub mod log;

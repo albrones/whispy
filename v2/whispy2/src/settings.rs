@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use whispy_core::json::{parse_json, Json};
 
 use crate::i18n::Language;
+use crate::keys::FN_KEYCODE;
 
 /// How the trigger drives a dictation: held for its whole length, or pressed
 /// once to start and once to stop. V1's `trigger_mode` choices.
@@ -33,21 +34,17 @@ impl TriggerMode {
     }
 }
 
-/// The key that starts a dictation: a macOS virtual keycode and the name shown to the user.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// The key that starts a dictation: a macOS virtual keycode, shown by [`crate::keys::label`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Trigger {
     pub keycode: i64,
-    pub label: String,
 }
 
-/// The keycode of Fn / Globe, V1's default (`trigger: null`).
-pub const FN_KEYCODE: i64 = 63;
-
 impl Trigger {
+    /// Fn / Globe, V1's default (`trigger: null`).
     pub fn fn_key() -> Trigger {
         Trigger {
             keycode: FN_KEYCODE,
-            label: "Fn".to_string(),
         }
     }
 
@@ -59,25 +56,6 @@ impl Trigger {
             Json::Int(self.keycode)
         }
     }
-
-    fn from_keycode(keycode: i64) -> Trigger {
-        let label = match keycode {
-            FN_KEYCODE => "Fn".to_string(),
-            54 => "Right Command".to_string(),
-            61 => "Right Option".to_string(),
-            105 => "F13".to_string(),
-            other => key_name(other).map_or_else(|| format!("Key {other}"), str::to_string),
-        };
-        Trigger { keycode, label }
-    }
-}
-
-/// V1's `TRIGGER_PRESETS`, in the order of its menu: what the Trigger submenu offers.
-pub fn trigger_presets() -> Vec<Trigger> {
-    [FN_KEYCODE, 54, 61, 105]
-        .into_iter()
-        .map(Trigger::from_keycode)
-        .collect()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -187,7 +165,7 @@ pub fn load(path: &Path) -> (Settings, Vec<String>) {
         match value {
             Json::Null => {}
             Json::Int(keycode) if *keycode >= 0 => {
-                settings.trigger = Trigger::from_keycode(*keycode)
+                settings.trigger = Trigger { keycode: *keycode }
             }
             Json::Text(text) if !text.trim().is_empty() => {
                 notes.push("Trigger combinations are not supported yet; using Fn".to_string())
@@ -259,104 +237,6 @@ fn set_mode(path: &Path, mode: u32) {
     let _ = (path, mode);
 }
 
-/// V1's `keycode_to_name` table (`hardware/event_decode.py`, the kVK_ values).
-fn key_name(keycode: i64) -> Option<&'static str> {
-    Some(match keycode {
-        0 => "a",
-        11 => "b",
-        8 => "c",
-        2 => "d",
-        14 => "e",
-        3 => "f",
-        5 => "g",
-        4 => "h",
-        34 => "i",
-        38 => "j",
-        40 => "k",
-        37 => "l",
-        46 => "m",
-        45 => "n",
-        31 => "o",
-        35 => "p",
-        12 => "q",
-        15 => "r",
-        1 => "s",
-        17 => "t",
-        32 => "u",
-        9 => "v",
-        13 => "w",
-        7 => "x",
-        16 => "y",
-        6 => "z",
-        29 => "0",
-        18 => "1",
-        19 => "2",
-        20 => "3",
-        21 => "4",
-        23 => "5",
-        22 => "6",
-        26 => "7",
-        28 => "8",
-        25 => "9",
-        27 => "-",
-        24 => "=",
-        33 => "[",
-        30 => "]",
-        42 => "\\",
-        41 => ";",
-        39 => "'",
-        43 => ",",
-        47 => ".",
-        44 => "/",
-        50 => "`",
-        36 => "enter",
-        48 => "tab",
-        49 => "space",
-        51 => "backspace",
-        53 => "escape",
-        117 => "delete",
-        114 => "help",
-        55 => "command",
-        56 => "shift",
-        60 => "right_shift",
-        58 => "option",
-        59 => "control",
-        62 => "right_control",
-        57 => "caps_lock",
-        122 => "f1",
-        120 => "f2",
-        99 => "f3",
-        118 => "f4",
-        96 => "f5",
-        97 => "f6",
-        98 => "f7",
-        100 => "f8",
-        101 => "f9",
-        109 => "f10",
-        103 => "f11",
-        111 => "f12",
-        107 => "f14",
-        113 => "f15",
-        106 => "f16",
-        64 => "f17",
-        79 => "f18",
-        80 => "f19",
-        90 => "f20",
-        123 => "left",
-        124 => "right",
-        125 => "down",
-        126 => "up",
-        115 => "home",
-        119 => "end",
-        116 => "page_up",
-        121 => "page_down",
-        72 => "volume_up",
-        73 => "volume_down",
-        74 => "mute",
-        _ => return None,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -396,7 +276,7 @@ mod tests {
         let (settings, notes) = load(&path);
         assert_eq!(settings.trigger_mode, TriggerMode::Toggle);
         assert_eq!(settings.trigger.keycode, 61);
-        assert_eq!(settings.trigger.label, "Right Option");
+        assert_eq!(crate::keys::label(settings.trigger.keycode), "Right Option");
         assert!(settings.copy_to_clipboard);
         assert!(notes.is_empty(), "{notes:?}");
     }
@@ -524,12 +404,12 @@ mod tests {
             ("54", 54, "Right Command"),
             ("105", 105, "F13"),
             ("107", 107, "f14"),
-            ("999", 999, "Key 999"),
+            ("999", 999, "key999"),
         ] {
             fs::write(&path, format!(r#"{{"trigger": {json}}}"#)).unwrap();
             let (settings, notes) = load(&path);
             assert_eq!(
-                (settings.trigger.keycode, settings.trigger.label.as_str()),
+                (settings.trigger.keycode, crate::keys::label(settings.trigger.keycode).as_str()),
                 (keycode, label)
             );
             assert!(notes.is_empty());
@@ -549,11 +429,9 @@ mod tests {
     }
 
     #[test]
-    fn presets_follow_v1s_menu_order() {
-        let labels: Vec<String> = trigger_presets().into_iter().map(|t| t.label).collect();
-        assert_eq!(labels, ["Fn", "Right Command", "Right Option", "F13"]);
+    fn fn_is_stored_as_null_and_another_key_as_its_keycode() {
         assert_eq!(Trigger::fn_key().as_config(), Json::Null);
-        assert_eq!(Trigger::from_keycode(61).as_config(), Json::Int(61));
+        assert_eq!(Trigger { keycode: 61 }.as_config(), Json::Int(61));
     }
 
     #[test]

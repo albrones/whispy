@@ -73,7 +73,7 @@ pub fn run() {
         "settings: copy_to_clipboard={}, trigger_mode={}, trigger={}, type_while_speaking={}",
         settings.copy_to_clipboard,
         settings.trigger_mode.as_config(),
-        crate::menu_model::trigger_label(settings.trigger.keycode),
+        crate::keys::label(settings.trigger.keycode),
         settings.type_while_speaking,
     ));
     for note in &notes {

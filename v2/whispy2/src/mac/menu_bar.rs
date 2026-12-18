@@ -302,7 +302,7 @@ impl MenuBar {
                 toggle_mode: settings.trigger_mode == settings::TriggerMode::Toggle,
                 type_while_speaking: settings.type_while_speaking,
                 trigger_keycode: settings.trigger.keycode,
-                trigger_label: menu_model::trigger_label(settings.trigger.keycode),
+                trigger_label: crate::keys::label(settings.trigger.keycode),
                 language: settings.language,
                 login: self.login_row(),
                 permission_warning: pane_of(&inner.status).is_some(),

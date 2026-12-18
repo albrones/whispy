@@ -21,8 +21,6 @@ use core_graphics::event::{
 use crate::machine::Event;
 use crate::trigger_key::{self, Edge, EventKind};
 
-pub use crate::trigger_key::FN_KEYCODE;
-
 /// kCGEventSourceStateHIDSystemState: the hardware's view of the keys.
 const HID_SYSTEM_STATE: i32 = 1;
 
