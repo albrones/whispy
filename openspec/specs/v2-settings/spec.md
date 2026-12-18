@@ -52,17 +52,35 @@ _Tier: unit — trigger decoding; manual — real keys._
 
 _Tier: unit — `controller::tests::settings_changed_during_a_dictation_wait_for_the_next_one`. The settings reach the controller through one input, `Input::Settings`, from the menu as at start-up._
 
-### Requirement: Copy to clipboard off types the text
-With `copy_to_clipboard` true, V2 SHALL deliver as it does today: clipboard, ⌘V, then the clipboard restored. With it false, V2 SHALL type the text through System Events `keystroke`, passing the text as data and never as script source, and SHALL leave the clipboard untouched, as V1 does.
+### Requirement: Copy to clipboard pastes, then gives the clipboard back
+With `copy_to_clipboard` true, V2 SHALL put the text on the clipboard through NSPasteboard, with no helper process, and SHALL post ⌘V on the key that gives « v » with Command held in the keyboard layout in use. Once the dictation is over, V2 SHALL put back what the clipboard held before the dictation's first paste, every item and type of it, 0.5 s after its last paste, and only while the clipboard still holds V2's text: something copied meanwhile SHALL stay. No paste SHALL wait for that restore. A text V2 leaves on the clipboard on purpose, after a paste macOS refused or at the watchdog's stop, SHALL stay there. With `copy_to_clipboard` false, V2 SHALL type the text through key events it posts itself, each carrying its character as a Unicode string with no modifier flag, and SHALL leave the clipboard untouched, as V1 does.
+
+#### Scenario: The clipboard comes back after a pasted dictation
+- **WHEN** the clipboard holds « mine » and a toggle dictation pastes two passages
+- **THEN** each passage SHALL be pasted from the clipboard, and 0.5 s after the last one the clipboard SHALL hold « mine » again
+
+_Tier: unit — `mac/clipboard.rs` keeper on a fake clipboard; `controller.rs` tells the inserter the dictation is over after its last text; manual — a real paste._
+
+#### Scenario: A copy made meanwhile stays
+- **WHEN** the user copies « since » after the dictation's last paste and before the restore
+- **THEN** the clipboard SHALL still hold « since »
+
+_Tier: unit._
+
+#### Scenario: A refused paste stays on the clipboard
+- **WHEN** macOS refuses the posted ⌘V (no Accessibility)
+- **THEN** the dictated text SHALL stay on the clipboard, for the user to paste by hand
+
+_Tier: unit._
+
+#### Scenario: ⌘V follows the keyboard layout
+- **WHEN** the layout in use is Dvorak, or « Dvorak - QWERTY ⌘ »
+- **THEN** ⌘V SHALL be posted on the « . » key of a QWERTY keyboard (kVK_ANSI_Period) for Dvorak, and on the V key (kVK_ANSI_V) for « Dvorak - QWERTY ⌘ », QWERTY and AZERTY
+
+_Tier: unit — `tests/paste_key.rs`, on the main thread Text Input Sources require; manual — a layout switch while Whispy runs._
 
 #### Scenario: Typed delivery keeps the clipboard
 - **WHEN** `copy_to_clipboard` is false and « bonjour » is delivered
 - **THEN** the inserter SHALL type « bonjour » and the clipboard SHALL hold what it held before
 
-_Tier: unit — inserter command built with a fake runner; manual — real typing._
-
-#### Scenario: Quotes cannot break out of the script
-- **WHEN** the text to type is `" & do shell script "touch /tmp/x`
-- **THEN** that text SHALL be typed literally and no command SHALL run
-
-_Tier: unit._
+_Tier: unit — `strokes` in `mac/inserter.rs`; manual — real typing._

@@ -108,7 +108,8 @@ scrolls while V2 records or transcribes. Then, in any app, with the trigger key
   rewritten. The stopping press hears
   what is not typed yet once more, in its context, and types it (bench: p95
   0.6 s). Text goes through the same paste (or typing) as a whole dictation, so
-  the clipboard holds the last passage inserted. If the 5-minute watchdog
+  the clipboard holds each passage while it is pasted and gets its previous
+content back once the dictation is over. If the 5-minute watchdog
   stops the dictation, the whole text goes to the clipboard; if a passage could
   not be typed, the stop inserts the whole text again rather than lose it. Hold
   mode is never typed live: the key is held meanwhile. The log holds one line
@@ -136,8 +137,9 @@ line (« ●  Ready », « Recording », « Transcribing… », or the last prob
 « ⚠ Missing permission — fix in System Settings… » item (shown only after a
 permission alert; it opens the right Privacy pane), then under **SETTINGS**:
 
-- **Copy to clipboard** — on: the text is pasted through the clipboard (⌘V)
-  and stays there afterwards; off: the text is typed (key events
+- **Copy to clipboard** — on: the text is pasted through the clipboard (⌘V),
+  and what the clipboard held comes back 0.5 s after the dictation's last
+  paste, unless something else was copied meanwhile; off: the text is typed (key events
   Whispy posts with no modifier, so a key still held cannot change a
   character) and the clipboard is not touched;
 - **Toggle mode** — the mode above;
@@ -247,11 +249,16 @@ dictation, if any, is inserted. V1 itself is not touched.
 - In hold mode, the trigger used as a modifier (Fn+Delete, Fn+arrow) cancels
   the dictation it started; in toggle mode, typing never cancels one.
 - Insertion: with Copy to clipboard on, text on the clipboard through
-  `pbcopy` with a UTF-8 locale, then ⌘V posted from a private event source
-  with the Command flag alone; the text stays on the clipboard (#87: V1's
-  System Events paste and its restore of the previous clipboard 150 ms later
-  cost about 0.35 s per insertion). The ⌘V is the key at V's place in QWERTY
-  and AZERTY; a Dvorak layout would read it as ⌘K. Off, each character is a key event
+  NSPasteboard (no `pbcopy` process per passage, no locale to force), then
+  ⌘V posted from a private event source with the Command flag alone (#87:
+  V1's System Events paste waited 150 ms to restore the clipboard, about
+  0.35 s per insertion). The ⌘V goes on the key that gives « v » with ⌘ in the
+  layout in use (`UCKeyTranslate`; V's place in QWERTY and AZERTY, « . » in
+  Dvorak), read on the main thread at launch and at each input source
+  switch. The previous clipboard, every item and type, comes back once the
+  dictation is over, 0.5 s after its last paste and off the dictation's
+  path, only if the clipboard still holds Whispy's text; a refused paste and
+  the watchdog's stop leave the text there (#111). Off, each character is a key event
   carrying it as a Unicode string, posted with empty modifier flags from a
   private event source: a held Right Option (the toggle's stop) no longer
   turns « a » into « å » (#77).
@@ -272,7 +279,7 @@ cargo test --release -p whispy2 --test latency -- --ignored --nocapture
 2026-10-25, M1 Pro, macOS 26.5, 43 dictations of 6.5–6.8 s (two reference sentences
 back to back): **p50 0.31 s, p95 0.32 s, max 0.32 s** (target p95 < 1.5 s); the
 first dictation after loading 0.32 s (2026-10-17, before Parakeet's 0.25 s frame:
-p95 0.37 s). The real paste adds `pbcopy` (~0.01 s) and the posted ⌘V.
+p95 0.37 s). The real paste adds the clipboard write and the posted ⌘V.
 
 **Paste time, before and after #87** (the app's own log,
 `~/.whispy/v2/whispy2.log`, Copy to clipboard on, one M1 Pro). The `banc`

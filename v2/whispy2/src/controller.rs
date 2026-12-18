@@ -69,6 +69,8 @@ pub trait Inserter: Send {
     /// A dictation begins: with `is_typed` ("Copy to clipboard" off) its text
     /// is typed rather than pasted. An inserter that always types ignores it.
     fn set_typed(&mut self, _is_typed: bool) {}
+    /// The dictation is over: nothing more is delivered until the next one.
+    fn settle(&mut self) {}
 }
 
 /// Why an insertion failed, told apart by its kind: the message is translated,
@@ -850,6 +852,7 @@ fn spawn_worker<I: Inserter + 'static>(
                     }
                     Job::DiscardStream => {
                         live = LiveDictation::default();
+                        inserter.settle();
                         continue;
                     }
                     Job::FinishStream {
@@ -903,6 +906,7 @@ fn spawn_worker<I: Inserter + 'static>(
                                 length: done.length,
                             });
                         }
+                        inserter.settle();
                         // After Quit nobody listens; keep draining until the queue closes.
                         let _ = controller.send(Input::Event(Event::Inserted, Source::Fn));
                         continue;
@@ -924,6 +928,8 @@ fn spawn_worker<I: Inserter + 'static>(
                         steps,
                     });
                 } else {
+                    // Nothing more to insert: the passages typed live were the last.
+                    inserter.settle();
                     log::line(&stop_line(
                         steps,
                         0,
@@ -2668,6 +2674,40 @@ mod tests {
             controller.stop();
             assert!(inserted.try_recv().is_err(), "{mode:?}: one insertion");
         }
+    }
+
+    #[test]
+    fn the_inserter_hears_the_dictation_is_over_after_its_last_text() {
+        use crate::settings::TriggerMode;
+        /// Records deliveries and the end of the dictation, in order.
+        struct Settles(Sender<String>);
+        impl Inserter for Settles {
+            fn deliver(&mut self, text: &str, _: Delivery) -> Result<(), InsertError> {
+                let _ = self.0.send(text.to_string());
+                Ok(())
+            }
+            fn settle(&mut self) {
+                let _ = self.0.send("<over>".to_string());
+            }
+        }
+        let (sender, heard) = mpsc::channel();
+        let controller = live_controller(TriggerMode::Toggle, true, Settles(sender));
+        let start = Instant::now();
+        press(&controller, start);
+        play_the_clip(&controller);
+        thread::sleep(Duration::from_millis(200));
+        press(&controller, start + Duration::from_secs(5));
+        let mut order = Vec::new();
+        while let Ok(item) = heard.recv_timeout(Duration::from_secs(5)) {
+            let is_over = item == "<over>";
+            order.push(item);
+            if is_over {
+                break;
+            }
+        }
+        assert_eq!(order, ["Hello.", " There", "<over>"]);
+        controller.stop();
+        assert!(heard.try_recv().is_err(), "over once");
     }
 
     #[test]

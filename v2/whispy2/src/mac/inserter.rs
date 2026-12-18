@@ -1,13 +1,12 @@
-//! Text into the frontmost app: the text goes on the clipboard through
-//! `pbcopy`, then Whispy posts ⌘V itself, from the same private event source
-//! as the typing below, with the Command flag alone (issue #87). The text
-//! stays on the clipboard afterwards: the previous clipboard is not put back,
-//! so no wait is needed for a slow app to read the text first. Before #87,
-//! `osascript` had System Events press ⌘V and the previous clipboard came
-//! back 150 ms later: about 0.35 s per insertion.
+//! Text into the frontmost app: the text goes on the clipboard (NSPasteboard,
+//! [`clipboard`](super::clipboard)), then Whispy posts ⌘V itself, from the same
+//! private event source as the typing below, with the Command flag alone
+//! (issue #87). The ⌘V is the key that gives « v » with ⌘ in the layout in
+//! use ([`paste_key`]). What the clipboard held comes back once the dictation
+//! is over, with no wait on the paste itself.
 //!
 //! Posting key events needs Accessibility, the permission the typing already
-//! asks for; the text itself is data on `pbcopy`'s stdin.
+//! asks for.
 //!
 //! With "Copy to clipboard" off (V1's `copy_to_clipboard: false`) the text is
 //! typed instead and the clipboard is not touched. Whispy posts the key events
@@ -16,14 +15,18 @@
 //! again to stop a toggle dictation) can no longer turn « a » into « å »
 //! (issue #77). System Events' `keystroke`, used before, merged the held keys.
 
-use std::io::Write;
-use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Instant;
 
 use core_graphics::event::{CGEvent, CGEventFlags, CGEventTapLocation, CGKeyCode};
 use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
 
+use super::clipboard::{self, Keeper, RESTORE_DELAY};
+use super::paste_key;
 use crate::controller::{InsertError, Inserter};
 use crate::i18n::{fill, tr, Text};
+use crate::log;
 use crate::machine::Delivery;
 
 /// Delivers through the clipboard or, when `typed` is set, by typing. The
@@ -31,11 +34,25 @@ use crate::machine::Delivery;
 #[derive(Default)]
 pub struct PasteInserter {
     typed: bool,
+    /// Shared with the thread that puts the clipboard back.
+    clipboard: Arc<Mutex<Keeper<clipboard::System>>>,
 }
 
 impl PasteInserter {
     pub fn new() -> PasteInserter {
         PasteInserter::default()
+    }
+
+    fn keeper(&self) -> std::sync::MutexGuard<'_, Keeper<clipboard::System>> {
+        self.clipboard
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn copy(&self, text: &str) -> Result<(), String> {
+        self.keeper()
+            .put(text)
+            .map_err(|detail| fill(Text::InsertClipboardFailed, &[("detail", &detail)]))
     }
 }
 
@@ -50,8 +67,6 @@ pub enum Stroke {
 /// kVK_Return and kVK_Tab.
 const RETURN_KEY: CGKeyCode = 36;
 const TAB_KEY: CGKeyCode = 48;
-/// kVK_ANSI_V: the key of « v » in QWERTY and AZERTY (Dvorak puts « k » there).
-const V_KEY: CGKeyCode = 9;
 /// The key the Unicode strokes are posted on; the string replaces its character.
 const CARRIER_KEY: CGKeyCode = 0;
 
@@ -86,14 +101,38 @@ impl Inserter for PasteInserter {
 
     fn deliver(&mut self, text: &str, delivery: Delivery) -> Result<(), InsertError> {
         if delivery == Delivery::Clipboard {
-            return Ok(copy(text.as_bytes())?);
+            let copied = self.copy(text);
+            self.keeper().keep();
+            return Ok(copied?);
         }
         if self.typed {
             return type_text(text);
         }
-        copy(text.as_bytes())?;
-        // The text stays on the clipboard, pasted or not: the user can paste it by hand.
-        paste()
+        self.copy(text)?;
+        let pasted = paste();
+        if pasted.is_err() {
+            // The text stays on the clipboard: the user can paste it by hand.
+            self.keeper().keep();
+        }
+        pasted
+    }
+
+    fn settle(&mut self) {
+        if !self.keeper().settle(Instant::now()) {
+            return;
+        }
+        let clipboard = Arc::clone(&self.clipboard);
+        let _ = thread::Builder::new()
+            .name("whispy2-clipboard".into())
+            .spawn(move || {
+                thread::sleep(RESTORE_DELAY);
+                let mut keeper = clipboard
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                if keeper.tick(Instant::now()) {
+                    log::line("clipboard restored");
+                }
+            });
     }
 }
 
@@ -111,7 +150,7 @@ fn paste() -> Result<(), InsertError> {
     let source = CGEventSource::new(CGEventSourceStateID::Private)
         .map_err(|()| tr(Text::InsertPasteFailed).to_string())?;
     for is_down in [true, false] {
-        let event = CGEvent::new_keyboard_event(source.clone(), V_KEY, is_down)
+        let event = CGEvent::new_keyboard_event(source.clone(), paste_key::key(), is_down)
             .map_err(|()| tr(Text::InsertPasteFailed).to_string())?;
         event.set_flags(CGEventFlags::CGEventFlagCommand);
         event.post(CGEventTapLocation::HID);
@@ -149,37 +188,6 @@ fn type_text(text: &str) -> Result<(), InsertError> {
             }
             event.post(CGEventTapLocation::HID);
         }
-    }
-    Ok(())
-}
-
-/// `pbcopy` decodes through the locale; a process started from
-/// launchd or Finder has none and falls back to Mac Roman (V1: « ç » became « √ß »).
-fn utf8(command: &mut Command) -> &mut Command {
-    command
-        .env("LC_ALL", "en_US.UTF-8")
-        .env("LANG", "en_US.UTF-8")
-}
-
-fn copy(bytes: &[u8]) -> Result<(), String> {
-    copy_with_pbcopy(bytes)
-        .map_err(|detail| fill(Text::InsertClipboardFailed, &[("detail", &detail)]))
-}
-
-fn copy_with_pbcopy(bytes: &[u8]) -> Result<(), String> {
-    let mut child = utf8(&mut Command::new("pbcopy"))
-        .stdin(Stdio::piped())
-        .spawn()
-        .map_err(|error| format!("pbcopy could not run: {error}"))?;
-    child
-        .stdin
-        .take()
-        .expect("pbcopy's stdin is piped")
-        .write_all(bytes)
-        .map_err(|error| format!("writing to pbcopy: {error}"))?;
-    let status = child.wait().map_err(|error| format!("pbcopy: {error}"))?;
-    if !status.success() {
-        return Err(format!("pbcopy exited with {status}"));
     }
     Ok(())
 }
