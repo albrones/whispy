@@ -14,7 +14,9 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use whispy2::controller::{Capture, Controller, Inserter, LostClips, Status, LOADING_NOTE};
+use whispy2::controller::{
+    Capture, Controller, InsertError, Inserter, LostClips, ModelState, Status,
+};
 use whispy2::feedback::NoFeedback;
 use whispy2::journal::Journal;
 use whispy2::machine::{Delivery, Event, State};
@@ -53,7 +55,7 @@ impl Capture for WavMicrophone {
 struct RecordingInserter(Sender<(String, Instant)>);
 
 impl Inserter for RecordingInserter {
-    fn deliver(&mut self, text: &str, _delivery: Delivery) -> Result<(), String> {
+    fn deliver(&mut self, text: &str, _delivery: Delivery) -> Result<(), InsertError> {
         let _ = self.0.send((text.to_string(), Instant::now()));
         Ok(())
     }
@@ -111,10 +113,9 @@ fn release_to_insertion_p95_is_under_one_and_a_half_seconds() {
             let _ = status_sender.send(status.clone());
         },
     );
-    let loaded = wait_for(&statuses, |status| {
-        status.note.as_deref() != Some(LOADING_NOTE)
-    });
+    let loaded = wait_for(&statuses, |status| status.models != ModelState::Loading);
     assert!(loaded.note.is_none(), "{:?}", loaded.note);
+    assert_eq!(loaded.models, ModelState::Ready);
 
     let mut latencies = Vec::new();
     let mut first_dictation = None;

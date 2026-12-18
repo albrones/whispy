@@ -12,7 +12,6 @@ use std::time::{Duration, Instant};
 use crate::control::{self, Claim, Control};
 use crate::controller::{Controller, Input, Inserter, LostClips, Source, Status};
 use crate::feedback::Feedback;
-use crate::i18n::Lang;
 use crate::journal::Journal;
 use crate::log;
 use crate::machine::Event;
@@ -87,9 +86,9 @@ pub fn boot(platform: &Platform) -> Boot {
     log::line(&(platform.settings_line)(&settings));
     for note in notes
         .iter()
-        .filter(|note| !(platform.fixed_trigger && note.contains("using Fn")))
+        .filter(|note| !(platform.fixed_trigger && note.is_about_trigger()))
     {
-        log::line(note);
+        log::line(&note.to_string());
     }
     let lang = crate::i18n::apply(settings.language);
     log::line(&format!(
@@ -109,7 +108,7 @@ pub fn boot(platform: &Platform) -> Boot {
 impl Boot {
     /// Starts the controller with the shared adapters and the platform's
     /// `inserter` and `feedback`; `announce` tells the user about a model
-    /// download, `show` puts each status on screen (it is logged here). The
+    /// download, `show` puts each status on screen (the controller logs it). The
     /// control socket is served from then on, and the controller has its
     /// settings before the first trigger event can arrive.
     pub fn start<I, F>(
@@ -140,13 +139,7 @@ impl Boot {
                 directory: self.v2_dir.clone(),
             },
             feedback,
-            move |status| {
-                match &status.note {
-                    Some(note) => log::line(&format!("{} ({note})", status.headline_in(Lang::En))),
-                    None => log::line(status.headline_in(Lang::En)),
-                }
-                show(status);
-            },
+            show,
         );
         if let Some(control) = &self.control {
             let inputs = controller.inputs.clone();

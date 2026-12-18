@@ -103,7 +103,7 @@ pub enum LoginRow {
 /// Everything the menu depends on, free of controller types.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MenuInput {
-    /// The status line text (see [`status_text`]).
+    /// The status line text (see [`crate::controller::Activity::menu_text`]).
     pub status_text: String,
     pub copy_to_clipboard: bool,
     pub toggle_mode: bool,
@@ -121,40 +121,6 @@ pub struct MenuInput {
     /// The update row (see [`crate::update`]): a grey status line at rest.
     pub update: crate::update::Row,
     pub dark: bool,
-}
-
-/// The facts the status line is chosen from.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct StatusFacts {
-    pub trigger_down: bool,
-    pub recording: bool,
-    pub transcribing: bool,
-    pub model_loading: bool,
-    pub model_loaded: bool,
-    /// V2 is leaving the trigger to a running Whispy V1.
-    pub yielded: bool,
-}
-
-/// V1's status precedence (`_update_status_on_main`): trigger down and not
-/// recording, loading, model missing, recording, transcribing, ready. V1 has
-/// no yielding; here it comes first, because while yielded V2 listens to
-/// nothing, so every other line would be misleading.
-pub fn status_text(f: &StatusFacts) -> &'static str {
-    tr(if f.yielded {
-        Text::StatusYielded
-    } else if f.trigger_down && !f.recording {
-        Text::StatusListening
-    } else if f.model_loading {
-        Text::StatusLoadingModel
-    } else if !f.model_loaded {
-        Text::StatusModelNotLoaded
-    } else if f.recording {
-        Text::StatusRecording
-    } else if f.transcribing {
-        Text::StatusTranscribing
-    } else {
-        Text::StatusReady
-    })
 }
 
 /// The menu, top to bottom, as V1's `_build_menu` lays it out.
@@ -566,11 +532,9 @@ mod tests {
             enabled: true,
             transient: false,
         };
-        input.status_text = status_text(&StatusFacts {
-            model_loaded: true,
-            ..Default::default()
-        })
-        .to_string();
+        input.status_text = crate::controller::Activity::Ready(crate::settings::TriggerMode::Hold)
+            .menu_text()
+            .to_string();
         input.trigger_label = keys::label(54);
         let rows = build(&input);
         let titles: Vec<&str> = rows.iter().map(|r| r.title.text.as_str()).collect();
@@ -741,66 +705,6 @@ mod tests {
         assert_eq!(dark, light);
         assert_ne!(accent(true), accent(false));
         assert_eq!(accent(false), (0x1C, 0x9A, 0x7F));
-    }
-
-    #[test]
-    fn status_precedence_matches_v1() {
-        let base = StatusFacts {
-            model_loaded: true,
-            ..Default::default()
-        };
-        assert_eq!(status_text(&base), "Ready");
-        assert_eq!(
-            status_text(&StatusFacts {
-                trigger_down: true,
-                ..base
-            }),
-            "Listening\u{2026}"
-        );
-        // Trigger down while recording is "Recording", not "Listening".
-        assert_eq!(
-            status_text(&StatusFacts {
-                trigger_down: true,
-                recording: true,
-                ..base
-            }),
-            "Recording"
-        );
-        assert_eq!(
-            status_text(&StatusFacts {
-                transcribing: true,
-                ..base
-            }),
-            "Transcribing\u{2026}"
-        );
-        assert_eq!(
-            status_text(&StatusFacts {
-                model_loading: true,
-                ..base
-            }),
-            "Loading model\u{2026}"
-        );
-        assert_eq!(
-            status_text(&StatusFacts::default()),
-            "\u{26a0} Model not loaded"
-        );
-        // Loading beats a missing model; listening beats loading.
-        assert_eq!(
-            status_text(&StatusFacts {
-                model_loading: true,
-                trigger_down: true,
-                ..Default::default()
-            }),
-            "Listening\u{2026}"
-        );
-        assert_eq!(
-            status_text(&StatusFacts {
-                yielded: true,
-                recording: true,
-                ..base
-            }),
-            "Whispy V1 is running \u{2014} the trigger key is left to it"
-        );
     }
 
     #[test]

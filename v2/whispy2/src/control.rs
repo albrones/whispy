@@ -331,7 +331,7 @@ pub fn status_json(status: &Status, level: f32, update: Option<&Row>) -> String 
     format!(
         "{{\"state\":{},\"models_loaded\":{},\"yielded\":{},\"last_problem\":{problem},\"trigger_mode\":\"{}\",\"lang\":\"{}\",\"level\":{}{}}}",
         json_string(status.state_name()),
-        status.models_loaded,
+        status.models_loaded(),
         status.state == State::Yielded,
         match status.trigger_mode {
             TriggerMode::Hold => "hold",
@@ -467,7 +467,8 @@ mod tests {
         let status = Status {
             state,
             note: None,
-            models_loaded: true,
+            models: crate::controller::ModelState::Ready,
+            trigger_down: false,
             trigger_mode: mode,
             permission_pane: None,
         };
@@ -539,7 +540,8 @@ mod tests {
         let status = Status {
             state: State::Idle,
             note: Some("Microphone heard nothing (\"Mic\")".into()),
-            models_loaded: true,
+            models: crate::controller::ModelState::Ready,
+            trigger_down: false,
             trigger_mode: TriggerMode::Hold,
             permission_pane: None,
         };
@@ -552,8 +554,9 @@ mod tests {
         crate::i18n::set(crate::i18n::Lang::En);
         let loading = Status {
             state: State::Yielded,
-            note: Some(crate::controller::LOADING_NOTE.into()),
-            models_loaded: false,
+            note: None,
+            models: crate::controller::ModelState::Loading,
+            trigger_down: false,
             trigger_mode: TriggerMode::Toggle,
             permission_pane: None,
         };
@@ -569,7 +572,8 @@ mod tests {
         let status = Status {
             state: State::Idle,
             note: None,
-            models_loaded: true,
+            models: crate::controller::ModelState::Ready,
+            trigger_down: false,
             trigger_mode: TriggerMode::Hold,
             permission_pane: None,
         };

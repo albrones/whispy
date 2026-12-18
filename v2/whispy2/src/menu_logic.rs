@@ -6,33 +6,10 @@ use std::path::Path;
 
 use whispy_core::json::Json;
 
-use crate::controller::{Status, LOADING_NOTE};
 use crate::i18n::Language;
 use crate::keys;
-use crate::machine::State;
-use crate::menu_model::{MenuAction, StatusFacts};
+use crate::menu_model::MenuAction;
 use crate::settings::{Settings, Trigger, TriggerMode};
-
-/// The facts V1's status line is chosen from. `trigger_down` is the live key
-/// state: [`Status`] does not carry it, the tap callback reports it.
-pub fn status_facts(status: &Status, trigger_down: bool) -> StatusFacts {
-    StatusFacts {
-        trigger_down,
-        recording: matches!(status.state, State::Recording { .. }),
-        transcribing: matches!(status.state, State::Transcribing { .. } | State::Inserting),
-        // A load that failed leaves a different note: that is "Model not loaded".
-        model_loading: !status.models_loaded && status.note.as_deref() == Some(LOADING_NOTE),
-        model_loaded: status.models_loaded,
-        yielded: matches!(status.state, State::Yielded),
-    }
-}
-
-/// Whether the title waveform scrolls: recording, transcribing/inserting,
-/// models loading, or the trigger held (V1's `_is_active`).
-pub fn is_active(status: &Status, trigger_down: bool) -> bool {
-    let facts = status_facts(status, trigger_down);
-    facts.recording || facts.transcribing || facts.model_loading || facts.trigger_down
-}
 
 /// A settings change a menu action asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -184,54 +161,6 @@ pub fn restart_command(socket: Option<&Path>, pid: Option<u32>, target: Relaunch
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Instant;
-
-    fn status(state: State, loaded: bool, note: Option<&str>) -> Status {
-        Status {
-            state,
-            note: note.map(str::to_string),
-            models_loaded: loaded,
-            trigger_mode: TriggerMode::Hold,
-            permission_pane: None,
-        }
-    }
-
-    #[test]
-    fn facts_follow_the_state_and_the_load() {
-        let loading = status(State::Idle, false, Some(LOADING_NOTE));
-        let facts = status_facts(&loading, false);
-        assert!(facts.model_loading && !facts.model_loaded);
-        let failed = status(State::Idle, false, Some("the model is missing"));
-        assert!(!status_facts(&failed, false).model_loading);
-        let now = Instant::now();
-        let recording = status(
-            State::Recording {
-                mode: crate::machine::Mode::Hold,
-                pressed_at: now,
-                started_at: now,
-            },
-            true,
-            None,
-        );
-        assert!(status_facts(&recording, false).recording);
-        assert!(status_facts(&status(State::Inserting, true, None), false).transcribing);
-        assert!(status_facts(&status(State::Yielded, true, None), false).yielded);
-    }
-
-    #[test]
-    fn the_waveform_scrolls_only_when_something_is_happening() {
-        assert!(!is_active(&status(State::Idle, true, None), false));
-        assert!(is_active(&status(State::Idle, true, None), true));
-        assert!(is_active(&status(State::Inserting, true, None), false));
-        assert!(is_active(
-            &status(State::Idle, false, Some(LOADING_NOTE)),
-            false
-        ));
-        assert!(!is_active(
-            &status(State::Idle, false, Some("failed")),
-            false
-        ));
-    }
 
     #[test]
     fn actions_map_to_v1s_config_keys_and_values() {
