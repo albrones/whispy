@@ -89,7 +89,7 @@ pub fn run() {
     }
 
     updater.start_daily();
-    app::spawn_housekeeping(inputs, boot.is_v1_running, || None);
+    app::spawn_housekeeping(inputs, || None);
 
     // Only the icon's Quit ends the wait (`quit` stays alive here, so it never
     // disconnects); SIGTERM from `systemd` ends the process directly, and the

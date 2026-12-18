@@ -208,9 +208,8 @@ pub fn is_failure(reply: &str) -> bool {
 
 /// Turns a request into controller inputs and its reply line.
 ///
-/// `start` and `toggle` are refused while V2 yields to V1: the key belongs to
-/// V1, and an ignored `start` would answer `ok` and record nothing. The status
-/// is read first on the same channel, so it is ordered after any earlier request.
+/// The status is read first on the same channel, so it is ordered after any
+/// earlier request.
 ///
 /// `check-update` and `update` act on `updater` (the menu's): `update` is
 /// refused unless an update is offered.
@@ -243,9 +242,6 @@ pub fn dispatch(inputs: &Sender<Input>, updater: Option<&Updater>, request: Requ
             updater.map(Updater::row).as_ref(),
         ),
         Request::Last => last_json(live(inputs).and_then(|live| live.last_text).as_deref()),
-        Request::Start | Request::Toggle if status.state == State::Yielded => {
-            "refused: Whispy V1 is running and holds the trigger".into()
-        }
         Request::Start => reply(send(Event::TriggerDown(Instant::now()))),
         Request::Stop => reply(send(Event::TriggerUp(release_stamp(
             status.state,
@@ -322,17 +318,17 @@ pub fn last_json(text: Option<&str>) -> String {
 /// The `status` reply: one line of JSON. `level` is the input level of the
 /// recording (V1's scale, 0 when nothing records), for the Omarchy pill;
 /// `lang` the interface's language in force (`en` or `fr`) and `update` the
-/// update row, for the Omarchy panel.
+/// update row, for the Omarchy panel. `yielded` is always `false`: V2 no longer
+/// steps aside for V1, and the field stays for the readers that still parse it.
 pub fn status_json(status: &Status, level: f32, update: Option<&Row>) -> String {
     let problem = match status.last_problem() {
         Some(problem) => json_string(problem),
         None => "null".to_string(),
     };
     format!(
-        "{{\"state\":{},\"models_loaded\":{},\"yielded\":{},\"last_problem\":{problem},\"trigger_mode\":\"{}\",\"lang\":\"{}\",\"level\":{}{}}}",
+        "{{\"state\":{},\"models_loaded\":{},\"yielded\":false,\"last_problem\":{problem},\"trigger_mode\":\"{}\",\"lang\":\"{}\",\"level\":{}{}}}",
         json_string(status.state_name()),
         status.models_loaded(),
-        status.state == State::Yielded,
         match status.trigger_mode {
             TriggerMode::Hold => "hold",
             TriggerMode::Toggle => "toggle",
@@ -418,7 +414,7 @@ mod tests {
         control.serve(|request| format!("{request:?}"));
         assert_eq!(send(&path, "last\n").unwrap(), "Last");
         assert!(is_failure(&send(&path, "record").unwrap()));
-        assert!(!is_failure("ok") && is_failure("refused: Whispy V1 is running"));
+        assert!(!is_failure("ok") && is_failure("refused: no update is offered"));
         drop(control);
         assert!(
             send(&path, "status").is_err(),
@@ -553,7 +549,7 @@ mod tests {
         assert!(status_json(&status, 0.0, None).contains(",\"lang\":\"fr\","));
         crate::i18n::set(crate::i18n::Lang::En);
         let loading = Status {
-            state: State::Yielded,
+            state: State::Idle,
             note: None,
             models: crate::controller::ModelState::Loading,
             trigger_down: false,
@@ -561,7 +557,7 @@ mod tests {
             permission_pane: None,
         };
         let json = status_json(&loading, 0.4567, None);
-        assert!(json.contains("\"yielded\":true") && json.contains("\"last_problem\":null"));
+        assert!(json.contains("\"yielded\":false") && json.contains("\"last_problem\":null"));
         assert!(json.contains("\"trigger_mode\":\"toggle\""));
         assert!(json.ends_with(",\"level\":0.457}"));
         assert!(status_json(&loading, f32::NAN, None).ends_with(",\"level\":0.000}"));

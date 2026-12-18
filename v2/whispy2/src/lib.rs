@@ -13,7 +13,6 @@
 //! - [`journal`] and [`log`]: what V2 records about its dictations and itself.
 //! - [`lost`]: the clips of lost dictations, kept private and bounded for the bench.
 //! - [`update`]: checks for a newer release and installs it from the menu.
-//! - [`v1`]: tells whether Whispy V1 is running, so only one of them listens to Fn.
 
 pub mod app;
 pub mod control;
@@ -39,4 +38,3 @@ pub mod theme;
 pub mod title_anim;
 pub mod trigger_key;
 pub mod update;
-pub mod v1;

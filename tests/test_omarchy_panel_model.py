@@ -32,11 +32,8 @@ const out = {
   recording: m.phase(true, {...ready, state: "recording", level: 0.4}),
   transcribing: m.phase(true, {...ready, state: "transcribing"}),
   inserting: m.phase(true, {...ready, state: "inserting"}),
-  yielded: m.phase(true, {...ready, state: "yielded", yielded: true}),
   loading: m.phase(true, {...ready, models_loaded: false}),
   noModel: m.phase(true, {...ready, models_loaded: false, last_problem: "The models could not be loaded"}),
-  yieldedLabel: m.phaseLabel("yielded", en),
-  yieldedIsRest: m.isActive("yielded"),
   stoppedTooltip: m.tooltip("stopped", en),
   listeningTooltip: m.tooltip("recording", en),
   frenchTooltip: m.tooltip("recording", fr),
@@ -98,9 +95,6 @@ def test_phase_follows_the_v2_status(model):
     assert model["transcribing"] == "transcribing"
     # Typing the text is still the end of the dictation, not rest.
     assert model["inserting"] == "transcribing"
-    assert model["yielded"] == "yielded"
-    assert model["yieldedLabel"] == "An older Whispy is running"
-    assert model["yieldedIsRest"] is False
     assert model["loading"] == "loading"
     assert model["noModel"] == "no-model"
 

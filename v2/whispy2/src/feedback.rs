@@ -56,9 +56,7 @@ impl Feedback for NoFeedback {
 pub fn phase_of(state: State) -> Phase {
     match state {
         State::Recording { .. } => Phase::Recording,
-        State::Transcribing { .. } | State::Inserting | State::Idle | State::Yielded => {
-            Phase::Hidden
-        }
+        State::Transcribing { .. } | State::Inserting | State::Idle => Phase::Hidden,
     }
 }
 
@@ -126,7 +124,6 @@ mod tests {
         assert_eq!(phase_of(transcribing), Phase::Hidden);
         assert_eq!(phase_of(State::Inserting), Phase::Hidden);
         assert_eq!(phase_of(State::Idle), Phase::Hidden);
-        assert_eq!(phase_of(State::Yielded), Phase::Hidden);
     }
 
     #[test]

@@ -19,12 +19,9 @@ use crate::menu_model::Alert;
 use crate::microphone::Microphone;
 use crate::settings::Settings;
 use crate::update::Updater;
-use crate::v1;
 
 /// The watchdog's clock, and the macOS tap's health check.
 const HOUSEKEEPING_PERIOD: Duration = Duration::from_secs(1);
-/// How often V1 is looked for: a V1 started after V2 takes the key back within this.
-const V1_CHECK_EVERY: u32 = 2;
 
 /// What a platform tells the shared start-up about itself.
 pub struct Platform {
@@ -47,9 +44,6 @@ pub struct Boot {
     pub settings_path: Option<PathBuf>,
     /// Read once, here: a menu keeps them current after that.
     pub settings: Settings,
-    /// Whether V1 runs, checked before the first trigger event can arrive:
-    /// then the key is not ours. [`spawn_housekeeping`] follows it from there.
-    pub is_v1_running: bool,
 }
 
 /// The log, then one V2 per user, decided before anything else is started (a
@@ -101,7 +95,6 @@ pub fn boot(platform: &Platform) -> Boot {
         control,
         settings_path,
         settings,
-        is_v1_running: v1::is_running(),
     }
 }
 
@@ -146,7 +139,6 @@ impl Boot {
             let updater = updater.clone();
             control.serve(move |request| control::dispatch(&inputs, Some(&updater), request));
         }
-        controller.send(Event::V1Running(self.is_v1_running));
         let _ = controller
             .inputs
             .send(Input::Settings(self.settings.clone()));
@@ -155,31 +147,21 @@ impl Boot {
 }
 
 /// Feeds the controller a [`Event::Tick`] every second (the watchdog's clock),
-/// whatever `beat` adds (the macOS tap's missed release), and V1's comings and
-/// goings since [`Boot::is_v1_running`]. Stops once the controller is gone.
+/// and whatever `beat` adds (the macOS tap's missed release). Stops once the
+/// controller is gone.
 pub fn spawn_housekeeping(
     inputs: Sender<Input>,
-    mut is_v1_running: bool,
     mut beat: impl FnMut() -> Option<Event> + Send + 'static,
 ) {
     thread::Builder::new()
         .name("whispy2-housekeeping".into())
-        .spawn(move || {
-            for count in 1u32.. {
-                thread::sleep(HOUSEKEEPING_PERIOD);
-                let mut events = vec![Event::Tick(Instant::now())];
-                events.extend(beat());
-                if count % V1_CHECK_EVERY == 0 {
-                    let is_running = v1::is_running();
-                    if is_running != is_v1_running {
-                        is_v1_running = is_running;
-                        events.push(Event::V1Running(is_running));
-                    }
-                }
-                for event in events {
-                    if inputs.send(Input::Event(event, Source::Fn)).is_err() {
-                        return;
-                    }
+        .spawn(move || loop {
+            thread::sleep(HOUSEKEEPING_PERIOD);
+            let mut events = vec![Event::Tick(Instant::now())];
+            events.extend(beat());
+            for event in events {
+                if inputs.send(Input::Event(event, Source::Fn)).is_err() {
+                    return;
                 }
             }
         })

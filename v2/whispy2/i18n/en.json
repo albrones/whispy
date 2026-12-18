@@ -21,7 +21,6 @@
   "key.right_option": "Right Option",
   "key.f13": "F13",
   "key.right_ctrl": "Right Ctrl",
-  "status.yielded": "Whispy V1 is running — the trigger key is left to it",
   "status.listening": "Listening…",
   "status.loading_model": "Loading model…",
   "status.model_not_loaded": "⚠ Model not loaded",

@@ -152,8 +152,6 @@ pub struct Status {
 /// precedence, see [`Status::activity`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Activity {
-    /// V2 leaves the trigger key to a running Whispy V1.
-    Yielded,
     /// The trigger key is held and nothing records.
     Listening,
     LoadingModels,
@@ -169,7 +167,6 @@ impl Activity {
     /// The menu bar's status line: V1's short words.
     pub fn menu_text(self) -> &'static str {
         tr(match self {
-            Activity::Yielded => Text::StatusYielded,
             Activity::Listening => Text::StatusListening,
             Activity::LoadingModels => Text::StatusLoadingModel,
             Activity::ModelsMissing => Text::StatusModelNotLoaded,
@@ -185,7 +182,6 @@ impl Activity {
         tr_in(
             lang,
             match self {
-                Activity::Yielded => Text::StatusYielded,
                 Activity::Listening => Text::StatusListening,
                 Activity::LoadingModels => Text::HeadlineLoading,
                 Activity::ModelsMissing => Text::StatusModelNotLoaded,
@@ -201,10 +197,7 @@ impl Activity {
 
     /// Whether the title waveform scrolls (V1's `_is_active`).
     pub fn is_busy(self) -> bool {
-        !matches!(
-            self,
-            Activity::Yielded | Activity::ModelsMissing | Activity::Ready(_)
-        )
+        !matches!(self, Activity::ModelsMissing | Activity::Ready(_))
     }
 }
 
@@ -222,13 +215,11 @@ impl Status {
     }
 
     /// What Whispy is doing, by V1's precedence (`_update_status_on_main`):
-    /// yielding first (V2 then listens to nothing, every other line would
-    /// mislead), the trigger held before recording, the models loading or
-    /// missing, then the dictation's state.
+    /// the trigger held before recording, the models loading or missing, then
+    /// the dictation's state.
     pub fn activity(&self) -> Activity {
         let is_recording = matches!(self.state, State::Recording { .. });
         match (&self.models, self.state) {
-            (_, State::Yielded) => Activity::Yielded,
             _ if self.trigger_down && !is_recording => Activity::Listening,
             (ModelState::Loading, _) => Activity::LoadingModels,
             (ModelState::Failed(_), _) => Activity::ModelsMissing,
@@ -268,7 +259,6 @@ impl Status {
             State::Recording { .. } => "recording",
             State::Transcribing { .. } => "transcribing",
             State::Inserting => "inserting",
-            State::Yielded => "yielded",
         }
     }
 
@@ -1995,7 +1985,7 @@ mod tests {
     }
 
     #[test]
-    fn a_socket_start_then_stop_dictates_and_yielding_refuses_a_start() {
+    fn a_socket_start_then_stop_dictates() {
         use crate::control::{dispatch, Request};
         let (delivered, inserted) = mpsc::channel();
         let controller = Controller::start(
@@ -2038,18 +2028,10 @@ mod tests {
         );
         // A stop while idle changes nothing.
         assert_eq!(dispatch(&controller.inputs, None, Request::Stop), "ok");
-        assert!(dispatch(&controller.inputs, None, Request::Status).contains("\"state\":\"idle\""));
-
-        controller.send(Event::V1Running(true));
-        wait_for("never yielded", || {
-            dispatch(&controller.inputs, None, Request::Status).contains("\"yielded\":true")
-        });
-        for request in [Request::Start, Request::Toggle] {
-            assert!(dispatch(&controller.inputs, None, request).contains("V1 is running"));
-        }
-        assert!(
-            dispatch(&controller.inputs, None, Request::Status).contains("\"state\":\"yielded\"")
-        );
+        let idle = dispatch(&controller.inputs, None, Request::Status);
+        assert!(idle.contains("\"state\":\"idle\""), "{idle}");
+        // Kept for the readers that still parse it; V2 never steps aside.
+        assert!(idle.contains("\"yielded\":false"), "{idle}");
         controller.stop();
     }
 
@@ -2144,24 +2126,15 @@ mod tests {
         assert_eq!(loading.line(), "Loading the models\u{2026}");
         let failed = at_rest(ModelState::Failed("offline".into()));
         assert_eq!(failed.activity().menu_text(), "\u{26a0} Model not loaded");
-        // Listening beats loading; yielding beats everything.
+        // Listening beats loading.
         let held_loading = Status {
             trigger_down: true,
             ..loading.clone()
         };
         assert_eq!(held_loading.activity(), Activity::Listening);
-        let yielded = Status {
-            state: State::Yielded,
-            trigger_down: true,
-            ..loading.clone()
-        };
-        assert_eq!(
-            yielded.activity().menu_text(),
-            "Whispy V1 is running \u{2014} the trigger key is left to it"
-        );
         assert!(!ready.activity().is_busy() && !failed.activity().is_busy());
         assert!(held.activity().is_busy() && loading.activity().is_busy());
-        assert!(transcribing.activity().is_busy() && !yielded.activity().is_busy());
+        assert!(transcribing.activity().is_busy());
     }
 
     #[test]

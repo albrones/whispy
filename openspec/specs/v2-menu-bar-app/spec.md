@@ -1,7 +1,7 @@
 # v2-menu-bar-app Specification
 
 ## Purpose
-Whispy V2's macOS app around the transcription core: V1's trigger key, held or toggled, to dictate; the text delivered to the frontmost app; V1's menu, pill and alerts; and a strict rule that V1 and V2 never both answer the trigger.
+Whispy V2's macOS app around the transcription core: V1's trigger key, held or toggled, to dictate; the text delivered to the frontmost app; V1's menu, pill and alerts; and a trigger that answers whatever else runs.
 
 ## Requirements
 
@@ -32,7 +32,7 @@ The app SHALL show no Dock icon. Its menu SHALL follow V1's structure, top to bo
 - Restart;
 - Quit (⌘Q).
 
-The status line SHALL be V1's, with a leading brand-green « ● »: « Listening… » while the trigger is down before recording, then « Loading model… », « ⚠ Model not loaded », « Recording », « Transcribing… » and « Ready ». While V2 yields to V1, it SHALL read « Whispy V1 is running — the trigger key is left to it », whichever key the trigger is. This precedence SHALL be decided once, from the controller's status (state, models loading, loaded or failed, trigger key held), and the menu bar, the Linux tray and the log SHALL each word that one answer. The models SHALL read « Loading model… » for as long as they load, whatever problem is reported or key pressed meanwhile.
+The status line SHALL be V1's, with a leading brand-green « ● »: « Listening… » while the trigger is down before recording, then « Loading model… », « ⚠ Model not loaded », « Recording », « Transcribing… » and « Ready ». This precedence SHALL be decided once, from the controller's status (state, models loading, loaded or failed, trigger key held), and the menu bar, the Linux tray and the log SHALL each word that one answer. The models SHALL read « Loading model… » for as long as they load, whatever problem is reported or key pressed meanwhile.
 
 Theming SHALL follow V1:
 - toggles show a trailing green ✓ when on;
@@ -72,20 +72,14 @@ _Tier: unit — colour by appearance; manual._
 
 _Tier: script._
 
-### Requirement: V1 and V2 never both answer the trigger
-The app SHALL consider V1 running when 127.0.0.1:9090 accepts a connection or a process runs a `Whispy.app/Contents/MacOS/Whispy` executable, check it before listening to the trigger key and every 2 s after, and while V1 runs it SHALL ignore the trigger key and say « Whispy V1 is running — the trigger key is left to it » in its menu. A dictation under way when V1 appears SHALL finish first. V1 SHALL NOT be stopped or modified.
+### Requirement: The trigger answers whatever else runs
+The app SHALL answer its trigger key and its control socket whatever other program runs. It SHALL NOT connect to a network port nor list other processes to decide whether to listen: Whispy V1, which V2 once stepped aside for, is gone (git tag `v1`).
 
-#### Scenario: Started while V1 runs
-- **WHEN** whispy2 is launched while `/Applications/Whispy.app` runs
-- **THEN** its menu SHALL read « Whispy V1 is running — the trigger key is left to it » and trigger presses SHALL do nothing
+#### Scenario: Another program listens on port 9090
+- **WHEN** a program listens on 127.0.0.1:9090 (V1's old API port, also Prometheus's and Cockpit's) and the trigger is pressed
+- **THEN** V2 SHALL record as usual
 
-_Tier: unit — `whispy2` `machine`, `v1`; manual — menu read through the Accessibility API (2026-10-17)._
-
-#### Scenario: V1 quits
-- **WHEN** V1 stops running while V2 is yielded
-- **THEN** V2 SHALL become ready and the next trigger press SHALL start a recording
-
-_Tier: unit — `whispy2` `machine`._
+_Tier: unit — `machine` has no state that ignores the trigger; source guard — `tests/test_docs.py::test_the_app_no_longer_looks_for_v1`._
 
 ### Requirement: Trigger release to inserted text stays under 1.5 s
 For a dictation of at least 5 s of speech, the time from the trigger release to the text handed to the inserter SHALL have a p95 under 1.5 s with the default pipeline.

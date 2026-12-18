@@ -69,12 +69,10 @@ def test_unanswered_whispy_notifies_and_fails(tmp_path):
 
 
 def test_a_refused_start_is_not_silent(tmp_path):
-    result, calls = _run(
-        tmp_path, "start", whispy2='echo "refused: Whispy V1 is running and holds the trigger"; exit 1'
-    )
+    result, calls = _run(tmp_path, "start", whispy2='echo "refused: the socket said no"; exit 1')
     assert result.returncode != 0
     assert "Whispy is not answering" in calls
-    assert "V1 is running" in result.stderr
+    assert "the socket said no" in result.stderr
 
 
 def test_missing_whispy2_says_so(tmp_path):

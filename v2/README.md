@@ -217,28 +217,22 @@ whispy2 send status                                   # the same, without nc
 
 `level` is the input level while recording (V1's scale, 10 × RMS; 0 otherwise),
 read by the Omarchy pill; `lang` the interface's language in force (`en` or
-`fr`), which the Omarchy panel follows. `last` answers the whole text of the last dictation
+`fr`), which the Omarchy panel follows. `yielded` is always `false`: V2 no
+longer steps aside for V1, and the field stays for the readers that still parse it. `last` answers the whole text of the last dictation
 since V2 started: it lives in memory only, never on disk (the journal keeps
 lengths, not text). `whispy2 send <request>` exits 0 on an answer, 1 on an
 `error`/`refused` reply, 2 when no V2 answers.
 
 Requests go through the same state machine as the trigger key: a `stop` with nothing
-recording is ignored, and `start`/`toggle` are refused while V1 runs. The
+recording is ignored. The
 socket is also the single-instance lock: a second V2 finds the first one
 answering and exits; a socket left by a crash is replaced. It replaces V1's
 `:9090` API, and it is what a Linux compositor key binding and the Omarchy bar panel call.
 
-**V1 and V2 never both answer the trigger.** When V1 runs (its API port 9090
-answers, or a `Whispy.app/Contents/MacOS/Whispy` process exists) V2's status
-line reads « Whispy V1 is running — the trigger key is left to it » and V2
-ignores the trigger. It looks again every 2 s: quit V1 and V2
-takes the key within 2 s; start V1 and V2 lets go as soon as its current
-dictation, if any, is inserted. V1 itself is not touched.
-
 **What V1 taught, kept here.**
 
 - One explicit state machine (`whispy2/src/machine.rs`: idle, recording,
-  transcribing, inserting, yielded to V1), pure and unit-tested. A modifier
+  transcribing, inserting), pure and unit-tested. A modifier
   trigger (Fn, Right Command, Right Option) is decoded from its device flag
   bits on each event, never from a diff with the previous one; another key
   (F13) from key down/up, its autorepeat ignored. If macOS disables the tap,
