@@ -25,6 +25,8 @@
 <p>Whispy writes one log, with one line per dictation (never its text), rotated past 5 MB:</p>
 <pre data-copy><code>tail -f ~/.whispy/v2/whispy2.log</code></pre>
 <p data-os="linux">The service's own output is in the journal: <code>journalctl --user -u whispy2 -f</code>.</p>
+<h3 id="lost-clips">Lost dictations</h3>
+<p>When a dictation that held voice comes back empty, or its transcription fails, Whispy keeps its audio as a WAV in <code>~/.whispy/v2-lost/</code>, so it can be replayed to improve the engines. It is your voice, so it stays on your machine, readable by you only, and the folder is bounded: at most 50 clips, none older than 30 days, the oldest deleted first. Set <a href="config.html#cfg-keep_lost_audio"><code>keep_lost_audio</code></a> to <code>false</code> and restart Whispy to keep none; delete the folder to drop the ones already kept.</p>
 
 <h2>Restart</h2>
 <p data-os="macos">Menu bar → <strong>Restart</strong>, or quit and reopen <code>/Applications/Whispy V2.app</code>.</p>

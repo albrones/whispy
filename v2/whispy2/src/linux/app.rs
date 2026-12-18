@@ -106,7 +106,11 @@ pub fn run() {
         || crate::controller::load_models(notify::post),
         EnigoInserter::new(session),
         LostClips {
-            directory: home().map(|home| home.join(".whispy/v2-lost")),
+            directory: settings
+                .keep_lost_audio
+                .then(home)
+                .flatten()
+                .map(|home| home.join(".whispy/v2-lost")),
         },
         Journal {
             directory: v2_dir.clone(),

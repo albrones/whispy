@@ -1,8 +1,8 @@
 //! V1's settings file, read and written by V2: the same `~/.config/whispy/config.json`,
 //! the same keys, the same defaults, so a choice made in one app carries to the other.
 //!
-//! V2 owns five keys (`copy_to_clipboard`, `trigger_mode`, `trigger`,
-//! `type_while_speaking`, `language`). The file
+//! V2 owns six keys (`copy_to_clipboard`, `trigger_mode`, `trigger`,
+//! `type_while_speaking`, `language`, `keep_lost_audio`). The file
 //! holds many more (V1's `max_chunk_s`, `vocabulary`, `start_at_login`, ...):
 //! [`save_key`] therefore never writes a model of the file, it re-reads the file,
 //! changes the one key and writes everything else back as it found it.
@@ -90,6 +90,9 @@ pub struct Settings {
     pub type_while_speaking: bool,
     /// The interface's language: the system's, or a forced one (#64).
     pub language: Language,
+    /// Keep the audio of a lost dictation in `~/.whispy/v2-lost/` for the
+    /// bench. Read at launch; no menu entry.
+    pub keep_lost_audio: bool,
 }
 
 impl Default for Settings {
@@ -102,6 +105,7 @@ impl Default for Settings {
             // V1's `type_while_speaking` default (`core/config.py`).
             type_while_speaking: true,
             language: Language::System,
+            keep_lost_audio: true,
         }
     }
 }
@@ -156,6 +160,12 @@ pub fn load(path: &Path) -> (Settings, Vec<String>) {
         match value.bool() {
             Some(is_on) => settings.type_while_speaking = is_on,
             None => notes.push("type_while_speaking is not true or false; using true".to_string()),
+        }
+    }
+    if let Some(value) = root.get("keep_lost_audio") {
+        match value.bool() {
+            Some(keep) => settings.keep_lost_audio = keep,
+            None => notes.push("keep_lost_audio is not true or false; using true".to_string()),
         }
     }
     if let Some(value) = root.get("language") {
@@ -434,6 +444,22 @@ mod tests {
         assert_eq!(defaults.trigger, Trigger::fn_key());
         assert_eq!(defaults.trigger.keycode, 63);
         assert!(defaults.type_while_speaking);
+        assert!(defaults.keep_lost_audio);
+    }
+
+    #[test]
+    fn keep_lost_audio_is_read_with_true_as_its_default() {
+        let path = scratch();
+        fs::write(&path, V1_FILE).unwrap();
+        let (settings, notes) = load(&path);
+        assert!(settings.keep_lost_audio);
+        assert!(notes.is_empty(), "{notes:?}");
+        fs::write(&path, r#"{"keep_lost_audio": false}"#).unwrap();
+        assert!(!load(&path).0.keep_lost_audio);
+        fs::write(&path, r#"{"keep_lost_audio": "no"}"#).unwrap();
+        let (settings, notes) = load(&path);
+        assert!(settings.keep_lost_audio);
+        assert_eq!(notes, ["keep_lost_audio is not true or false; using true"]);
     }
 
     #[test]

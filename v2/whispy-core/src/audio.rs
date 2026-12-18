@@ -55,23 +55,45 @@ pub fn read_wav(path: &Path) -> Result<Vec<f32>, Error> {
 
 /// Writes samples as a 16 kHz mono 16-bit PCM WAV.
 pub fn write_wav(path: &Path, samples: &[f32]) -> Result<(), Error> {
-    let spec = hound::WavSpec {
-        channels: 1,
-        sample_rate: SAMPLE_RATE,
-        bits_per_sample: 16,
-        sample_format: hound::SampleFormat::Int,
-    };
     let to_io = |error: hound::Error| {
         Error::Io(std::io::Error::other(format!(
             "{}: {error}",
             path.display()
         )))
     };
-    let mut writer = hound::WavWriter::create(path, spec).map_err(to_io)?;
-    for &sample in samples {
-        writer.write_sample(to_i16(sample)).map_err(to_io)?;
+    let writer = hound::WavWriter::create(path, wav_spec()).map_err(to_io)?;
+    write_samples(writer, samples).map_err(to_io)
+}
+
+/// [`write_wav`] into a file the caller opened, so it chooses how the file is
+/// created (a private mode, for the user's voice).
+pub fn write_wav_to<W: std::io::Write + std::io::Seek>(
+    writer: W,
+    samples: &[f32],
+) -> Result<(), Error> {
+    let writer = hound::WavWriter::new(writer, wav_spec())
+        .map_err(|error| Error::Io(std::io::Error::other(error.to_string())))?;
+    write_samples(writer, samples)
+        .map_err(|error| Error::Io(std::io::Error::other(error.to_string())))
+}
+
+fn wav_spec() -> hound::WavSpec {
+    hound::WavSpec {
+        channels: 1,
+        sample_rate: SAMPLE_RATE,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
     }
-    writer.finalize().map_err(to_io)
+}
+
+fn write_samples<W: std::io::Write + std::io::Seek>(
+    mut writer: hound::WavWriter<W>,
+    samples: &[f32],
+) -> Result<(), hound::Error> {
+    for &sample in samples {
+        writer.write_sample(to_i16(sample))?;
+    }
+    writer.finalize()
 }
 
 pub fn to_i16(sample: f32) -> i16 {

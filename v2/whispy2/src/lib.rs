@@ -9,6 +9,7 @@
 //! - [`feedback`]: the indicator and alert sound, behind a port.
 //! - [`i18n`]: the interface in French or English, from `i18n/*.json`.
 //! - [`journal`] and [`log`]: what V2 records about its dictations and itself.
+//! - [`lost`]: the clips of lost dictations, kept private and bounded for the bench.
 //! - [`update`]: checks for a newer release and installs it from the menu.
 //! - [`v1`]: tells whether Whispy V1 is running, so only one of them listens to Fn.
 
@@ -20,6 +21,7 @@ pub mod journal;
 #[cfg(target_os = "linux")]
 pub mod linux;
 pub mod log;
+pub mod lost;
 #[cfg(target_os = "macos")]
 pub mod mac;
 pub mod machine;
