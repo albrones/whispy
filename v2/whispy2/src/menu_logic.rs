@@ -8,9 +8,9 @@ use whispy_core::json::Json;
 
 use crate::controller::{Status, LOADING_NOTE};
 use crate::i18n::Language;
+use crate::keys;
 use crate::machine::State;
 use crate::menu_model::{MenuAction, StatusFacts};
-use crate::keys;
 use crate::settings::{Settings, Trigger, TriggerMode};
 
 /// The facts V1's status line is chosen from. `trigger_down` is the live key

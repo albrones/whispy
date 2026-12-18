@@ -18,8 +18,6 @@
 
 use std::io::Write;
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
 
 use core_graphics::event::{CGEvent, CGEventFlags, CGEventTapLocation, CGKeyCode};
 use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
@@ -28,15 +26,16 @@ use crate::controller::Inserter;
 use crate::i18n::{fill, tr, Text};
 use crate::machine::Delivery;
 
-/// Delivers through the clipboard or, when `typed` is set, by typing. `typed`
-/// is shared so the menu can flip it for the next dictation without a restart.
+/// Delivers through the clipboard or, when `typed` is set, by typing. The
+/// controller sets `typed` at the start of each dictation, from the settings.
+#[derive(Default)]
 pub struct PasteInserter {
-    typed: Arc<AtomicBool>,
+    typed: bool,
 }
 
 impl PasteInserter {
-    pub fn new(typed: Arc<AtomicBool>) -> PasteInserter {
-        PasteInserter { typed }
+    pub fn new() -> PasteInserter {
+        PasteInserter::default()
     }
 }
 
@@ -80,11 +79,15 @@ fn accessibility_refused(text: Text, detail: &str) -> String {
 }
 
 impl Inserter for PasteInserter {
+    fn set_typed(&mut self, is_typed: bool) {
+        self.typed = is_typed;
+    }
+
     fn deliver(&mut self, text: &str, delivery: Delivery) -> Result<(), String> {
         if delivery == Delivery::Clipboard {
             return copy(text.as_bytes());
         }
-        if self.typed.load(Ordering::Relaxed) {
+        if self.typed {
             return type_text(text);
         }
         copy(text.as_bytes())?;
@@ -203,10 +206,10 @@ mod tests {
     }
 
     #[test]
-    fn the_typed_switch_is_shared() {
-        let typed = Arc::new(AtomicBool::new(false));
-        let inserter = PasteInserter::new(Arc::clone(&typed));
-        typed.store(true, Ordering::Relaxed);
-        assert!(inserter.typed.load(Ordering::Relaxed));
+    fn each_dictation_sets_typing_or_pasting() {
+        let mut inserter = PasteInserter::new();
+        assert!(!inserter.typed, "pasted by default, as V1");
+        inserter.set_typed(true);
+        assert!(inserter.typed);
     }
 }

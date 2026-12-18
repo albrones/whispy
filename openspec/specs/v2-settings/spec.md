@@ -46,6 +46,12 @@ A change made from the menu SHALL take effect for the next dictation. A trigger 
 
 _Tier: unit — trigger decoding; manual — real keys._
 
+#### Scenario: A change during a dictation waits for the next one
+- **WHEN** a toggle dictation that types while speaking is under way and the user turns off Copy to clipboard, turns off Toggle mode and turns off Type while speaking
+- **THEN** that dictation SHALL be stopped by the next press and pasted to its end, and the next dictation SHALL be held, typed, and inserted once at its end
+
+_Tier: unit — `controller::tests::settings_changed_during_a_dictation_wait_for_the_next_one`. The settings reach the controller through one input, `Input::Settings`, from the menu as at start-up._
+
 ### Requirement: Copy to clipboard off types the text
 With `copy_to_clipboard` true, V2 SHALL deliver as it does today: clipboard, ⌘V, then the clipboard restored. With it false, V2 SHALL type the text through System Events `keystroke`, passing the text as data and never as script source, and SHALL leave the clipboard untouched, as V1 does.
 

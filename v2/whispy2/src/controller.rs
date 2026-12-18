@@ -36,7 +36,7 @@ use crate::journal::{Entry, Journal, Outcome};
 use crate::log;
 use crate::machine::{Action, Delivery, Event, Machine, Mode, State, RECORDING_LIMIT};
 use crate::menu_model::{Alert, Pane};
-use crate::settings::TriggerMode;
+use crate::settings::{Settings, TriggerMode};
 
 /// Where the audio-level updates of a recording go (see [`Capture::set_level_sink`]).
 pub type LevelSink = Arc<dyn Fn(f32) + Send + Sync>;
@@ -66,6 +66,9 @@ pub trait Capture {
 /// Puts text where the user is.
 pub trait Inserter: Send {
     fn deliver(&mut self, text: &str, delivery: Delivery) -> Result<(), String>;
+    /// A dictation begins: with `is_typed` ("Copy to clipboard" off) its text
+    /// is typed rather than pasted. An inserter that always types ignores it.
+    fn set_typed(&mut self, _is_typed: bool) {}
 }
 
 /// What triggered an edge: the trigger key (Fn by default) or the control socket. Only the
@@ -179,9 +182,10 @@ pub enum Input {
     /// The words a dictation has heard so far, from the worker after each rolling
     /// pass. Shown only while recording.
     Caption(Caption),
-    /// V1's `type_while_speaking`: in toggle mode, type each piece as soon as it
-    /// is transcribed. Applies from the next dictation.
-    TypeWhileSpeaking(bool),
+    /// The settings, at start-up and after each change from a menu: the only
+    /// way they reach the controller. They apply from the next dictation; the
+    /// trigger key itself is the platform's listener's business.
+    Settings(Settings),
     /// The current status, for the control socket's `status`.
     Query(Sender<Status>),
     /// The whole text of a dictation, from the worker once it is transcribed
@@ -206,6 +210,8 @@ enum Job {
     /// and, with `types_live`, also types it while it is spoken.
     StartStream {
         types_live: bool,
+        /// "Copy to clipboard" off: the dictation's text is typed.
+        is_typed: bool,
     },
     /// More audio of the dictation being heard.
     StreamAudio(Vec<f32>),
@@ -330,7 +336,8 @@ fn run(
         capture,
         is_recording: false,
         trigger: Source::Fn,
-        is_typing_while_speaking: crate::settings::Settings::default().type_while_speaking,
+        is_typing_while_speaking: Settings::default().type_while_speaking,
+        is_typed: !Settings::default().copy_to_clipboard,
     };
     let mut status = Status {
         state: machine.state(),
@@ -346,6 +353,16 @@ fn run(
     show(&status);
     while let Ok(input) = receiver.recv() {
         let mut models_loaded = status.models_loaded;
+        // The recorder reads its part at the next start; the machine holds
+        // the mode until it is idle.
+        let input = match input {
+            Input::Settings(settings) => {
+                recorder.is_typing_while_speaking = settings.type_while_speaking;
+                recorder.is_typed = !settings.copy_to_clipboard;
+                Input::Event(Event::Settings(settings.trigger_mode), Source::Fn)
+            }
+            other => other,
+        };
         let note = match input {
             Input::Quit => {
                 if matches!(machine.state(), State::Recording { .. }) {
@@ -387,10 +404,8 @@ fn run(
                 }
                 None
             }
-            Input::TypeWhileSpeaking(is_on) => {
-                recorder.is_typing_while_speaking = is_on;
-                None
-            }
+            // Turned into its event above.
+            Input::Settings(_) => None,
             Input::Query(reply) => {
                 let _ = reply.send(status.clone());
                 None
@@ -533,6 +548,8 @@ struct Recorder<C: Capture> {
     /// What started the current recording, for the journal.
     trigger: Source,
     is_typing_while_speaking: bool,
+    /// "Copy to clipboard" off.
+    is_typed: bool,
 }
 
 impl<C: Capture> Recorder<C> {
@@ -545,10 +562,10 @@ impl<C: Capture> Recorder<C> {
                     i18n::fill(Text::NoteMicrophoneFailed, &[("error", &error.to_string())])
                 })?;
                 // Every dictation is captioned; only one in toggle mode with the
-                // setting on is also typed live. Decided once, at the start: a
-                // setting flipped mid-dictation must not leave half of it typed
-                // live and the rest at the stop. Hold mode never types live: the
-                // trigger is held down meanwhile.
+                // setting on is also typed live. Decided once, at the start, as
+                // typing or pasting is: a setting flipped mid-dictation must not
+                // leave half of it typed live and the rest at the stop. Hold mode
+                // never types live: the trigger is held down meanwhile.
                 let is_toggle = matches!(
                     state,
                     State::Recording {
@@ -559,6 +576,7 @@ impl<C: Capture> Recorder<C> {
                 self.is_recording = true;
                 let _ = jobs.send(Job::StartStream {
                     types_live: is_toggle && self.is_typing_while_speaking,
+                    is_typed: self.is_typed,
                 });
                 Ok(())
             }
@@ -681,7 +699,11 @@ fn spawn_worker<I: Inserter + 'static>(
                 };
                 let mut steps = StopSteps::default();
                 let (done, dictation, duration_s) = match job {
-                    Job::StartStream { types_live } => {
+                    Job::StartStream {
+                        types_live,
+                        is_typed,
+                    } => {
+                        inserter.set_typed(is_typed);
                         live = LiveDictation::started(types_live);
                         continue;
                     }
@@ -2234,9 +2256,12 @@ mod tests {
         );
         controller
             .inputs
-            .send(Input::TypeWhileSpeaking(is_on))
+            .send(Input::Settings(Settings {
+                trigger_mode: mode,
+                type_while_speaking: is_on,
+                ..Settings::default()
+            }))
             .unwrap();
-        controller.send(Event::Settings(mode));
         controller
     }
 
@@ -2279,6 +2304,69 @@ mod tests {
         assert_eq!(last, (" There".to_string(), Delivery::Paste));
         controller.stop();
         assert!(inserted.try_recv().is_err(), "nothing typed twice");
+    }
+
+    #[test]
+    fn settings_changed_during_a_dictation_wait_for_the_next_one() {
+        use crate::settings::TriggerMode;
+        /// Records each text with whether it was typed rather than pasted.
+        struct Typing {
+            is_typed: bool,
+            heard: Sender<(String, bool)>,
+        }
+        impl Inserter for Typing {
+            fn deliver(&mut self, text: &str, _: Delivery) -> Result<(), String> {
+                let _ = self.heard.send((text.to_string(), self.is_typed));
+                Ok(())
+            }
+            fn set_typed(&mut self, is_typed: bool) {
+                self.is_typed = is_typed;
+            }
+        }
+        let (heard, inserted) = mpsc::channel();
+        let inserter = Typing {
+            is_typed: false,
+            heard,
+        };
+        let controller = live_controller(TriggerMode::Toggle, true, inserter);
+        let start = Instant::now();
+        press(&controller, start);
+        play_the_clip(&controller);
+        let first = inserted.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(first, ("Hello.".to_string(), false));
+        // Mid-dictation: hold mode, typed, nothing typed live.
+        let changed = Settings {
+            copy_to_clipboard: false,
+            trigger_mode: TriggerMode::Hold,
+            type_while_speaking: false,
+            ..Settings::default()
+        };
+        controller.inputs.send(Input::Settings(changed)).unwrap();
+        // The same toggle press stops it, and the rest is pasted as it began.
+        press(&controller, start + Duration::from_secs(5));
+        let last = inserted.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(last, (" There".to_string(), false));
+        let state = || {
+            let (reply, answer) = mpsc::channel();
+            controller.inputs.send(Input::Query(reply)).unwrap();
+            let status = answer.recv_timeout(Duration::from_secs(2)).unwrap();
+            (status.state, status.trigger_mode)
+        };
+        wait_for("the hold mode at rest", || {
+            state() == (State::Idle, TriggerMode::Hold)
+        });
+
+        // The next one is held, typed, and inserted once at the end.
+        let next = start + Duration::from_secs(10);
+        controller.send(Event::TriggerDown(next));
+        play_the_clip(&controller);
+        thread::sleep(Duration::from_millis(200));
+        assert!(inserted.try_recv().is_err(), "nothing typed live");
+        controller.send(Event::TriggerUp(next + Duration::from_secs(5)));
+        let whole = inserted.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(whole, ("Hello. there".to_string(), true));
+        controller.stop();
+        assert!(inserted.try_recv().is_err(), "one insertion each");
     }
 
     #[test]
@@ -2481,6 +2569,7 @@ mod tests {
             is_recording: false,
             trigger: Source::Fn,
             is_typing_while_speaking: true,
+            is_typed: false,
         };
         recorder
             .perform(Action::StartCapture, recording(Mode::Toggle), &jobs)
@@ -2493,8 +2582,12 @@ mod tests {
         let kinds: Vec<&str> = queue
             .try_iter()
             .map(|job| match job {
-                Job::StartStream { types_live: true } => "start-live",
-                Job::StartStream { types_live: false } => "start",
+                Job::StartStream {
+                    types_live: true, ..
+                } => "start-live",
+                Job::StartStream {
+                    types_live: false, ..
+                } => "start",
                 Job::StreamAudio(samples) if samples.len() == 800 => "audio",
                 Job::DiscardStream => "discard",
                 _ => "other",
@@ -2509,7 +2602,10 @@ mod tests {
         recorder.send_audio(&jobs);
         assert!(matches!(
             queue.try_recv(),
-            Ok(Job::StartStream { types_live: false })
+            Ok(Job::StartStream {
+                types_live: false,
+                ..
+            })
         ));
         assert!(matches!(queue.try_recv(), Ok(Job::StreamAudio(_))));
     }
@@ -2525,7 +2621,11 @@ mod tests {
             no_journal(),
             inputs,
         );
-        jobs.send(Job::StartStream { types_live: true }).unwrap();
+        jobs.send(Job::StartStream {
+            types_live: true,
+            is_typed: false,
+        })
+        .unwrap();
         // The first pass: one hypothesis, nothing committed yet.
         jobs.send(Job::StreamAudio(voiced(0.6))).unwrap();
         thread::sleep(Duration::from_millis(100));

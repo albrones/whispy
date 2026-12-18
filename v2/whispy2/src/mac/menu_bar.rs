@@ -11,7 +11,6 @@ use std::process::{Command, Stdio};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
-use std::sync::Arc;
 
 use dispatch2::DispatchQueue;
 use objc2::rc::Retained;
@@ -28,10 +27,10 @@ use objc2_foundation::{
 
 use super::login_item::{self, LoginState};
 use super::trigger_tap::TriggerKeyHandle;
-use crate::controller::{Input, Source, Status, LOADING_NOTE};
+use crate::controller::{Input, Status, LOADING_NOTE};
 use crate::i18n::{self, Text};
 use crate::log;
-use crate::machine::{Event, State};
+use crate::machine::State;
 use crate::menu_logic::{self, Relaunch};
 use crate::menu_model::{
     self, LoginRow, MenuAction, MenuInput, MenuRow, Pane, RowKind, StatusFacts,
@@ -46,8 +45,6 @@ pub struct Handles {
     /// The effective settings; the menu is the only writer after startup.
     pub settings: Rc<RefCell<Settings>>,
     pub settings_path: Option<PathBuf>,
-    /// Typed delivery (copy to clipboard off), shared with the inserter.
-    pub typed: Arc<AtomicBool>,
     /// The tap's trigger keycode; `None` when the tap could not be installed.
     pub trigger_key: Option<TriggerKeyHandle>,
     pub inputs: Sender<Input>,
@@ -465,20 +462,16 @@ impl MenuBar {
         }
         change.apply(&mut self.handles.settings.borrow_mut());
         match &change {
-            menu_logic::Change::Copy(copy) => self.handles.typed.store(!copy, Ordering::SeqCst),
-            menu_logic::Change::Mode(mode) => {
-                let _ = self
-                    .handles
-                    .inputs
-                    .send(Input::Event(Event::Settings(*mode), Source::Fn));
+            menu_logic::Change::Copy(_)
+            | menu_logic::Change::Mode(_)
+            | menu_logic::Change::TypeWhileSpeaking(_) => {
+                let settings = self.handles.settings.borrow().clone();
+                let _ = self.handles.inputs.send(Input::Settings(settings));
             }
             menu_logic::Change::Trigger(trigger) => {
                 if let Some(key) = &self.handles.trigger_key {
                     key.set(trigger.keycode);
                 }
-            }
-            menu_logic::Change::TypeWhileSpeaking(is_on) => {
-                let _ = self.handles.inputs.send(Input::TypeWhileSpeaking(*is_on));
             }
             menu_logic::Change::Language(language) => {
                 // At once: the rebuild that follows draws the menu in it, and

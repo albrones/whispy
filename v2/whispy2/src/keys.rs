@@ -134,7 +134,6 @@ const NAMES: [(i64, &str); 95] = [
     (126, "up"),
 ];
 
-
 #[cfg(test)]
 mod tests {
     use super::*;

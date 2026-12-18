@@ -164,9 +164,7 @@ pub fn load(path: &Path) -> (Settings, Vec<String>) {
     if let Some(value) = root.get("trigger") {
         match value {
             Json::Null => {}
-            Json::Int(keycode) if *keycode >= 0 => {
-                settings.trigger = Trigger { keycode: *keycode }
-            }
+            Json::Int(keycode) if *keycode >= 0 => settings.trigger = Trigger { keycode: *keycode },
             Json::Text(text) if !text.trim().is_empty() => {
                 notes.push("Trigger combinations are not supported yet; using Fn".to_string())
             }
@@ -409,7 +407,10 @@ mod tests {
             fs::write(&path, format!(r#"{{"trigger": {json}}}"#)).unwrap();
             let (settings, notes) = load(&path);
             assert_eq!(
-                (settings.trigger.keycode, crate::keys::label(settings.trigger.keycode).as_str()),
+                (
+                    settings.trigger.keycode,
+                    crate::keys::label(settings.trigger.keycode).as_str()
+                ),
                 (keycode, label)
             );
             assert!(notes.is_empty());

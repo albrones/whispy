@@ -2,6 +2,7 @@
 //!
 //! - [`machine`]: the dictation state machine, pure.
 //! - [`controller`]: runs it against a microphone, the pipeline and an inserter (ports).
+//! - [`app`]: the start-up both platforms share, around their adapters.
 //! - [`mac`]: the macOS adapters behind those ports, and the menu bar.
 //! - [`linux`]: the Linux adapters (X11 key, enigo, tray icon, notifications).
 //! - [`microphone`]: the default input device through cpal, both platforms.
@@ -14,6 +15,7 @@
 //! - [`update`]: checks for a newer release and installs it from the menu.
 //! - [`v1`]: tells whether Whispy V1 is running, so only one of them listens to Fn.
 
+pub mod app;
 pub mod control;
 pub mod controller;
 pub mod feedback;
