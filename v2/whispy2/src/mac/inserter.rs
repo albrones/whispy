@@ -228,6 +228,20 @@ mod tests {
     }
 
     #[test]
+    fn a_refused_paste_stays_on_the_clipboard() {
+        let fake = Fake::default();
+        let mut inserter = PasteInserter::with(fake.clone(), || {
+            Err(accessibility_refused(
+                Text::AlertAccessibilityRefusedPaste,
+                "refused",
+            ))
+        });
+        assert!(inserter.deliver("dictated", Delivery::Paste).is_err());
+        inserter.settle();
+        assert_eq!(fake.0.lock().unwrap().as_deref(), Some("dictated"));
+    }
+
+    #[test]
     fn each_dictation_sets_typing_or_pasting() {
         let mut inserter = PasteInserter::new();
         assert!(!inserter.typed, "pasted by default, as V1");
