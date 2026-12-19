@@ -59,7 +59,7 @@ With `copy_to_clipboard` true, V2 SHALL put the text on the clipboard through NS
 - **WHEN** the clipboard holds « mine » and a dictation pastes « dictated »
 - **THEN** the clipboard SHALL still hold « dictated » after the dictation is over, and ⌘V SHALL paste it again
 
-_Tier: unit — `mac::inserter::tests::the_dictated_text_stays_on_the_clipboard_after_the_dictation`; manual — a real paste, then ⌘V._
+_Tier: unit — `mac::inserter::tests::the_dictated_text_stays_on_the_clipboard_after_the_dictation`, through `deliver` with a stand-in ⌘V; manual — a real paste, then ⌘V._
 
 #### Scenario: A refused paste stays on the clipboard
 - **WHEN** macOS refuses the posted ⌘V (no Accessibility)

@@ -26,19 +26,34 @@ use crate::machine::Delivery;
 
 /// Delivers through the clipboard or, when `typed` is set, by typing. The
 /// controller sets `typed` at the start of each dictation, from the settings.
-#[derive(Default)]
 pub struct PasteInserter<P = clipboard::System> {
     typed: bool,
     clipboard: P,
+    /// Presses ⌘V: [`paste`], or a stand-in in the tests.
+    paste: fn() -> Result<(), InsertError>,
 }
 
 impl PasteInserter {
     pub fn new() -> PasteInserter {
-        PasteInserter::default()
+        PasteInserter::with(clipboard::System, paste)
+    }
+}
+
+impl Default for PasteInserter {
+    fn default() -> PasteInserter {
+        PasteInserter::new()
     }
 }
 
 impl<P: Pasteboard> PasteInserter<P> {
+    fn with(clipboard: P, paste: fn() -> Result<(), InsertError>) -> PasteInserter<P> {
+        PasteInserter {
+            typed: false,
+            clipboard,
+            paste,
+        }
+    }
+
     fn copy(&self, text: &str) -> Result<(), String> {
         self.clipboard
             .write_text(text)
@@ -98,7 +113,7 @@ impl<P: Pasteboard + Send> Inserter for PasteInserter<P> {
         }
         self.copy(text)?;
         // The text stays on the clipboard, pasted or not: ⌘V pastes it again.
-        paste()
+        (self.paste)()
     }
 }
 
@@ -160,6 +175,10 @@ fn type_text(text: &str) -> Result<(), InsertError> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+    use std::thread;
+    use std::time::Duration;
+
     use super::*;
 
     #[test]
@@ -180,11 +199,12 @@ mod tests {
         assert_eq!(strokes("👍"), [Stroke::Text(vec![0xD83D, 0xDC4D])]);
     }
 
-    /// A clipboard in memory.
-    #[derive(Default)]
-    struct Fake(std::sync::Mutex<Option<String>>);
+    /// A clipboard in memory, shared like the system one: a restore made
+    /// later, from another thread, would show in it.
+    #[derive(Clone, Default)]
+    struct Fake(Arc<Mutex<Option<String>>>);
 
-    impl Pasteboard for &Fake {
+    impl Pasteboard for Fake {
         fn write_text(&self, text: &str) -> Result<(), String> {
             *self.0.lock().unwrap() = Some(text.to_string());
             Ok(())
@@ -193,18 +213,18 @@ mod tests {
 
     #[test]
     fn the_dictated_text_stays_on_the_clipboard_after_the_dictation() {
-        // #114: 2.8.8 put the previous clipboard back 0.5 s after the last
-        // paste, and ⌘V no longer gave the dictated text.
+        // #114: 2.8.8 put the previous clipboard back 0.5 s after the
+        // dictation's last paste, and ⌘V no longer gave the dictated text.
         let fake = Fake::default();
-        (&fake).write_text("mine").unwrap();
-        let mut inserter = PasteInserter {
-            typed: false,
-            clipboard: &fake,
-        };
-        inserter.copy("dictated").unwrap();
+        fake.write_text("mine").unwrap();
+        let mut inserter = PasteInserter::with(fake.clone(), || Ok(()));
+        inserter.deliver("first passage", Delivery::Paste).unwrap();
+        inserter
+            .deliver(" second passage", Delivery::Paste)
+            .unwrap();
         inserter.settle();
-        std::thread::sleep(std::time::Duration::from_millis(700));
-        assert_eq!(fake.0.lock().unwrap().as_deref(), Some("dictated"));
+        thread::sleep(Duration::from_millis(600));
+        assert_eq!(fake.0.lock().unwrap().as_deref(), Some(" second passage"));
     }
 
     #[test]
