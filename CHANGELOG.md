@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.8.10] — 2026-12-19
+
+### Fixes
+
+- **v2:** the dictated text stays on the clipboard (#122)
+
 ## [2.8.9] — 2026-12-18
 
 ### Fixes
