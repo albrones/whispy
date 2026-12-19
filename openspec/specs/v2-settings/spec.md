@@ -52,20 +52,14 @@ _Tier: unit — trigger decoding; manual — real keys._
 
 _Tier: unit — `controller::tests::settings_changed_during_a_dictation_wait_for_the_next_one`. The settings reach the controller through one input, `Input::Settings`, from the menu as at start-up._
 
-### Requirement: Copy to clipboard pastes, then gives the clipboard back
-With `copy_to_clipboard` true, V2 SHALL put the text on the clipboard through NSPasteboard, with no helper process, and SHALL post ⌘V on the key that gives « v » with Command held in the keyboard layout in use. Once the dictation is over, V2 SHALL put back what the clipboard held before the dictation's first paste, every item and type of it, 0.5 s after its last paste, and only while the clipboard still holds V2's text: something copied meanwhile SHALL stay. No paste SHALL wait for that restore. A text V2 leaves on the clipboard on purpose, after a paste macOS refused or at the watchdog's stop, SHALL stay there. With `copy_to_clipboard` false, V2 SHALL type the text through key events it posts itself, each carrying its character as a Unicode string with no modifier flag, and SHALL leave the clipboard untouched, as V1 does.
+### Requirement: Copy to clipboard pastes, and the text stays on the clipboard
+With `copy_to_clipboard` true, V2 SHALL put the text on the clipboard through NSPasteboard, with no helper process, and SHALL post ⌘V on the key that gives « v » with Command held in the keyboard layout in use. The pasted text SHALL stay on the clipboard once the dictation is over, so that ⌘V pastes it again; V2 SHALL NOT put the previous clipboard back (#94; the restore #117 added took the dictated text away, #114). With `copy_to_clipboard` false, V2 SHALL type the text through key events it posts itself, each carrying its character as a Unicode string with no modifier flag, and SHALL leave the clipboard untouched, as V1 does.
 
-#### Scenario: The clipboard comes back after a pasted dictation
-- **WHEN** the clipboard holds « mine » and a toggle dictation pastes two passages
-- **THEN** each passage SHALL be pasted from the clipboard, and 0.5 s after the last one the clipboard SHALL hold « mine » again
+#### Scenario: The dictated text stays on the clipboard
+- **WHEN** the clipboard holds « mine » and a dictation pastes « dictated »
+- **THEN** the clipboard SHALL still hold « dictated » after the dictation is over, and ⌘V SHALL paste it again
 
-_Tier: unit — `mac/clipboard.rs` keeper on a fake clipboard; `controller.rs` tells the inserter the dictation is over after its last text; manual — a real paste._
-
-#### Scenario: A copy made meanwhile stays
-- **WHEN** the user copies « since » after the dictation's last paste and before the restore
-- **THEN** the clipboard SHALL still hold « since »
-
-_Tier: unit._
+_Tier: unit — `mac::inserter::tests::the_dictated_text_stays_on_the_clipboard_after_the_dictation`; manual — a real paste, then ⌘V._
 
 #### Scenario: A refused paste stays on the clipboard
 - **WHEN** macOS refuses the posted ⌘V (no Accessibility)
