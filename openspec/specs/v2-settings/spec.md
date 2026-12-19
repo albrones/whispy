@@ -65,7 +65,7 @@ _Tier: unit — `mac::inserter::tests::the_dictated_text_stays_on_the_clipboard_
 - **WHEN** macOS refuses the posted ⌘V (no Accessibility)
 - **THEN** the dictated text SHALL stay on the clipboard, for the user to paste by hand
 
-_Tier: unit._
+_Tier: unit — `mac::inserter::tests::a_refused_paste_stays_on_the_clipboard`._
 
 #### Scenario: ⌘V follows the keyboard layout
 - **WHEN** the layout in use is Dvorak, or « Dvorak - QWERTY ⌘ »
