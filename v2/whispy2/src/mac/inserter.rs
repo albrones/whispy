@@ -2,8 +2,8 @@
 //! [`clipboard`](super::clipboard)), then Whispy posts ⌘V itself, from the same
 //! private event source as the typing below, with the Command flag alone
 //! (issue #87). The ⌘V is the key that gives « v » with ⌘ in the layout in
-//! use ([`paste_key`]). What the clipboard held comes back once the dictation
-//! is over, with no wait on the paste itself.
+//! use ([`paste_key`]). The text stays on the clipboard afterwards: ⌘V pastes
+//! the dictation again (#94, #114).
 //!
 //! Posting key events needs Accessibility, the permission the typing already
 //! asks for.
@@ -15,43 +15,48 @@
 //! again to stop a toggle dictation) can no longer turn « a » into « å »
 //! (issue #77). System Events' `keystroke`, used before, merged the held keys.
 
-use std::sync::{Arc, Mutex};
-use std::thread;
-use std::time::Instant;
-
 use core_graphics::event::{CGEvent, CGEventFlags, CGEventTapLocation, CGKeyCode};
 use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
 
-use super::clipboard::{self, Keeper, RESTORE_DELAY};
+use super::clipboard::{self, Pasteboard};
 use super::paste_key;
 use crate::controller::{InsertError, Inserter};
 use crate::i18n::{fill, tr, Text};
-use crate::log;
 use crate::machine::Delivery;
 
 /// Delivers through the clipboard or, when `typed` is set, by typing. The
 /// controller sets `typed` at the start of each dictation, from the settings.
-#[derive(Default)]
-pub struct PasteInserter {
+pub struct PasteInserter<P = clipboard::System> {
     typed: bool,
-    /// Shared with the thread that puts the clipboard back.
-    clipboard: Arc<Mutex<Keeper<clipboard::System>>>,
+    clipboard: P,
+    /// Presses ⌘V: [`paste`], or a stand-in in the tests.
+    paste: fn() -> Result<(), InsertError>,
 }
 
 impl PasteInserter {
     pub fn new() -> PasteInserter {
-        PasteInserter::default()
+        PasteInserter::with(clipboard::System, paste)
     }
+}
 
-    fn keeper(&self) -> std::sync::MutexGuard<'_, Keeper<clipboard::System>> {
-        self.clipboard
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+impl Default for PasteInserter {
+    fn default() -> PasteInserter {
+        PasteInserter::new()
+    }
+}
+
+impl<P: Pasteboard> PasteInserter<P> {
+    fn with(clipboard: P, paste: fn() -> Result<(), InsertError>) -> PasteInserter<P> {
+        PasteInserter {
+            typed: false,
+            clipboard,
+            paste,
+        }
     }
 
     fn copy(&self, text: &str) -> Result<(), String> {
-        self.keeper()
-            .put(text)
+        self.clipboard
+            .write_text(text)
             .map_err(|detail| fill(Text::InsertClipboardFailed, &[("detail", &detail)]))
     }
 }
@@ -94,45 +99,21 @@ fn accessibility_refused(text: Text, detail: &str) -> InsertError {
     InsertError::AccessibilityRefused(fill(text, &[("detail", detail)]))
 }
 
-impl Inserter for PasteInserter {
+impl<P: Pasteboard + Send> Inserter for PasteInserter<P> {
     fn set_typed(&mut self, is_typed: bool) {
         self.typed = is_typed;
     }
 
     fn deliver(&mut self, text: &str, delivery: Delivery) -> Result<(), InsertError> {
         if delivery == Delivery::Clipboard {
-            let copied = self.copy(text);
-            self.keeper().keep();
-            return Ok(copied?);
+            return Ok(self.copy(text)?);
         }
         if self.typed {
             return type_text(text);
         }
         self.copy(text)?;
-        let pasted = paste();
-        if pasted.is_err() {
-            // The text stays on the clipboard: the user can paste it by hand.
-            self.keeper().keep();
-        }
-        pasted
-    }
-
-    fn settle(&mut self) {
-        if !self.keeper().settle(Instant::now()) {
-            return;
-        }
-        let clipboard = Arc::clone(&self.clipboard);
-        let _ = thread::Builder::new()
-            .name("whispy2-clipboard".into())
-            .spawn(move || {
-                thread::sleep(RESTORE_DELAY);
-                let mut keeper = clipboard
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
-                if keeper.tick(Instant::now()) {
-                    log::line("clipboard restored");
-                }
-            });
+        // The text stays on the clipboard, pasted or not: ⌘V pastes it again.
+        (self.paste)()
     }
 }
 
@@ -194,6 +175,10 @@ fn type_text(text: &str) -> Result<(), InsertError> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+    use std::thread;
+    use std::time::Duration;
+
     use super::*;
 
     #[test]
@@ -212,6 +197,48 @@ mod tests {
     #[test]
     fn a_character_outside_the_bmp_stays_one_stroke() {
         assert_eq!(strokes("👍"), [Stroke::Text(vec![0xD83D, 0xDC4D])]);
+    }
+
+    /// A clipboard in memory, shared like the system one: a restore made
+    /// later, from another thread, would show in it.
+    #[derive(Clone, Default)]
+    struct Fake(Arc<Mutex<Option<String>>>);
+
+    impl Pasteboard for Fake {
+        fn write_text(&self, text: &str) -> Result<(), String> {
+            *self.0.lock().unwrap() = Some(text.to_string());
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_dictated_text_stays_on_the_clipboard_after_the_dictation() {
+        // #114: 2.8.8 put the previous clipboard back 0.5 s after the
+        // dictation's last paste, and ⌘V no longer gave the dictated text.
+        let fake = Fake::default();
+        fake.write_text("mine").unwrap();
+        let mut inserter = PasteInserter::with(fake.clone(), || Ok(()));
+        inserter.deliver("first passage", Delivery::Paste).unwrap();
+        inserter
+            .deliver(" second passage", Delivery::Paste)
+            .unwrap();
+        inserter.settle();
+        thread::sleep(Duration::from_millis(600));
+        assert_eq!(fake.0.lock().unwrap().as_deref(), Some(" second passage"));
+    }
+
+    #[test]
+    fn a_refused_paste_stays_on_the_clipboard() {
+        let fake = Fake::default();
+        let mut inserter = PasteInserter::with(fake.clone(), || {
+            Err(accessibility_refused(
+                Text::AlertAccessibilityRefusedPaste,
+                "refused",
+            ))
+        });
+        assert!(inserter.deliver("dictated", Delivery::Paste).is_err());
+        inserter.settle();
+        assert_eq!(fake.0.lock().unwrap().as_deref(), Some("dictated"));
     }
 
     #[test]

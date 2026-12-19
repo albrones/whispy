@@ -53,11 +53,11 @@ Changing one of these is a bench run (`cargo run --release --bin banc`,
 
 ## Product decisions
 
-- **The clipboard is given back.** With « Copy to clipboard », what the
-  clipboard held comes back 0.5 s after the dictation's last paste, unless
-  something was copied meanwhile; a text left there on purpose (refused paste,
-  watchdog) stays. Spec: `v2-settings`. #87 had dropped the restore; #117 put
-  it back natively.
+- **The dictated text stays on the clipboard.** With « Copy to clipboard »,
+  the pasted text stays there once the dictation is over: ⌘V pastes it again.
+  Spec: `v2-settings`. #87 dropped V1's restore, #94 chose to leave the text,
+  #117 put the restore back, and the trial found ⌘V no longer gave the
+  dictation (#114): it is gone again.
 - **The pill captions every dictation**, hold mode included: one Parakeet
   pass about every 0.6 s while recording, for the caption alone. No setting
   turns it off. Spec: `v2-menu-bar-app`, « The pill shows the words as they
