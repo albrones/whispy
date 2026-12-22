@@ -13,7 +13,7 @@
 _models_mb() {
     local kb
     kb="$(du -sk "$HOME/.whispy/models" 2>/dev/null | awk '{print $1}')" || true
-    echo $(( ${kb:-0} / 1024 ))
+    echo $(( ${kb:-0} * 1024 / 1000000 ))
 }
 
 wait_for_models() {
