@@ -24,9 +24,10 @@ const WHISPER_FILE: &str = "ggml-small.bin";
 /// Where the app puts the Parakeet files it downloads, under [`models_dir`].
 const PARAKEET_DOWNLOAD_DIR: &str = "parakeet-tdt-0.6b-v3-int8";
 
-/// Pinned sources: the revision V1 (onnx-asr) resolved, and whisper.cpp's.
+/// Pinned sources. Parakeet: a revision that serves the very files V1 (onnx-asr)
+/// used; the one it resolved is gone from the repository (404). Then whisper.cpp's.
 const PARAKEET_URL: &str =
-    "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/8f23f0c03c8761650bdb5b40aaf3e40d2c15f1ce";
+    "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/58ad42ca7cd6be27495249391ac7ad53db30d16e";
 const WHISPER_URL: &str =
     "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1";
 /// SHA-256 of each file at those revisions, in the order of [`PARAKEET_FILES`].
