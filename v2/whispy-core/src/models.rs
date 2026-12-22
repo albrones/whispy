@@ -204,7 +204,9 @@ pub fn fetch(download: &Download) -> Result<(), Error> {
     let part = PathBuf::from(part);
     let output = Command::new("curl")
         .args(["--fail", "--location", "--silent", "--show-error"])
-        .args(["--retry", "3", "--retry-delay", "2", "--continue-at", "-"])
+        // Pauses of 1, 2, 4… 32 s, about a minute in all: Hugging Face answers
+        // 429 for a while to an address many people share. A 404 is not retried.
+        .args(["--retry", "6", "--continue-at", "-"])
         .arg("--output")
         .arg(&part)
         .arg(&download.url)

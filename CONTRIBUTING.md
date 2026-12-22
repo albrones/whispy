@@ -49,6 +49,7 @@ around it:
 |------|-------|
 | `tests/test_release.py` | `scripts/release.py`: the next version from the conventional commits |
 | `tests/test_install_scripts.py` | `scripts/bootstrap.sh`, `packaging/linux/reinstall.sh`, the macOS packaging and the Makefile |
+| `tests/test_check_models.py` | `scripts/check_models.py`: the daily check of the pinned speech models |
 | `tests/test_omarchy_adapter.py` | the Omarchy dictation backend (`packaging/omarchy/omarchy-dictation-whispy`) |
 | `tests/test_omarchy_panel_model.py` | the Omarchy bar panel's model and its service control |
 | `tests/test_website.py` | the landing page |
