@@ -35,16 +35,10 @@ The app then downloads its models (about 1.2 GB, once). The installer waits for
 them and fails with the reason if Whispy cannot dictate. Run the command again
 to update.
 
-### Linux, without building
-
-Each [release](https://github.com/albrones/whispy/releases/latest) carries
-prebuilt packages for x86_64 and arm64 (Debian 13, Ubuntu 24.04 or newer, or any
-distribution with glibc 2.39):
-
-```bash
-sudo apt install ./whispy2_*.deb                                  # Debian, Ubuntu
-tar -xzf whispy2-*-linux-*.tar.gz && whispy2-*-linux-*/install-whispy.sh  # any other, no sudo
-```
+**Linux, without building:** each
+[release](https://github.com/albrones/whispy/releases/latest) carries a `.deb`
+and an archive for x86_64 and arm64
+([how to install them](https://whispy-dun.vercel.app/docs/install.html#packages)).
 
 ## Documentation
 
