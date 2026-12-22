@@ -337,9 +337,11 @@ container: `whispy2/linux-e2e/install.sh` (see below).
   at login** enables or disables it.
 - **Typing**: [enigo](https://crates.io/crates/enigo), one key at a time: XTest
   under X11, the virtual-keyboard protocol under Wayland (as `wtype`), so the
-  text reaches terminals too. « Copy to clipboard » is ignored: Linux always
-  types. Only the 5-minute watchdog uses the clipboard (`wl-copy`, else `xclip`
-  or `xsel`).
+  text reaches terminals too. « Copy to clipboard » is ignored. The
+  clipboard (`wl-copy`, else `xclip` or `xsel`) is used by the 5-minute watchdog,
+  and when the text cannot be typed: GNOME and KDE offer no virtual keyboard to
+  a Wayland client, so the whole text is copied at the stop and one notification
+  says to paste it. Checked headless under both: `whispy2/linux-e2e/desktops.sh`.
 - **Tray icon (X11)**: a grey ring at rest, a red dot while listening; its menu
   shows the status line, **Interface language** (System / Français / English, as on
   macOS) and **Quit**. It needs a StatusNotifierItem host in the

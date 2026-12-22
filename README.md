@@ -49,10 +49,19 @@ The app itself, its architecture and its bench are described in
 
 ## Platform support
 
-Whispy runs on **macOS** (Apple Silicon and Intel) and **Linux** under **X11**
-and **Wayland**.
+Whispy runs on **macOS** (Apple Silicon and Intel) and **Linux**, where what it
+can do depends on the desktop:
 
-**Wayland** (tested on Omarchy / Hyprland and sway): a Wayland client cannot
+| Linux session | Start a dictation | The text |
+|---|---|---|
+| X11, any desktop | hold **Right Ctrl** | typed |
+| Wayland: Omarchy, Hyprland, sway | a key you bind | typed |
+| Wayland: **GNOME** (Ubuntu, Fedora), **KDE** | a shortcut you bind | **copied**: a notification says to paste it with Ctrl+V |
+
+GNOME and KDE let no program type under Wayland
+([what it would take](docs/wayland-typing.md)).
+
+**Wayland**: a Wayland client cannot
 listen to a global key, so your compositor's key binding drives Whispy's
 control socket (`whispy2 send start` on press, `whispy2 send stop` on release).
 There is no tray icon; alerts arrive as desktop notifications. On **Omarchy**
