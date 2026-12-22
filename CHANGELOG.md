@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.10.0] — 2026-12-22
+
+### Features
+
+- **v2:** a dictionary of your own corrections, filled from the menu (#134)
+
 ## [2.9.0] — 2026-12-22
 
 ### Features
