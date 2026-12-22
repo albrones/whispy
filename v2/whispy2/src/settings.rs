@@ -1,8 +1,8 @@
 //! V1's settings file, read and written by V2: the same `~/.config/whispy/config.json`,
 //! the same keys, the same defaults, so a choice made in one app carries to the other.
 //!
-//! V2 owns six keys (`copy_to_clipboard`, `trigger_mode`, `trigger`,
-//! `type_while_speaking`, `language`, `keep_lost_audio`). The file
+//! V2 owns seven keys (`copy_to_clipboard`, `trigger_mode`, `trigger`,
+//! `type_while_speaking`, `clean_text`, `language`, `keep_lost_audio`). The file
 //! holds many more (V1's `max_chunk_s`, `vocabulary`, `start_at_login`, ...):
 //! [`save_key`] therefore never writes a model of the file, it re-reads the file,
 //! changes the one key and writes everything else back as it found it.
@@ -66,6 +66,9 @@ pub struct Settings {
     /// Toggle mode only: type each piece of the dictation as soon as it is
     /// transcribed, instead of the whole text at the stop.
     pub type_while_speaking: bool,
+    /// Drop hesitations and corrected values, write the emojis said by name
+    /// ([`whispy_core::clean`]).
+    pub clean_text: bool,
     /// The interface's language: the system's, or a forced one (#64).
     pub language: Language,
     /// Keep the audio of a lost dictation in `~/.whispy/v2-lost/` for the
@@ -82,6 +85,7 @@ impl Default for Settings {
             trigger: Trigger::fn_key(),
             // V1's `type_while_speaking` default (`core/config.py`).
             type_while_speaking: true,
+            clean_text: true,
             language: Language::System,
             keep_lost_audio: true,
         }
@@ -180,6 +184,14 @@ pub fn load(path: &Path) -> (Settings, Vec<SettingsNote>) {
             Some(is_on) => settings.type_while_speaking = is_on,
             None => notes.push(SettingsNote::Value(
                 "type_while_speaking is not true or false; using true",
+            )),
+        }
+    }
+    if let Some(value) = root.get("clean_text") {
+        match value.bool() {
+            Some(is_on) => settings.clean_text = is_on,
+            None => notes.push(SettingsNote::Value(
+                "clean_text is not true or false; using true",
             )),
         }
     }
@@ -391,6 +403,27 @@ mod tests {
             notes,
             [SettingsNote::Value(
                 "keep_lost_audio is not true or false; using true"
+            )]
+        );
+    }
+
+    #[test]
+    fn clean_text_is_read_and_saved_with_true_as_its_default() {
+        let path = scratch();
+        fs::write(&path, V1_FILE).unwrap();
+        assert_eq!(load(&path), (Settings::default(), Vec::new()));
+        assert!(Settings::default().clean_text);
+        save_key(&path, "clean_text", Json::Bool(false)).unwrap();
+        let (settings, notes) = load(&path);
+        assert!(!settings.clean_text);
+        assert!(notes.is_empty(), "{notes:?}");
+        fs::write(&path, r#"{"clean_text": "no"}"#).unwrap();
+        let (settings, notes) = load(&path);
+        assert!(settings.clean_text);
+        assert_eq!(
+            notes,
+            [SettingsNote::Value(
+                "clean_text is not true or false; using true"
             )]
         );
     }

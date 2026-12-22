@@ -72,6 +72,14 @@ Changing one of these is a bench run (`cargo run --release --bin banc`,
 - **French numbers in digits, on every text.** The normaliser runs whatever
   the interface language; words English shares (« six », « cent ») stay in
   letters with English around them. Spec: `v2-transcription-core`.
+- **Clean text: rules, and doubt keeps the word** (#131). Written on what
+  Parakeet was seen to write, then run over the 733,767 French and 2,043,615
+  English sentences of Tatoeba (2026-12-22): 40 French ones change, each a
+  hesitation or a doubled word, no English one. Kept on purpose: « mardi, non
+  mercredi » (no pause after « non »: also « and not mercredi »), « pas mardi,
+  non, mercredi », « um » and « uh » (« um » is a German and Portuguese word),
+  « Smile et… » and « et moi j'ai… », which Parakeet writes for a « smiley »
+  or an « émoji » it misheard. Spec: `v2-transcription-core`.
 - **The interface language is not the dictation language.** The engines
   detect the spoken language; `language` only changes the interface. Spec:
   `v2-settings`.

@@ -5,6 +5,7 @@
   "menu.copy_to_clipboard": "Copy to clipboard",
   "menu.toggle_mode": "Toggle mode",
   "menu.type_while_speaking": "Type while speaking",
+  "menu.clean_text": "Clean up the text",
   "menu.trigger": "Trigger: {key}",
   "menu.language": "Interface language: {language}",
   "menu.start_at_login": "Start at login",

@@ -515,6 +515,23 @@ fn number_at(items: &Items, start: usize) -> Option<Number> {
     })
 }
 
+/// How many of the first `words` (no punctuation) make one spoken number, 0
+/// for none, and the highest index read to tell: `words.len()` or more when
+/// the words after them could change the answer.
+pub(crate) fn number_words(words: &[&str]) -> (usize, usize) {
+    let list: Vec<Item> = words
+        .iter()
+        .map(|word| Item {
+            text: word.to_string(),
+            start: 0,
+            before: None,
+        })
+        .collect();
+    let items = Items::new(&list);
+    let count = number_at(&items, 0).map_or(0, |number| number.end);
+    (count, items.reach.get())
+}
+
 /// Digits the engine wrote (« 14 »), as a number for the units after it.
 fn digits_at(items: &Items, start: usize) -> Option<Number> {
     let token = items.word(start)?;

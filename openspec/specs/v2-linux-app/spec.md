@@ -39,7 +39,7 @@ _Tier: e2e — `whispy2/linux-e2e/wayland.sh` (sway headless, foot); Hyprland at
 _Tier: unit — `linux::inserter`._
 
 ### Requirement: The X11 tray icon shows the state and offers Quit
-Under X11, `whispy2` SHALL show a StatusNotifierItem icon: a grey ring at rest, a red dot while listening; its menu SHALL show the status line and a Quit item that ends Whispy and removes its socket. If the icon cannot start, Whispy SHALL log why, post one notification « Tray icon unavailable », and keep running.
+Under X11, `whispy2` SHALL show a StatusNotifierItem icon: a grey ring at rest, a red dot while listening; its menu SHALL show the status line, a « Clean up the text » check mark (see `v2-settings`) and a Quit item that ends Whispy and removes its socket. If the icon cannot start, Whispy SHALL log why, post one notification « Tray icon unavailable », and keep running.
 
 #### Scenario: Icon, menu and Quit
 - **WHEN** a panel hosts status icons and Right Ctrl is held, then Quit is clicked

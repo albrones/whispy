@@ -192,6 +192,7 @@ texts! {
     MenuCopyToClipboard => "menu.copy_to_clipboard",
     MenuToggleMode => "menu.toggle_mode",
     MenuTypeWhileSpeaking => "menu.type_while_speaking",
+    MenuCleanText => "menu.clean_text",
     MenuTrigger => "menu.trigger",
     MenuLanguage => "menu.language",
     MenuStartAtLogin => "menu.start_at_login",

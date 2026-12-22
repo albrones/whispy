@@ -8,7 +8,7 @@ Rust app and back.
 ## Requirements
 
 ### Requirement: V2 reads V1's config file
-V2 SHALL read `~/.config/whispy/config.json` at startup and SHALL take six keys from it: V1's `copy_to_clipboard`, `trigger_mode`, `trigger` and `type_while_speaking`, with V1's defaults (`true`, `"hold"`, `null` meaning Fn, `true`), and its own `language` (`"system"`, `"fr"` or `"en"`, default `"system"`) and `keep_lost_audio` (default `true`, see `v2-trial`). A missing file, unparseable JSON, or a value of the wrong type or outside the accepted values SHALL fall back to that key's default without failing the start, and SHALL be logged. The Omarchy dictation backend and bar panel, not the app, read and write `omarchy_trigger` (see `linux-support`). Under Linux the app reads `copy_to_clipboard` but always types the text (see `v2-linux-app`).
+V2 SHALL read `~/.config/whispy/config.json` at startup and SHALL take seven keys from it: V1's `copy_to_clipboard`, `trigger_mode`, `trigger` and `type_while_speaking`, with V1's defaults (`true`, `"hold"`, `null` meaning Fn, `true`), and its own `clean_text` (default `true`), `language` (`"system"`, `"fr"` or `"en"`, default `"system"`) and `keep_lost_audio` (default `true`, see `v2-trial`). A missing file, unparseable JSON, or a value of the wrong type or outside the accepted values SHALL fall back to that key's default without failing the start, and SHALL be logged. The Omarchy dictation backend and bar panel, not the app, read and write `omarchy_trigger` (see `linux-support`). Under Linux the app reads `copy_to_clipboard` but always types the text (see `v2-linux-app`).
 
 #### Scenario: V1's choices are picked up
 - **WHEN** the file holds `{"trigger_mode": "toggle", "trigger": 61, "copy_to_clipboard": true}`
@@ -51,6 +51,15 @@ _Tier: unit — trigger decoding; manual — real keys._
 - **THEN** that dictation SHALL be stopped by the next press and pasted to its end, and the next dictation SHALL be held, typed, and inserted once at its end
 
 _Tier: unit — `controller::tests::settings_changed_during_a_dictation_wait_for_the_next_one`. The settings reach the controller through one input, `Input::Settings`, from the menu as at start-up._
+
+### Requirement: One setting turns the cleaning of the text off
+`clean_text` SHALL turn the three cleanings of `v2-transcription-core` (hesitations, corrections, emojis) on or off together, on by default. The macOS menu and the X11 tray SHALL offer it as « Clean up the text » (« Nettoyer le texte »). Off, the text SHALL be what the engine wrote, numbers in digits.
+
+#### Scenario: Turned off between two dictations
+- **WHEN** the user unticks « Clean up the text » while dictating « Euh, on se voit mardi, non, mercredi. », then dictates it again
+- **THEN** the first SHALL give « On se voit mercredi. » and the second « Euh, on se voit mardi, non, mercredi. », with no restart
+
+_Tier: unit — `controller::tests::clean_up_applies_from_the_next_dictation`; under Linux, `linux::tray::tests::unticking_clean_up_saves_it_and_tells_the_controller`._
 
 ### Requirement: Copy to clipboard pastes, and the text stays on the clipboard
 With `copy_to_clipboard` true, V2 SHALL put the text on the clipboard through NSPasteboard, with no helper process, and SHALL post ⌘V on the key that gives « v » with Command held in the keyboard layout in use. The pasted text SHALL stay on the clipboard once the dictation is over, so that ⌘V pastes it again; V2 SHALL NOT put the previous clipboard back (#94; the restore #117 added took the dictated text away, #114). With `copy_to_clipboard` false, V2 SHALL type the text through key events it posts itself, each carrying its character as a Unicode string with no modifier flag, and SHALL leave the clipboard untouched, as V1 does.

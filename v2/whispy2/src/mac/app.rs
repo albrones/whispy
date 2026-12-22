@@ -103,10 +103,11 @@ pub fn run() {
 
 fn settings_line(settings: &Settings) -> String {
     format!(
-        "settings: copy_to_clipboard={}, trigger_mode={}, trigger={}, type_while_speaking={}",
+        "settings: copy_to_clipboard={}, trigger_mode={}, trigger={}, type_while_speaking={}, clean_text={}",
         settings.copy_to_clipboard,
         settings.trigger_mode.as_config(),
         crate::keys::label(settings.trigger.keycode),
         settings.type_while_speaking,
+        settings.clean_text,
     )
 }

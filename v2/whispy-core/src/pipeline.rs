@@ -1,6 +1,7 @@
 //! PCM to text: split, gate, prepare, transcribe, fall back.
 
 use crate::audio::{self, LOUDNESS_TARGET_RMS, SILENCE_RMS_THRESHOLD};
+use crate::clean;
 use crate::itn;
 use crate::lazy::{Lazy, FALLBACK_IDLE};
 use crate::parakeet::Parakeet;
@@ -115,9 +116,10 @@ impl Strategy {
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Transcript {
-    /// Text to insert; empty when there was nothing to transcribe.
+    /// Text to insert; empty when there was nothing to transcribe, or only
+    /// hesitations ([`crate::clean`]).
     pub text: String,
-    /// Engine that produced the text, `None` when it is empty.
+    /// Engine that heard words, `None` when none did.
     pub engine: Option<&'static str>,
 }
 
@@ -125,6 +127,7 @@ pub struct Pipeline {
     primary: Box<dyn Transcriber>,
     fallback: Option<Box<dyn Transcriber>>,
     strategy: Strategy,
+    is_cleaning: bool,
 }
 
 impl Pipeline {
@@ -137,7 +140,14 @@ impl Pipeline {
             primary,
             fallback,
             strategy,
+            is_cleaning: true,
         }
+    }
+
+    /// Whether [`Pipeline::transcribe`] cleans the text ([`crate::clean`]); on
+    /// until told otherwise.
+    pub fn set_cleaning(&mut self, is_cleaning: bool) {
+        self.is_cleaning = is_cleaning;
     }
 
     /// The primary engine's name, for the journal of a dictation whose text came
@@ -163,16 +173,17 @@ impl Pipeline {
 
     /// Text for a whole dictation (16 kHz mono). Long audio is split into
     /// pieces of at most `MAX_PIECE_S`, so memory stays bounded.
-    /// Numbers come out in digits ([`crate::itn`]).
+    /// Hesitations, corrections and emojis are cleaned ([`crate::clean`], see
+    /// [`Pipeline::set_cleaning`]), numbers come out in digits ([`crate::itn`]).
     pub fn transcribe(&mut self, samples: &[f32]) -> Result<Transcript, Error> {
         let mut transcript = self.transcribe_raw(samples)?;
-        transcript.text = itn::normalize(&transcript.text);
+        transcript.text = written(&transcript.text, self.is_cleaning);
         Ok(transcript)
     }
 
-    /// [`Pipeline::transcribe`] with the numbers left as the engine wrote them:
-    /// the rolling dictation joins passages first and normalises the joined
-    /// text, so a number is never cut between two of them.
+    /// [`Pipeline::transcribe`] with the text left as the engine wrote it:
+    /// the rolling dictation joins passages first and rewrites the joined
+    /// text, so a number or a correction is never cut between two of them.
     pub fn transcribe_raw(&mut self, samples: &[f32]) -> Result<Transcript, Error> {
         let mut texts = Vec::new();
         let mut engine = None;
@@ -231,6 +242,15 @@ impl Pipeline {
             }
             None => Ok(Transcript::default()),
         }
+    }
+}
+
+/// What the engine heard as it is written: cleaned, then numbers in digits.
+pub(crate) fn written(text: &str, is_cleaning: bool) -> String {
+    if is_cleaning {
+        itn::normalize(&clean::clean(text))
+    } else {
+        itn::normalize(text)
     }
 }
 
@@ -304,6 +324,21 @@ mod tests {
         let transcript = pipeline.transcribe(&vec![0.0; 16_000]).unwrap();
         assert_eq!(transcript, Transcript::default());
         assert!(seen.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_text_is_cleaned_unless_the_setting_is_off() {
+        let (engine, _) = scripted("Euh, il en faut trois, non, quatre.");
+        let mut pipeline = Pipeline::new(engine, None, Strategy::Raw);
+        let clip = [0.0; 16_000];
+        let text = |pipeline: &mut Pipeline| pipeline.transcribe(&clip).unwrap().text;
+        assert_eq!(text(&mut pipeline), "Il en faut 4.");
+        pipeline.set_cleaning(false);
+        assert_eq!(text(&mut pipeline), "Euh, il en faut 3, non, 4.");
+        assert_eq!(
+            pipeline.transcribe_raw(&clip).unwrap().text,
+            "Euh, il en faut trois, non, quatre."
+        );
     }
 
     #[test]

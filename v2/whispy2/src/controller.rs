@@ -335,6 +335,8 @@ enum Job {
         types_live: bool,
         /// "Copy to clipboard" off: the dictation's text is typed.
         is_typed: bool,
+        /// "Clean up the text" on.
+        is_cleaning: bool,
     },
     /// More audio of the dictation being heard.
     StreamAudio(Vec<f32>),
@@ -457,6 +459,7 @@ fn run(
         trigger: Source::Fn,
         is_typing_while_speaking: Settings::default().type_while_speaking,
         is_typed: !Settings::default().copy_to_clipboard,
+        is_cleaning: Settings::default().clean_text,
     };
     let mut status = Status::starting(machine.trigger_mode());
     let mut permission_pane: Option<Pane> = None;
@@ -474,6 +477,7 @@ fn run(
             Input::Settings(settings) => {
                 recorder.is_typing_while_speaking = settings.type_while_speaking;
                 recorder.is_typed = !settings.copy_to_clipboard;
+                recorder.is_cleaning = settings.clean_text;
                 Input::Event(Event::Settings(settings.trigger_mode), Source::Fn)
             }
             other => other,
@@ -673,6 +677,8 @@ struct Recorder<C: Capture> {
     is_typing_while_speaking: bool,
     /// "Copy to clipboard" off.
     is_typed: bool,
+    /// "Clean up the text" on.
+    is_cleaning: bool,
 }
 
 impl<C: Capture> Recorder<C> {
@@ -700,6 +706,7 @@ impl<C: Capture> Recorder<C> {
                 let _ = jobs.send(Job::StartStream {
                     types_live: is_toggle && self.is_typing_while_speaking,
                     is_typed: self.is_typed,
+                    is_cleaning: self.is_cleaning,
                 });
                 Ok(())
             }
@@ -825,9 +832,13 @@ fn spawn_worker<I: Inserter + 'static>(
                     Job::StartStream {
                         types_live,
                         is_typed,
+                        is_cleaning,
                     } => {
                         inserter.set_typed(is_typed);
-                        live = LiveDictation::started(types_live);
+                        if let Some(pipeline) = pipeline.as_mut() {
+                            pipeline.set_cleaning(is_cleaning);
+                        }
+                        live = LiveDictation::started(types_live, is_cleaning);
                         continue;
                     }
                     Job::StreamAudio(samples) => {
@@ -1126,16 +1137,17 @@ fn transcribe_samples(
     };
     match pipeline.transcribe(samples) {
         Ok(transcript) => {
-            // Empty text over audio the gates call speech is lost speech: keep it.
-            let outcome =
-                if transcript.text.is_empty() && Strategy::Gated.prepare(samples).is_some() {
-                    keep_lost_clip(samples, lost_clips);
-                    Outcome::Lost
-                } else if transcript.text.trim().is_empty() {
-                    Outcome::Empty
-                } else {
-                    Outcome::Inserted
-                };
+            // Empty text over audio the gates call speech is lost speech: keep
+            // it. An engine heard words: they were only hesitations, dropped.
+            let is_unheard = transcript.engine.is_none() && transcript.text.is_empty();
+            let outcome = if is_unheard && Strategy::Gated.prepare(samples).is_some() {
+                keep_lost_clip(samples, lost_clips);
+                Outcome::Lost
+            } else if transcript.text.trim().is_empty() {
+                Outcome::Empty
+            } else {
+                Outcome::Inserted
+            };
             Transcribed {
                 length: transcript.text.chars().count(),
                 engine: transcript.engine,
@@ -1223,9 +1235,9 @@ struct LiveDictation {
 }
 
 impl LiveDictation {
-    fn started(types_live: bool) -> Self {
+    fn started(types_live: bool, is_cleaning: bool) -> Self {
         LiveDictation {
-            streamer: Some(Streamer::new()),
+            streamer: Some(Streamer::new().cleaning(is_cleaning)),
             types_live,
             ..LiveDictation::default()
         }
@@ -1659,7 +1671,7 @@ mod tests {
                     .sum::<f32>()
             })
             .collect();
-        let mut live = LiveDictation::started(true);
+        let mut live = LiveDictation::started(true, true);
         let mut typed = String::new();
         for block in [voiced, tone(3.0, 0.006)] {
             live.push(&block);
@@ -1721,7 +1733,7 @@ mod tests {
     /// The engine hears the same timed words whatever the window.
     fn live_typed_then(words: Vec<whispy_core::Word>, end: &[f32]) -> (LiveDictation, Pipeline) {
         let mut pipeline = pipeline(Words(words)).unwrap();
-        let mut live = LiveDictation::started(true);
+        let mut live = LiveDictation::started(true, true);
         live.push(&syllables(2.2, 0.03));
         live.push(end);
         let streamer = live.streamer.as_mut().unwrap();
@@ -1876,6 +1888,68 @@ mod tests {
                 .any(|cue| matches!(cue, Cue::Alert(_)))
         });
         controller.stop();
+    }
+
+    #[test]
+    fn clean_up_applies_from_the_next_dictation() {
+        let (delivered, inserted) = mpsc::channel();
+        let controller = Controller::start(
+            || Clip(tone(4.0, 0.5)),
+            || {
+                pipeline(Counting(
+                    Arc::new(AtomicUsize::new(0)),
+                    "Euh, on se voit mardi, non, mercredi.",
+                ))
+            },
+            Recorder(delivered),
+            LostClips { directory: None },
+            no_journal(),
+            crate::feedback::NoFeedback,
+            |_: &Status| {},
+        );
+        // The next press counts once the machine is back at rest.
+        let text = || {
+            let text = inserted.recv_timeout(Duration::from_secs(5)).unwrap().0;
+            wait_for("the machine at rest", || {
+                let (reply, answer) = mpsc::channel();
+                controller.inputs.send(Input::Query(reply)).unwrap();
+                let status = answer.recv_timeout(Duration::from_secs(2)).unwrap();
+                status.state == State::Idle
+            });
+            text
+        };
+        dictate(&controller, 4);
+        assert_eq!(text(), "On se voit mercredi.");
+        // Switched off while the next one is being spoken: that one keeps it.
+        let start = Instant::now() + Duration::from_secs(10);
+        controller.send(Event::TriggerDown(start));
+        let off = Settings {
+            clean_text: false,
+            ..Settings::default()
+        };
+        controller.inputs.send(Input::Settings(off)).unwrap();
+        controller.send(Event::TriggerUp(start + Duration::from_secs(4)));
+        assert_eq!(text(), "On se voit mercredi.");
+        let next = start + Duration::from_secs(10);
+        controller.send(Event::TriggerDown(next));
+        controller.send(Event::TriggerUp(next + Duration::from_secs(4)));
+        assert_eq!(text(), "Euh, on se voit mardi, non, mercredi.");
+        controller.stop();
+    }
+
+    #[test]
+    fn a_dictation_of_hesitations_types_nothing_and_is_not_lost() {
+        let directory = temp_dir("controller-hesitations");
+        let done = transcribe_samples(
+            Some(&mut pipeline(Counting(Arc::new(AtomicUsize::new(0)), "Euh, euh.")).unwrap()),
+            &voiced(2.0),
+            &LostClips {
+                directory: Some(directory.clone()),
+            },
+        );
+        assert!(matches!(done.outcome, Outcome::Empty));
+        assert_eq!(done.event, Event::Transcribed(String::new()));
+        assert!(!directory.exists() || std::fs::read_dir(&directory).unwrap().next().is_none());
     }
 
     #[test]
@@ -2859,6 +2933,7 @@ mod tests {
             trigger: Source::Fn,
             is_typing_while_speaking: true,
             is_typed: false,
+            is_cleaning: true,
         };
         recorder
             .perform(Action::StartCapture, recording(Mode::Toggle), &jobs)
@@ -2913,6 +2988,7 @@ mod tests {
         jobs.send(Job::StartStream {
             types_live: true,
             is_typed: false,
+            is_cleaning: true,
         })
         .unwrap();
         // The first pass: one hypothesis, nothing committed yet.
