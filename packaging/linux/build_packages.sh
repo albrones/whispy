@@ -5,10 +5,11 @@
 #   whispy2_X.Y.Z_DEBARCH.deb         for Debian and Ubuntu
 #   SHA256SUMS-ARCH                   their hashes
 #
-# Run it on Debian 12, the oldest system supported (glibc 2.36): what is built
+# Run it on Ubuntu 24.04, the oldest system supported (glibc 2.39; the prebuilt
+# ONNX Runtime does not link on Debian 12 or Ubuntu 22.04): what is built
 # there runs on every newer one. The version is the one in
 # v2/whispy2/Cargo.toml. .github/workflows/packages.yml runs it in the
-# rust:1-bookworm image. WHISPY_BINARY=<path> packages an existing build.
+# ubuntu:24.04 image. WHISPY_BINARY=<path> packages an existing build.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -22,7 +23,7 @@ case "$ARCH" in
 esac
 
 if [ -z "${WHISPY_BINARY:-}" ]; then
-    # clang: GCC 12 cannot build whisper.cpp's ARM kernels.
+    # As the installer builds it (reinstall.sh).
     export CC="${CC:-clang}" CXX="${CXX:-clang++}"
     (cd v2 && cargo build --release --locked -p whispy2)
     WHISPY_BINARY="${CARGO_TARGET_DIR:-$ROOT/v2/target}/release/whispy2"
@@ -66,7 +67,7 @@ Version: $VERSION
 Architecture: $DEB_ARCH
 Maintainer: Whispy contributors <noreply@github.com>
 Installed-Size: $(du -sk "$DEB/usr" | cut -f1)
-Depends: libc6 (>= 2.36), libstdc++6 (>= 12), libgcc-s1, libasound2 | libasound2t64, libxkbcommon0, curl, git, libnotify-bin
+Depends: libc6 (>= 2.39), libstdc++6 (>= 14), libgcc-s1, libasound2 | libasound2t64, libxkbcommon0, curl, git, libnotify-bin
 Recommends: wl-clipboard, xclip
 Section: sound
 Priority: optional
@@ -82,5 +83,5 @@ dpkg-deb --root-owner-group --build "$DEB" "dist/whispy2_${VERSION}_$DEB_ARCH.de
 # The oldest system the binary runs on is a promise: hold it.
 NEEDS="$(objdump -T "$WHISPY_BINARY" | grep -o 'GLIBC_2\.[0-9]*' | sort -uV | tail -n 1)"
 echo "needs $NEEDS"
-[ "$(printf '%s\nGLIBC_2.36\n' "$NEEDS" | sort -V | tail -n 1)" = GLIBC_2.36 ] \
-    || { echo "[FAIL] the binary needs $NEEDS, more than Debian 12 has" >&2; exit 1; }
+[ "$(printf '%s\nGLIBC_2.39\n' "$NEEDS" | sort -V | tail -n 1)" = GLIBC_2.39 ] \
+    || { echo "[FAIL] the binary needs $NEEDS, more than Ubuntu 24.04 has" >&2; exit 1; }

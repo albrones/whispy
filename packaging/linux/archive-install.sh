@@ -23,7 +23,7 @@ missing="$(ldd "$HERE/bin/whispy2" 2>&1 | grep -E 'not found' || true)"
 if [ -n "$missing" ]; then
     echo "$missing" >&2
     case "$missing" in
-        *GLIBC*) die "This system is too old for the prebuilt Whispy (glibc 2.36 or newer). Build it instead: see the install page." ;;
+        *GLIBC*) die "This system is too old for the prebuilt Whispy (glibc 2.39 or newer): Ubuntu 24.04, Debian 13, or a current Fedora or Arch will do." ;;
         *) die "Libraries are missing. Debian/Ubuntu: sudo apt install libasound2 libxkbcommon0. Fedora: sudo dnf install alsa-lib libxkbcommon. Arch: sudo pacman -S alsa-lib libxkbcommon." ;;
     esac
 fi

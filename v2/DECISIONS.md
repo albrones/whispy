@@ -103,8 +103,9 @@ Changing one of these is a bench run (`cargo run --release --bin banc`,
   from the tag's `bootstrap.sh`; from the Linux archive, it takes the next
   archive; from a system package, it only shows the command: a rebuild would put
   a second Whispy in `~/.local`, hiding the package's. Spec: `v2-update`.
-- **Linux packages are built on Debian 12**: a binary runs on systems with the
-  same glibc or a newer one, so the oldest supported one builds. Spec:
+- **Linux packages are built on Ubuntu 24.04**: a binary runs on systems with
+  the same glibc or a newer one, so the oldest supported one builds. ONNX
+  Runtime 1.31 does not link on Debian 12 or Ubuntu 22.04. Spec:
   `v2-linux-install`.
 
 ## macOS pitfalls

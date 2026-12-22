@@ -38,8 +38,8 @@ to update.
 ### Linux, without building
 
 Each [release](https://github.com/albrones/whispy/releases/latest) carries
-prebuilt packages for x86_64 and arm64 (Debian 12, Ubuntu 24.04 or newer, or any
-distribution with glibc 2.36):
+prebuilt packages for x86_64 and arm64 (Debian 13, Ubuntu 24.04 or newer, or any
+distribution with glibc 2.39):
 
 ```bash
 sudo apt install ./whispy2_*.deb                                  # Debian, Ubuntu

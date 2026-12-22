@@ -321,7 +321,7 @@ it and keeps `~/.whispy` and `~/.config/whispy`. Checked end to end in a fresh
 container: `whispy2/linux-e2e/install.sh` (see below).
 
 **Packages:** `packaging/linux/build_packages.sh` makes the archive and the
-`.deb` in `dist/`, on Debian 12 (`.github/workflows/packages.yml` runs it for
+`.deb` in `dist/`, on Ubuntu 24.04 (`.github/workflows/packages.yml` runs it for
 x86_64 and arm64, installs the result on fresh machines, and `release.yml`
 attaches it to the release). A `channel` file in `share/whispy2/` tells the app
 how it was installed, hence how it updates (`src/update.rs`).

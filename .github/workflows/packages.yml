@@ -1,7 +1,7 @@
 name: Packages
 
 # The Linux archive and .deb (packaging/linux/build_packages.sh), x86_64 and
-# arm64, built on Debian 12 and installed on fresh machines. release.yml calls
+# arm64, built on Ubuntu 24.04 and installed on fresh machines. release.yml calls
 # it on every push to main and attaches the result to the version it publishes.
 on:
   pull_request:
@@ -42,9 +42,12 @@ jobs:
         run: python3 scripts/release.py
       - name: Build
         run: |
-          docker run --rm -v "$PWD":/src -w /src rust:1-bookworm bash -c '
+          docker run --rm -v "$PWD":/src -w /src ubuntu:24.04 bash -c '
             apt-get update -qq && apt-get install -y -qq --no-install-recommends \
-              cmake clang libclang-dev pkg-config libasound2-dev libxkbcommon-dev binutils >/dev/null
+              build-essential cmake clang libclang-dev pkg-config libasound2-dev libxkbcommon-dev \
+              curl ca-certificates git >/dev/null
+            curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            . "$HOME/.cargo/env"
             git config --global --add safe.directory /src
             packaging/linux/build_packages.sh'
           ls -l dist
@@ -60,7 +63,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { image: "debian:12", kind: deb, arch: x86_64, runner: ubuntu-latest }
+          - { image: "debian:13", kind: deb, arch: x86_64, runner: ubuntu-latest }
           - { image: "ubuntu:24.04", kind: deb, arch: x86_64, runner: ubuntu-latest }
           - { image: "ubuntu:26.04", kind: deb, arch: aarch64, runner: ubuntu-24.04-arm }
           - { image: "fedora:latest", kind: archive, arch: x86_64, runner: ubuntu-latest }
