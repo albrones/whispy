@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.8.11] — 2026-12-22
+
+### Fixes
+
+- **v2:** a new install downloads its speech model again (#123)
+
 ## [2.8.10] — 2026-12-19
 
 ### Fixes
