@@ -2946,7 +2946,7 @@ mod tests {
         wait_for("no caption with the typed sentence", || {
             cues.lock().unwrap().iter().any(|cue| {
                 matches!(cue, Cue::Caption(caption)
-                    if caption.committed == "Hello." && caption.provisional == "there")
+                    if caption.committed == "Hello." && caption.provisional == "There")
             })
         });
         let captions: Vec<Caption> = cues
@@ -3007,7 +3007,7 @@ mod tests {
             wait_for("no caption while recording", || {
                 cues.lock().unwrap().iter().any(|cue| {
                     matches!(cue, Cue::Caption(caption)
-                        if caption.committed == "Hello." && caption.provisional == "there")
+                        if caption.committed == "Hello." && caption.provisional == "There")
                 })
             });
             assert!(

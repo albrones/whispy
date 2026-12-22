@@ -1,7 +1,7 @@
 //! The X11 tray icon (StatusNotifierItem): the state at a glance (a grey ring
 //! at rest, a red dot while listening), the status line, the update row
 //! (grey « Whispy X.Y.Z · up to date », or « Update available (X.Y.Z) »),
-//! « Clean up the text », « Language: … » and Quit. Every label is drawn in the language in force when the host
+//! « Clean up the text », « Emojis to dictate », « Language: … » and Quit. Every label is drawn in the language in force when the host
 //! asks for the menu, so a language choice shows at once.
 //!
 //! V1's rule holds: an icon is decoration and must never stop dictation. When
@@ -19,7 +19,7 @@ use crate::controller::{Input, Status};
 use crate::i18n::{self, fill, tr, Language, Text};
 use crate::log;
 use crate::menu_logic::change_for;
-use crate::menu_model::MenuAction;
+use crate::menu_model::{emoji_lines, MenuAction};
 use crate::settings::{self, Settings};
 use crate::update::{Row, Updater};
 
@@ -187,6 +187,25 @@ impl ksni::Tray for WhispyTray {
         );
         items.push(
             SubMenu {
+                label: tr(Text::MenuEmojis).into(),
+                submenu: emoji_lines(self.settings.clean_text)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(at, label)| {
+                        StandardItem {
+                            label,
+                            enabled: at > 0,
+                            ..Default::default()
+                        }
+                        .into()
+                    })
+                    .collect(),
+                ..Default::default()
+            }
+            .into(),
+        );
+        items.push(
+            SubMenu {
                 label: fill(
                     Text::MenuLanguage,
                     &[("language", self.settings.language.label())],
@@ -317,6 +336,7 @@ mod tests {
                 "Ready \u{2014} hold the trigger key to dictate",
                 "Whispy 2.4.0",
                 "Clean up the text",
+                "Emojis to dictate",
                 "Interface language: System",
                 "Quit"
             ]
@@ -341,7 +361,7 @@ mod tests {
         tray.update = current.row();
         assert_eq!(labels(&tray)[1], "Whispy 2.6.0 \u{b7} up to date");
         assert!(!tray.update.enabled);
-        if let MenuItem::Standard(quit_item) = &menu[5] {
+        if let MenuItem::Standard(quit_item) = &menu[6] {
             (quit_item.activate)(&mut tray);
         }
         assert!(quitted.try_recv().is_ok());
@@ -364,7 +384,7 @@ mod tests {
         );
         tray.status = ready();
         let menu = ksni::Tray::menu(&tray);
-        let MenuItem::SubMenu(language) = &menu[4] else {
+        let MenuItem::SubMenu(language) = &menu[5] else {
             panic!("the language item is a submenu")
         };
         let MenuItem::RadioGroup(choices) = &language.submenu[0] else {
@@ -381,6 +401,7 @@ mod tests {
                 "Pr\u{ea}t \u{2014} maintenez la touche de dict\u{e9}e pour dicter",
                 "Whispy 2.4.0",
                 "Nettoyer le texte",
+                "Émojis à dicter",
                 "Langue de l'interface : Fran\u{e7}ais",
                 "Quitter"
             ]
@@ -435,6 +456,7 @@ mod tests {
                 "Ready \u{2014} hold the trigger key to dictate",
                 "Update available (2.5.0)",
                 "Clean up the text",
+                "Emojis to dictate",
                 "Interface language: System",
                 "Quit"
             ]

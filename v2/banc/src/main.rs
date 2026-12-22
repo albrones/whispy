@@ -6,6 +6,7 @@
 
 mod cleaning;
 mod corpus;
+mod emojis;
 mod labelled;
 mod measure;
 mod memory;
@@ -41,6 +42,11 @@ fn main() -> ExitCode {
         Some("--pipeline") => pipeline_files(&args[1..]),
         Some("--streaming") => streaming::run(),
         Some("--cleaning") => in_work_dir(cleaning::run),
+        Some("--emojis") => in_work_dir(|dir| {
+            let call = args[1..].iter().find(|arg| *arg != "--all");
+            let is_all = args.iter().any(|arg| arg == "--all");
+            emojis::run(dir, call.map_or("émoji", String::as_str), is_all)
+        }),
         Some("--streaming-memory-probe") => streaming::memory_probe(),
         Some("--help") | Some("-h") => {
             println!("{}", usage());
@@ -58,7 +64,7 @@ fn usage() -> &'static str {
     "usage: banc [--skip-v1]\n       banc --labelled [dir]   (criterion 3 on your labelled clips, default ~/.whispy/bench)\n       banc --trial [--since YYYY-MM-DD] [--journal PATH] [--v1-log-dir DIR]   (the trial report, default ~/.whispy/v2/dictations.jsonl and $HOME)
        banc --transcribe <parakeet|whisper> <raw|gated|louder|padded> <clip.wav>...
        banc --pipeline [--noise <amplitude> --seed <n>] <clip.wav>...   (the app's default pipeline, fallback and numbers in digits included: file, seconds, engine, text; --noise adds a seeded uniform noise to every clip, for the noisy passes of v2/bench/experiments/local-dictation/noisy_runs.sh)
-       banc --streaming   (type while speaking: one block vs pieces cut at pauses vs the rolling Streamer, on the references and your labelled clips; commit delay, stop latency, pass cost; 180 s memory)\n       banc --cleaning   (the words the cleaning of hesitations, corrections and emojis takes from the references and your labelled clips, and its time)\n\n\
+       banc --streaming   (type while speaking: one block vs pieces cut at pauses vs the rolling Streamer, on the references and your labelled clips; commit delay, stop latency, pass cost; 180 s memory)\n       banc --cleaning   (the words the cleaning of hesitations, corrections and emojis takes from the references and your labelled clips, and its time)\n       banc --emojis [--all] [émoji|smiley]   (every emoji said by macOS's French voices, streamed: how often it is written, whether it goes back to words, how long it takes)\n\n\
      Env: WHISPY_LOST_DIR (default ~/.whispy/lost), WHISPY_LABELLED_DIR (default ~/.whispy/bench), WHISPY_V1_PYTHON (default <repo>/.venv/bin/python),\n     \
      WHISPY_PARAKEET_DIR, WHISPY_WHISPER_MODEL (default: the files V1 and Jarvis already downloaded)."
 }

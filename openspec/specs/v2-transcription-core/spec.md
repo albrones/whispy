@@ -221,6 +221,12 @@ _Tier: unit — `whispy-core` `clean`._
 
 _Tier: unit — `whispy-core` `clean`._
 
+#### Scenario: « émoji » misheard
+- **WHEN** the engine writes « Et Mogi soleil », or « et mon soleil » where « émoji soleil » is nearly as likely in the sound
+- **THEN** the emoji SHALL be written, while « et moi j'ai validé » and « et mon cœur bat », clearly said, SHALL be unchanged
+
+_Tier: unit — `whispy-core` `clean`, `second_look`; bench — `banc --emojis`._
+
 #### Scenario: The reference clips lose no word
 - **WHEN** `banc --cleaning` runs
 - **THEN** it SHALL count the words the cleaning takes from the reference transcripts and time it, and exit 1 when a word is lost or a cleaning takes 10 ms
@@ -235,6 +241,15 @@ While a dictation is typed while spoken, a word the next ones may still change (
 - **THEN** each text typed SHALL start with the one before, and the last SHALL equal the block
 
 _Tier: unit — `whispy-core` `clean` (`what_is_stable_is_the_start_of_the_whole`), `stream` (`a_dictation_cleaned_live_reads_as_in_one_block`)._
+
+### Requirement: An emoji shown stays shown
+While a dictation is under way, an emoji SHALL be shown once nothing can go on with its name (« cœur », then « brisé »), SHALL then be typed at once with the words before it that two passes agree on, and SHALL NOT go back to words in the caption, whatever the next passes hear there.
+
+#### Scenario: The hearing changes from pass to pass
+- **WHEN** one pass hears « émoji soleil » and the next ones « et manger soleil » in the same audio
+- **THEN** the caption SHALL keep the emoji, and the text typed SHALL hold it
+
+_Tier: unit — `whispy-core` `stream` (`an_emoji_shown_never_goes_back_to_words_when_the_hearing_changes`); bench — `banc --emojis`._
 
 ### Requirement: The user's corrections are made last
 V2 SHALL replace each heard version of the user's dictionary by its written version in every dictation, after the cleaning and the numbers, and SHALL NOT change a written version afterwards. A heard version SHALL match whole words only, whatever its case and the shape of its apostrophes; a hyphen or a dot between two letters holds a word together, an elided article (« l' ») and an English « 's » do not. Where two entries overlap, the longest SHALL win. V2 SHALL NOT add an entry by itself, and no log line SHALL hold one.

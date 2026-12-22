@@ -12,6 +12,7 @@ use ort::session::Session;
 use ort::value::Tensor;
 
 use crate::mel::{MelExtractor, MEL_BINS};
+use crate::second_look::{self, Emitted, Reading, Spellings, States, Step, WordStart};
 use crate::{Error, Transcriber, Word};
 
 const MAX_TOKENS_PER_STEP: usize = 10;
@@ -25,20 +26,13 @@ pub const FRAME_S: f32 = 0.25;
 /// One encoder frame: 8 mel hops of 10 ms (the encoder subsamples by 8).
 const ENCODER_FRAME_S: f32 = 0.08;
 
-/// A token the decoder emitted, with the encoder frame it was emitted at and
-/// the duration (in frames) the TDT head predicted for it.
-struct Emitted {
-    token: usize,
-    frame: usize,
-    duration: usize,
-}
-
 pub struct Parakeet {
     encoder: Session,
     decoder_joint: Session,
     mel: MelExtractor,
     vocabulary: Vec<String>,
     blank: usize,
+    spellings: Spellings,
     state_shapes: [Vec<i64>; 2],
 }
 
@@ -52,12 +46,14 @@ impl Parakeet {
             state_shape(&decoder_joint, "input_states_1")?,
             state_shape(&decoder_joint, "input_states_2")?,
         ];
+        let spellings = Spellings::new(&vocabulary, blank);
         Ok(Parakeet {
             encoder,
             decoder_joint,
             mel: MelExtractor::new(),
             vocabulary,
             blank,
+            spellings,
             state_shapes,
         })
     }
@@ -86,19 +82,14 @@ impl Parakeet {
             .collect())
     }
 
-    fn zero_states(&self) -> [Vec<f32>; 2] {
+    fn zero_states(&self) -> States {
         self.state_shapes
             .clone()
             .map(|shape| vec![0.0; shape.iter().product::<i64>() as usize])
     }
 
-    /// One decoder+joint step: (token logits, duration index, next states).
-    fn step(
-        &mut self,
-        previous: usize,
-        frame: &[f32],
-        states: &[Vec<f32>; 2],
-    ) -> Result<(usize, usize, [Vec<f32>; 2]), Error> {
+    /// One decoder+joint step.
+    fn step(&mut self, previous: usize, frame: &[f32], states: &States) -> Result<Step, Error> {
         let inputs = ort::inputs![
             "encoder_outputs" => Tensor::from_array(([1usize, frame.len(), 1], frame.to_vec()))?,
             "targets" => Tensor::from_array(([1usize, 1], vec![previous as i32]))?,
@@ -115,27 +106,41 @@ impl Parakeet {
                 logits.len()
             )));
         }
-        let token = argmax(&logits[..vocabulary_size]);
-        let duration = if logits.len() > vocabulary_size {
-            argmax(&logits[vocabulary_size..])
-        } else {
-            0
-        };
+        let (tokens, durations) = logits.split_at(vocabulary_size);
         let (_, state_1) = outputs["output_states_1"].try_extract_tensor::<f32>()?;
         let (_, state_2) = outputs["output_states_2"].try_extract_tensor::<f32>()?;
-        Ok((token, duration, [state_1.to_vec(), state_2.to_vec()]))
+        Ok(Step {
+            scores: log_softmax(tokens),
+            duration: if durations.is_empty() {
+                0
+            } else {
+                argmax(durations)
+            },
+            states: [state_1.to_vec(), state_2.to_vec()],
+        })
     }
 
-    fn decode(&mut self, frames: &[Vec<f32>]) -> Result<Vec<Emitted>, Error> {
+    /// Greedy decoding, and how likely each step was.
+    fn read(&mut self, frames: &[Vec<f32>]) -> Result<Reading, Error> {
         let mut states = self.zero_states();
-        let mut tokens: Vec<Emitted> = Vec::new();
+        let mut reading = Reading::default();
         let (mut t, mut emitted) = (0, 0);
         while t < frames.len() {
-            let previous = tokens.last().map_or(self.blank, |last| last.token);
-            let (token, duration, next_states) = self.step(previous, &frames[t], &states)?;
+            let previous = reading.tokens.last().map_or(self.blank, |last| last.token);
+            let step = self.step(previous, &frames[t], &states)?;
+            let (token, duration) = (argmax(&step.scores), step.duration);
+            reading.path.push((t, step.scores[token]));
             if token != self.blank {
-                states = next_states;
-                tokens.push(Emitted {
+                let before = std::mem::replace(&mut states, step.states);
+                if self.vocabulary[token].starts_with(' ') {
+                    reading.starts.push(WordStart {
+                        index: reading.tokens.len(),
+                        frame: t,
+                        previous,
+                        states: before,
+                    });
+                }
+                reading.tokens.push(Emitted {
                     token,
                     frame: t,
                     duration,
@@ -150,7 +155,18 @@ impl Parakeet {
                 emitted = 0;
             }
         }
-        Ok(tokens)
+        Ok(reading)
+    }
+
+    fn decode(&mut self, frames: &[Vec<f32>]) -> Result<Vec<Emitted>, Error> {
+        let reading = self.read(frames)?;
+        let spellings = std::mem::take(&mut self.spellings);
+        let tokens =
+            second_look::with_emojis(reading, frames.len(), &spellings, |previous, t, states| {
+                self.step(previous, &frames[t], states)
+            });
+        self.spellings = spellings;
+        tokens
     }
 
     /// The one inference path: `samples` framed in silence, encoded, decoded.
@@ -322,6 +338,13 @@ fn read_vocabulary(path: &Path) -> Result<(Vec<String>, usize), Error> {
         .position(|token| token == "<blk>")
         .ok_or_else(|| Error::Inference(format!("{} has no <blk> token", path.display())))?;
     Ok((vocabulary, blank))
+}
+
+fn log_softmax(logits: &[f32]) -> Vec<f32> {
+    let highest = logits.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    let sum: f32 = logits.iter().map(|v| (v - highest).exp()).sum();
+    let shift = highest + sum.ln();
+    logits.iter().map(|v| v - shift).collect()
 }
 
 fn argmax(values: &[f32]) -> usize {

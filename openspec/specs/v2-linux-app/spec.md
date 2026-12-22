@@ -54,7 +54,7 @@ _Tier: e2e — `whispy2/linux-e2e/desktops.sh` (both compositors, headless); man
 _Tier: unit — controller (`a_desktop_that_lets_nothing_type_gets_the_whole_text_once_on_the_clipboard`); `linux::inserter` (`a_text_that_cannot_be_typed_is_copied_and_said`)._
 
 ### Requirement: The X11 tray icon shows the state and offers Quit
-Under X11, `whispy2` SHALL show a StatusNotifierItem icon: a grey ring at rest, a red dot while listening; its menu SHALL show the status line, a « Clean up the text » check mark (see `v2-settings`) and a Quit item that ends Whispy and removes its socket. If the icon cannot start, Whispy SHALL log why, post one notification « Tray icon unavailable », and keep running.
+Under X11, `whispy2` SHALL show a StatusNotifierItem icon: a grey ring at rest, a red dot while listening; its menu SHALL show the status line, a « Clean up the text » check mark (see `v2-settings`), the « Emojis to dictate » submenu (see `v2-menu-bar-app`) and a Quit item that ends Whispy and removes its socket. If the icon cannot start, Whispy SHALL log why, post one notification « Tray icon unavailable », and keep running.
 
 #### Scenario: Icon, menu and Quit
 - **WHEN** a panel hosts status icons and Right Ctrl is held, then Quit is clicked

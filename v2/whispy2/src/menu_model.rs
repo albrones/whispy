@@ -7,6 +7,7 @@
 //! and alert texts, all ported verbatim from `src/whispy/ui/menu_bar.py`. Every text is drawn through [`crate::i18n`],
 //! in the language in force when the menu is built.
 
+use whispy_core::clean::EMOJIS;
 use whispy_core::Dictionary;
 
 use crate::i18n::{fill, tr, Language, Text};
@@ -159,6 +160,7 @@ pub fn build(input: &MenuInput) -> Vec<MenuRow> {
             input.can_correct,
         ),
         dictionary_row(&input.dictionary),
+        emojis_row(input.clean_text),
         separator(),
         MenuRow::new(
             RowKind::Section,
@@ -290,6 +292,34 @@ fn dictionary_row(dictionary: &Dictionary) -> MenuRow {
     MenuRow::new(
         RowKind::Submenu { items },
         Title::plain(tr(Text::MenuDictionary)),
+        true,
+    )
+}
+
+/// What « Emojis to dictate » lists: how to say one, then each emoji and the
+/// name to say (French whatever the interface's language, as it is dictated).
+pub fn emoji_lines(is_cleaning: bool) -> Vec<String> {
+    let how = tr(if is_cleaning {
+        Text::MenuEmojisHow
+    } else {
+        Text::MenuEmojisOff
+    });
+    std::iter::once(how.to_string())
+        .chain(EMOJIS.iter().map(|(e, names)| format!("{e}  {}", names[0])))
+        .collect()
+}
+
+/// « Emojis to dictate »: a list to read. Its names are enabled, though a
+/// click does nothing: macOS draws a disabled emoji too pale to recognise.
+fn emojis_row(is_cleaning: bool) -> MenuRow {
+    let items = emoji_lines(is_cleaning)
+        .into_iter()
+        .enumerate()
+        .map(|(at, line)| MenuRow::new(RowKind::Status, Title::plain(line), at > 0))
+        .collect();
+    MenuRow::new(
+        RowKind::Submenu { items },
+        Title::plain(tr(Text::MenuEmojis)),
         true,
     )
 }
@@ -560,6 +590,7 @@ mod tests {
                 "",
                 "Correct this word\u{2026}",
                 "My dictionary",
+                "Emojis to dictate",
                 "",
                 "SETTINGS",
                 "Copy to clipboard   ✓",
@@ -575,17 +606,17 @@ mod tests {
             ]
         );
         assert_eq!(rows[2].kind, RowKind::PermissionWarning { visible: false });
-        assert!(!rows[0].enabled && !rows[1].enabled && !rows[7].enabled);
-        assert!(!rows[15].enabled, "the version line is grey");
+        assert!(!rows[0].enabled && !rows[1].enabled && !rows[8].enabled);
+        assert!(!rows[16].enabled, "the version line is grey");
         assert_eq!(
-            rows[10].kind,
+            rows[11].kind,
             RowKind::Toggle {
                 action: MenuAction::ToggleTypeWhileSpeaking,
                 checked: true
             }
         );
         assert_eq!(
-            rows[17].kind,
+            rows[18].kind,
             RowKind::Action {
                 action: MenuAction::Quit,
                 key_equivalent: Some("q")
@@ -597,7 +628,7 @@ mod tests {
     fn the_language_submenu_offers_system_french_english_and_checks_the_setting() {
         let mut input = idle_input();
         input.language = Language::English;
-        let row = &build(&input)[13];
+        let row = &build(&input)[14];
         assert_eq!(row.title.text, "Interface language: English");
         let RowKind::Submenu { items } = &row.kind else {
             panic!("not a submenu")
@@ -639,6 +670,7 @@ mod tests {
                 "",
                 "Corriger ce mot\u{2026}",
                 "Mon dictionnaire",
+                "Émojis à dicter",
                 "",
                 "RÉGLAGES",
                 "Copier dans le presse-papiers   ✓",
@@ -654,7 +686,7 @@ mod tests {
                 "Quitter",
             ]
         );
-        let RowKind::Submenu { items } = &rows[13].kind else {
+        let RowKind::Submenu { items } = &rows[14].kind else {
             panic!("not a submenu")
         };
         let languages: Vec<&str> = items.iter().map(|r| r.title.text.as_str()).collect();
@@ -665,7 +697,7 @@ mod tests {
         );
         // Choosing English redraws the same menu in English, without a restart.
         set(Lang::En);
-        assert_eq!(build(&input)[17].title.text, "Restart");
+        assert_eq!(build(&input)[18].title.text, "Restart");
     }
 
     #[test]
@@ -701,6 +733,39 @@ mod tests {
     }
 
     #[test]
+    fn the_menu_says_how_to_dictate_every_emoji() {
+        let mut input = idle_input();
+        let list = |input: &MenuInput| {
+            let row = build(input).swap_remove(6);
+            assert_eq!(row.title.text, "Emojis to dictate");
+            let RowKind::Submenu { items } = row.kind else {
+                panic!("not a submenu")
+            };
+            items
+        };
+        let items = list(&input);
+        assert_eq!(
+            items[0].title.text,
+            "Say « émoji », then a name, in French:"
+        );
+        assert!(!items[0].enabled && items[1].enabled);
+        assert_eq!(items[1].title.text, "😉  clin d'œil");
+        assert_eq!(items.len(), 1 + EMOJIS.len());
+        // Every name listed writes its emoji.
+        for item in &items[1..] {
+            let (emoji, name) = item.title.text.split_once("  ").unwrap();
+            let said = format!("Merci, émoji {name}.");
+            let written = whispy_core::clean::clean(&said);
+            assert!(written.contains(emoji), "{said} -> {written}");
+        }
+        input.clean_text = false;
+        assert_eq!(
+            list(&input)[0].title.text,
+            "Tick « Clean up the text » to dictate them"
+        );
+    }
+
+    #[test]
     fn no_word_is_corrected_while_a_dictation_is_under_way() {
         let mut input = idle_input();
         assert!(build(&input)[4].enabled);
@@ -710,7 +775,7 @@ mod tests {
 
     #[test]
     fn trigger_submenu_checks_the_active_preset() {
-        let RowKind::Submenu { items } = &build(&idle_input())[12].kind else {
+        let RowKind::Submenu { items } = &build(&idle_input())[13].kind else {
             panic!("not a submenu")
         };
         let titles: Vec<&str> = items.iter().map(|r| r.title.text.as_str()).collect();
@@ -752,21 +817,21 @@ mod tests {
         i.login = LoginRow::Unavailable;
         let rows = build(&i);
         assert_eq!(
-            rows[14].title.text,
+            rows[15].title.text,
             "Start at login (needs the installed app)"
         );
-        assert!(!rows[14].enabled);
+        assert!(!rows[15].enabled);
         i.login = LoginRow::On;
-        assert_eq!(build(&i)[14].title.text, "Start at login   ✓");
+        assert_eq!(build(&i)[15].title.text, "Start at login   ✓");
         i.login = LoginRow::Off;
-        assert_eq!(build(&i)[14].title.text, "Start at login");
+        assert_eq!(build(&i)[15].title.text, "Start at login");
     }
 
     #[test]
     fn type_while_speaking_row_follows_the_setting() {
         let mut i = idle_input();
         i.type_while_speaking = false;
-        let row = &build(&i)[10];
+        let row = &build(&i)[11];
         assert_eq!(row.title.text, "Type while speaking");
         assert_eq!(
             row.kind,
@@ -781,7 +846,7 @@ mod tests {
     fn clean_text_row_follows_the_setting() {
         let mut i = idle_input();
         i.clean_text = false;
-        let row = &build(&i)[11];
+        let row = &build(&i)[12];
         assert_eq!(row.title.text, "Clean up the text");
         assert_eq!(
             row.kind,
