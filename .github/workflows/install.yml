@@ -53,7 +53,19 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      # The certificate the installer makes, in a keychain that may sign without
+      # asking: on a user's Mac, macOS can ask for the login password here.
+      - name: A signing keychain
+        run: |
+          keychain="$HOME/Library/Keychains/ci.keychain-db"
+          security create-keychain -p ci "$keychain"
+          security set-keychain-settings "$keychain"
+          security unlock-keychain -p ci "$keychain"
+          security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
+          WHISPY_SIGNING_KEYCHAIN="$keychain" packaging/macos-v2/create_signing_cert.sh
+          security set-key-partition-list -S apple-tool:,apple: -s -k ci "$keychain" >/dev/null
       - name: Install
+        timeout-minutes: 20
         run: |
           git switch -c fresh
           cat scripts/bootstrap.sh | WHISPY_REPO="$GITHUB_WORKSPACE" WHISPY_REF=fresh bash
@@ -64,6 +76,7 @@ jobs:
           cat scripts/bootstrap.sh | WHISPY_REPO="$GITHUB_WORKSPACE" WHISPY_REF=fresh bash | grep "is up to date"
           cat scripts/bootstrap.sh | bash -s -- --uninstall
           test ! -e "/Applications/Whispy V2.app"
+        timeout-minutes: 5
       - name: The app's log
         if: failure()
         run: tail -50 ~/.whispy/v2/whispy2.log || true
