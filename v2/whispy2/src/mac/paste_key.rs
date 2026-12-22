@@ -6,7 +6,7 @@
 //! The layout is read with Text Input Sources, which macOS only answers on the
 //! main thread: [`watch`] reads it at launch and again each time the user
 //! switches input source, and the inserter, on the worker thread, only reads
-//! the key kept in [`key`].
+//! the key kept in [`key`]. The « c » of ⌘C ([`copy_key`]) is found the same way.
 
 use std::ffi::c_void;
 use std::ptr::NonNull;
@@ -28,6 +28,8 @@ use crate::log;
 /// kVK_ANSI_V: the key while no layout has been read, or when the layout has
 /// no « v » (a layout without Unicode data, a non-Latin one).
 const ANSI_V: CGKeyCode = 9;
+/// kVK_ANSI_C, for ⌘C in the same cases.
+const ANSI_C: CGKeyCode = 8;
 /// The virtual key codes of a Mac keyboard.
 const KEY_CODES: std::ops::Range<CGKeyCode> = 0..128;
 
@@ -35,10 +37,16 @@ const KEY_CODES: std::ops::Range<CGKeyCode> = 0..128;
 const INPUT_SOURCE_CHANGED: &str = "com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged";
 
 static KEY: AtomicU16 = AtomicU16::new(ANSI_V);
+static COPY_KEY: AtomicU16 = AtomicU16::new(ANSI_C);
 
 /// The key to press with ⌘ to paste in the layout in use.
 pub fn key() -> CGKeyCode {
     KEY.load(Ordering::Relaxed)
+}
+
+/// The key to press with ⌘ to copy in the layout in use.
+pub fn copy_key() -> CGKeyCode {
+    COPY_KEY.load(Ordering::Relaxed)
 }
 
 #[link(name = "Carbon", kind = "framework")]
@@ -94,14 +102,15 @@ pub fn watch(_mtm: MainThreadMarker) {
 }
 
 fn refresh() {
-    let key = current_layout_key().unwrap_or(ANSI_V);
+    COPY_KEY.store(current_layout_key('c').unwrap_or(ANSI_C), Ordering::Relaxed);
+    let key = current_layout_key('v').unwrap_or(ANSI_V);
     if KEY.swap(key, Ordering::Relaxed) != key {
         log::line(&format!("paste key: {key}"));
     }
 }
 
-/// The key that gives « v » with ⌘ in the current layout. Main thread only.
-fn current_layout_key() -> Option<CGKeyCode> {
+/// The key that gives `wanted` with ⌘ in the current layout. Main thread only.
+fn current_layout_key(wanted: char) -> Option<CGKeyCode> {
     // SAFETY: Text Input Sources calls on the main thread; the copied source
     // is released below, the property follows the get rule.
     unsafe {
@@ -112,7 +121,7 @@ fn current_layout_key() -> Option<CGKeyCode> {
         let data = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData);
         let key = (!data.is_null())
             .then(|| CFData::wrap_under_get_rule(data as CFDataRef))
-            .and_then(|data| key_for(data.bytes(), 'v'));
+            .and_then(|data| key_for(data.bytes(), wanted));
         CFRelease(source);
         key
     }

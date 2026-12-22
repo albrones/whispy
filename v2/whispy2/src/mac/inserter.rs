@@ -117,22 +117,30 @@ impl<P: Pasteboard + Send> Inserter for PasteInserter<P> {
     }
 }
 
-/// Presses ⌘V in the frontmost app: key down and up on V, from a private
-/// source with the Command flag alone, so a key the user still holds (Right
-/// Option, the toggle's stop) does not join in.
+/// Presses ⌘V in the frontmost app.
 fn paste() -> Result<(), InsertError> {
-    // SAFETY: plain CoreGraphics query without arguments (macOS 10.15+).
-    if !unsafe { CGPreflightPostEventAccess() } {
+    if !may_press_keys() {
         return Err(accessibility_refused(
             Text::AlertAccessibilityRefusedPaste,
             tr(Text::InsertPostingRefused),
         ));
     }
-    let source = CGEventSource::new(CGEventSourceStateID::Private)
-        .map_err(|()| tr(Text::InsertPasteFailed).to_string())?;
+    press_command(paste_key::key()).map_err(|()| tr(Text::InsertPasteFailed).to_string().into())
+}
+
+/// Whether macOS lets Whispy press keys (Accessibility).
+pub(super) fn may_press_keys() -> bool {
+    // SAFETY: plain CoreGraphics query without arguments (macOS 10.15+).
+    unsafe { CGPreflightPostEventAccess() }
+}
+
+/// Presses `key` with ⌘ in the frontmost app: down and up, from a private
+/// source with the Command flag alone, so a key the user still holds (Right
+/// Option, the toggle's stop) does not join in.
+pub(super) fn press_command(key: CGKeyCode) -> Result<(), ()> {
+    let source = CGEventSource::new(CGEventSourceStateID::Private)?;
     for is_down in [true, false] {
-        let event = CGEvent::new_keyboard_event(source.clone(), paste_key::key(), is_down)
-            .map_err(|()| tr(Text::InsertPasteFailed).to_string())?;
+        let event = CGEvent::new_keyboard_event(source.clone(), key, is_down)?;
         event.set_flags(CGEventFlags::CGEventFlagCommand);
         event.post(CGEventTapLocation::HID);
     }
@@ -146,8 +154,7 @@ fn type_text(text: &str) -> Result<(), InsertError> {
     if text.is_empty() {
         return Ok(());
     }
-    // SAFETY: plain CoreGraphics query without arguments (macOS 10.15+).
-    if !unsafe { CGPreflightPostEventAccess() } {
+    if !may_press_keys() {
         return Err(accessibility_refused(
             Text::AlertAccessibilityRefusedTyping,
             tr(Text::InsertPostingRefused),

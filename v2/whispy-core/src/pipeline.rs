@@ -2,6 +2,7 @@
 
 use crate::audio::{self, LOUDNESS_TARGET_RMS, SILENCE_RMS_THRESHOLD};
 use crate::clean;
+use crate::dictionary::Dictionary;
 use crate::itn;
 use crate::lazy::{Lazy, FALLBACK_IDLE};
 use crate::parakeet::Parakeet;
@@ -128,6 +129,7 @@ pub struct Pipeline {
     fallback: Option<Box<dyn Transcriber>>,
     strategy: Strategy,
     is_cleaning: bool,
+    dictionary: Dictionary,
 }
 
 impl Pipeline {
@@ -141,6 +143,7 @@ impl Pipeline {
             fallback,
             strategy,
             is_cleaning: true,
+            dictionary: Dictionary::default(),
         }
     }
 
@@ -148,6 +151,12 @@ impl Pipeline {
     /// until told otherwise.
     pub fn set_cleaning(&mut self, is_cleaning: bool) {
         self.is_cleaning = is_cleaning;
+    }
+
+    /// The user's corrections [`Pipeline::transcribe`] makes; none until told
+    /// otherwise.
+    pub fn set_dictionary(&mut self, dictionary: Dictionary) {
+        self.dictionary = dictionary;
     }
 
     /// The primary engine's name, for the journal of a dictation whose text came
@@ -174,10 +183,11 @@ impl Pipeline {
     /// Text for a whole dictation (16 kHz mono). Long audio is split into
     /// pieces of at most `MAX_PIECE_S`, so memory stays bounded.
     /// Hesitations, corrections and emojis are cleaned ([`crate::clean`], see
-    /// [`Pipeline::set_cleaning`]), numbers come out in digits ([`crate::itn`]).
+    /// [`Pipeline::set_cleaning`]), numbers come out in digits ([`crate::itn`]),
+    /// then the user's corrections are made ([`crate::dictionary`]).
     pub fn transcribe(&mut self, samples: &[f32]) -> Result<Transcript, Error> {
         let mut transcript = self.transcribe_raw(samples)?;
-        transcript.text = written(&transcript.text, self.is_cleaning);
+        transcript.text = written(&transcript.text, self.is_cleaning, &self.dictionary);
         Ok(transcript)
     }
 
@@ -245,13 +255,14 @@ impl Pipeline {
     }
 }
 
-/// What the engine heard as it is written: cleaned, then numbers in digits.
-pub(crate) fn written(text: &str, is_cleaning: bool) -> String {
-    if is_cleaning {
+/// What the engine heard as it is written: cleaned, then numbers in digits,
+/// then the user's corrections, last so that nothing touches them.
+pub(crate) fn written(text: &str, is_cleaning: bool, dictionary: &Dictionary) -> String {
+    dictionary.apply(&if is_cleaning {
         itn::normalize(&clean::clean(text))
     } else {
         itn::normalize(text)
-    }
+    })
 }
 
 /// An answer without a single letter or digit is no answer: Parakeet returns
@@ -338,6 +349,27 @@ mod tests {
         assert_eq!(
             pipeline.transcribe_raw(&clip).unwrap().text,
             "Euh, il en faut trois, non, quatre."
+        );
+    }
+
+    #[test]
+    fn the_users_corrections_are_made_last() {
+        let (engine, _) = scripted("Euh, cloud code à quatorze heures.");
+        let mut pipeline = Pipeline::new(engine, None, Strategy::Raw);
+        let mut dictionary = Dictionary::default();
+        dictionary.add("cloud code", "Claude Code");
+        // What the user saw is what the numbers became, and « euh » is theirs to write.
+        dictionary.add("14 heures", "euh, quatorze heures");
+        pipeline.set_dictionary(dictionary);
+        let clip = [0.0; 16_000];
+        assert_eq!(
+            pipeline.transcribe(&clip).unwrap().text,
+            "Claude Code à euh, quatorze heures."
+        );
+        pipeline.set_dictionary(Dictionary::default());
+        assert_eq!(
+            pipeline.transcribe(&clip).unwrap().text,
+            "Cloud code à 14 heures."
         );
     }
 

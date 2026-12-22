@@ -3,6 +3,8 @@
 
 pub mod app;
 pub mod clipboard;
+pub mod correction_window;
+pub mod desktop;
 pub mod inserter;
 pub mod login_item;
 pub mod menu_bar;

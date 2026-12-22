@@ -254,8 +254,12 @@ pub fn save_key(path: &Path, key: &str, value: Json) -> Result<(), String> {
         Some((_, slot)) => *slot = value,
         None => fields.push((key.to_string(), value)),
     }
-    let text = Json::Object(fields).to_pretty_string();
+    write_json(path, &Json::Object(fields))
+}
 
+/// Writes `value` to `path` (`….json`) for its owner only, whole or not at all.
+pub(crate) fn write_json(path: &Path, value: &Json) -> Result<(), String> {
+    let text = value.to_pretty_string();
     let directory = path.parent().unwrap_or(Path::new("."));
     fs::create_dir_all(directory)
         .map_err(|error| format!("{} could not be created ({error})", directory.display()))?;

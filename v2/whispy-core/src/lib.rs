@@ -13,6 +13,7 @@
 
 pub mod audio;
 pub mod clean;
+pub mod dictionary;
 pub mod itn;
 pub mod join;
 pub mod json;
@@ -26,6 +27,7 @@ pub mod stream;
 pub mod vad;
 pub mod whisper;
 
+pub use dictionary::Dictionary;
 pub use lazy::{Lazy, FALLBACK_IDLE};
 pub use pipeline::{EngineKind, Pipeline, Strategy, Transcript, DEFAULT_ENGINE, DEFAULT_STRATEGY};
 

@@ -7,6 +7,8 @@
 //! - [`linux`]: the Linux adapters (X11 key, enigo, tray icon, notifications).
 //! - [`microphone`]: the default input device through cpal, both platforms.
 //! - [`control`]: the local socket that drives V2 and keeps it single.
+//! - [`correction`]: « Correct this word… »: what is selected, and its replacement in place.
+//! - [`dictionary_file`]: the user's corrections on disk.
 //! - [`feedback`]: the indicator and alert sound, behind a port.
 //! - [`i18n`]: the interface in French or English, from `i18n/*.json`.
 //! - [`keys`]: the trigger keys, their presets and names, for both platforms.
@@ -17,6 +19,8 @@
 pub mod app;
 pub mod control;
 pub mod controller;
+pub mod correction;
+pub mod dictionary_file;
 pub mod feedback;
 pub mod i18n;
 pub mod journal;

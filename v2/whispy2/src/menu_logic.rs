@@ -80,6 +80,10 @@ pub fn change_for(action: MenuAction, current: &Settings) -> Option<Change> {
     }
 }
 
+/// Tags from here on are the corrections, by place in the dictionary: far above
+/// 1000 and any keycode.
+const FIRST_CORRECTION_TAG: isize = 1_000_000;
+
 /// The menu item tag of an action, and back: AppKit hands the action target
 /// only the sender, whose tag says what was chosen.
 pub fn action_tag(action: MenuAction) -> isize {
@@ -93,10 +97,12 @@ pub fn action_tag(action: MenuAction) -> isize {
         MenuAction::ToggleTypeWhileSpeaking => 7,
         MenuAction::ToggleCleanText => 8,
         MenuAction::InstallUpdate => 9,
+        MenuAction::CorrectWord => 10,
         MenuAction::SelectTrigger(keys::FN_KEYCODE) => 100,
         MenuAction::SelectLanguage(Language::System) => 200,
         MenuAction::SelectLanguage(Language::French) => 201,
         MenuAction::SelectLanguage(Language::English) => 202,
+        MenuAction::RemoveCorrection(index) => FIRST_CORRECTION_TAG + index as isize,
         MenuAction::SelectTrigger(keycode) => 1000 + keycode as isize,
     }
 }
@@ -112,10 +118,14 @@ pub fn tag_action(tag: isize) -> Option<MenuAction> {
         7 => MenuAction::ToggleTypeWhileSpeaking,
         8 => MenuAction::ToggleCleanText,
         9 => MenuAction::InstallUpdate,
+        10 => MenuAction::CorrectWord,
         100 => MenuAction::SelectTrigger(keys::FN_KEYCODE),
         200 => MenuAction::SelectLanguage(Language::System),
         201 => MenuAction::SelectLanguage(Language::French),
         202 => MenuAction::SelectLanguage(Language::English),
+        tag if tag >= FIRST_CORRECTION_TAG => {
+            MenuAction::RemoveCorrection((tag - FIRST_CORRECTION_TAG) as usize)
+        }
         tag if tag >= 1000 => MenuAction::SelectTrigger((tag - 1000) as i64),
         _ => return None,
     })
@@ -274,6 +284,9 @@ mod tests {
             MenuAction::ToggleTypeWhileSpeaking,
             MenuAction::ToggleCleanText,
             MenuAction::InstallUpdate,
+            MenuAction::CorrectWord,
+            MenuAction::RemoveCorrection(0),
+            MenuAction::RemoveCorrection(4_321),
             MenuAction::SelectTrigger(keys::FN_KEYCODE),
             MenuAction::SelectTrigger(54),
             MenuAction::SelectTrigger(105),
