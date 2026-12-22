@@ -545,7 +545,7 @@ def test_nothing_is_installed_next_to_a_system_package(sandbox):
 
 def test_the_package_unit_runs_like_the_installers(linux: str):
     """Same service, but for the path and the PATH a home install needs."""
-    unit = (ROOT / "packaging" / "linux" / "deb" / "whispy2.service").read_text(encoding="utf-8")
+    unit = (ROOT / "packaging" / "linux" / "whispy2.service").read_text(encoding="utf-8")
     written = linux[linux.index("[Unit]\n") : linux.index("\nUNITEOF")]
     skipped = ("#", "ExecStart=", "Environment=", "WantedBy=")
 

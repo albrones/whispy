@@ -37,7 +37,7 @@ share() { # share <dir> <channel>
     mkdir -p "$1/packaging/linux"
     cp -a packaging/omarchy "$1/packaging/"
     cp packaging/wait_for_models.sh "$1/packaging/"
-    cp packaging/linux/reinstall.sh "$1/packaging/linux/"
+    cp packaging/linux/reinstall.sh packaging/linux/whispy2.service "$1/packaging/linux/"
     cp LICENSE NOTICE "$1/"
     echo "$2" > "$1/channel"
 }
@@ -52,10 +52,9 @@ tar -C "$WORK" --owner=0 --group=0 --sort=name -czf "dist/$NAME.tar.gz" "$NAME"
 # --- The Debian package ------------------------------------------------------
 DEB="$WORK/deb"
 share "$DEB/usr/share/whispy2" deb
-rm "$DEB/usr/share/whispy2/packaging/linux/reinstall.sh" "$DEB/usr/share/whispy2/packaging/wait_for_models.sh"
-rmdir "$DEB/usr/share/whispy2/packaging/linux"
+rm -r "$DEB/usr/share/whispy2/packaging/linux" "$DEB/usr/share/whispy2/packaging/wait_for_models.sh"
 install -D -m 755 -s "$WHISPY_BINARY" "$DEB/usr/bin/whispy2"
-install -D -m 644 packaging/linux/deb/whispy2.service "$DEB/usr/lib/systemd/user/whispy2.service"
+install -D -m 644 packaging/linux/whispy2.service "$DEB/usr/lib/systemd/user/whispy2.service"
 install -d "$DEB/usr/share/doc/whispy2"
 mv "$DEB/usr/share/whispy2/LICENSE" "$DEB/usr/share/doc/whispy2/copyright"
 mv "$DEB/usr/share/whispy2/NOTICE" "$DEB/usr/share/doc/whispy2/NOTICE"
