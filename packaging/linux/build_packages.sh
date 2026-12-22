@@ -61,13 +61,15 @@ mv "$DEB/usr/share/whispy2/LICENSE" "$DEB/usr/share/doc/whispy2/copyright"
 mv "$DEB/usr/share/whispy2/NOTICE" "$DEB/usr/share/doc/whispy2/NOTICE"
 install -d "$DEB/DEBIAN"
 install -m 755 packaging/linux/deb/postinst packaging/linux/deb/prerm "$DEB/DEBIAN/"
+# libasound2t64 by its own name: on Ubuntu 24.04 plain « libasound2 » may bring
+# liboss4-salsa-asound2, a stand-in Whispy cannot run with.
 cat > "$DEB/DEBIAN/control" <<CONTROL
 Package: whispy2
 Version: $VERSION
 Architecture: $DEB_ARCH
 Maintainer: Whispy contributors <noreply@github.com>
 Installed-Size: $(du -sk "$DEB/usr" | cut -f1)
-Depends: libc6 (>= 2.39), libstdc++6 (>= 14), libgcc-s1, libasound2 | libasound2t64, libxkbcommon0, curl, git, libnotify-bin
+Depends: libc6 (>= 2.39), libstdc++6 (>= 14), libgcc-s1, libasound2t64, libxkbcommon0, curl, git, libnotify-bin
 Recommends: wl-clipboard, xclip
 Section: sound
 Priority: optional

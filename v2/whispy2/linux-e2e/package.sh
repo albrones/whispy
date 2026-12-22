@@ -40,7 +40,7 @@ case $package in
 *.deb)
   docker exec "$name" bash -c 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /srv/whispy2_*.deb' | tail -4
   as_user 'systemctl --user daemon-reload; systemctl --user start whispy2; cat /usr/share/whispy2/channel; systemctl --user is-enabled whispy2'
-  as_user 'for _ in $(seq 300); do s=$(whispy2 send status 2>/dev/null || true); case $s in *"\"models\":\"ready\""*) exit 0 ;; *"\"models\":\"failed\""*) echo "$s"; exit 1 ;; esac; sleep 1; done; exit 1'
+  as_user 'for _ in $(seq 180); do s=$(whispy2 send status 2>/dev/null || true); case $s in *"\"models\":\"ready\""*) exit 0 ;; *"\"models\":\"failed\""*) echo "$s"; exit 1 ;; esac; sleep 1; done; echo "never ready: $s"; ldd -r /usr/bin/whispy2 | grep -iE "asound|undefined|not found" | head; journalctl --user --no-pager -u whispy2 | tail -20; exit 1'
   # A build on this machine would hide the package's unit: refused.
   as_user 'if bash /srv/packaging/linux/reinstall.sh 2>/tmp/refused; then exit 1; fi; grep "already installed as a system package" /tmp/refused || { cat /tmp/refused; exit 1; }'
   update_leaves=
