@@ -124,6 +124,8 @@ else
     SIGN_ID="-"
     echo -e "${RED}No '$CERT_NAME' identity — falling back to ad-hoc (TCC will NOT persist).${NC}"
 fi
+echo "  If macOS asks to let codesign use a key, type your Mac password and choose Always Allow:"
+echo "  it is the certificate just made on this Mac, so that permissions survive updates."
 codesign --force --deep --options runtime \
     --entitlements "$SCRIPT_DIR/whispy2.entitlements" \
     --sign "$SIGN_ID" "$APP"

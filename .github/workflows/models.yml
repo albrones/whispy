@@ -1,0 +1,24 @@
+name: Speech models
+
+# Every day, asks the servers whether the pinned speech models are still there
+# with the pinned sizes and hashes (scripts/check_models.py). They belong to
+# others: in December 2026 a rewritten Hugging Face history removed the pinned
+# revision and no new install could dictate. A red run mails the owner.
+on:
+  pull_request:
+    branches: [main, master]
+    paths: [v2/whispy-core/src/models.rs, scripts/check_models.py, .github/workflows/models.yml]
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/check_models.py

@@ -12,7 +12,8 @@
 set -euo pipefail
 
 CERT_NAME="Whispy Local Signing"
-KEYCHAIN="$HOME/Library/Keychains/login.keychain-db"
+# WHISPY_SIGNING_KEYCHAIN overrides it (CI only, where nobody can answer a prompt).
+KEYCHAIN="${WHISPY_SIGNING_KEYCHAIN:-$HOME/Library/Keychains/login.keychain-db}"
 
 if security find-identity -p codesigning 2>/dev/null | grep -q "$CERT_NAME"; then
     echo "[OK] Code-signing identity already present: $CERT_NAME"
@@ -51,7 +52,8 @@ openssl pkcs12 -export -inkey "$TMP/key.pem" -in "$TMP/cert.pem" -out "$TMP/id.p
     -passout pass:whispy $LEGACY -macalg sha1 \
     -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -name "$CERT_NAME" >/dev/null 2>&1
 
-# -A lets codesign use the key without a per-sign keychain prompt.
+# -A lets any tool use the key; macOS may still ask once, at the first
+# signature, for the login password (build_bundle.sh says so beforehand).
 security import "$TMP/id.p12" -k "$KEYCHAIN" -P "whispy" -T /usr/bin/codesign -A
 
 echo "[OK] Imported $CERT_NAME (untrusted self-signed — fine for local TCC)."

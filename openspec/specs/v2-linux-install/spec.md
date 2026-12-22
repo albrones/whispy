@@ -35,7 +35,7 @@ Without a `systemd --user` session it SHALL say that Whispy is built but not run
 - **WHEN** the model download answers 404 during an install
 - **THEN** the installer SHALL print `curl: (22) … 404` and exit non-zero
 
-_Tier: unit-mocked — `tests/test_install_scripts.py` (`test_the_install_fails_with_the_apps_reason_when_the_models_do`, `test_linux_reinstall_fails_when_the_models_are_missing`)._
+_Tier: live — `v2/whispy2/linux-e2e/fresh.sh` (Ubuntu, Fedora, Arch; the success); unit-mocked — `tests/test_install_scripts.py` (`test_the_install_fails_with_the_apps_reason_when_the_models_do`, `test_linux_reinstall_fails_when_the_models_are_missing`)._
 
 #### Scenario: Outdated Arch
 - **WHEN** pacman cannot fetch the packages
