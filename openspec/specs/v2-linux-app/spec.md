@@ -38,6 +38,21 @@ _Tier: e2e — `whispy2/linux-e2e/wayland.sh` (sway headless, foot); Hyprland at
 
 _Tier: unit — `linux::inserter`._
 
+### Requirement: A text that cannot be typed is copied, and said
+When no typing backend answers (GNOME and KDE offer no virtual keyboard under Wayland), or typing fails, `whispy2` SHALL put the dictation's whole text on the clipboard (`wl-copy`, else `xclip` or `xsel`) and post one notification « Text copied: paste it » naming Ctrl+V; the journal SHALL say `clipboard`. It SHALL call the text copied only once the clipboard tool has exited with success, within 3 s. With « Type while speaking », the passes SHALL stop trying after the first one and only the stop's whole text SHALL be announced. When the copy fails too, the notification SHALL be « Can't type into apps », with the reason and `whispy2 send last`. The README, the docs and the site SHALL name the desktops where the text is copied.
+
+#### Scenario: A dictation under GNOME or KDE
+- **WHEN** « Ajouter trois tests » is dictated through the socket under GNOME Shell or KWin (Wayland)
+- **THEN** « Ajouter 3 tests. » SHALL be on the clipboard and exactly one notification SHALL say to paste it
+
+_Tier: e2e — `whispy2/linux-e2e/desktops.sh` (both compositors, headless); manual-ui — a real session._
+
+#### Scenario: Typing while speaking
+- **WHEN** the first passage cannot be typed but is copied
+- **THEN** no later passage SHALL be delivered and the stop SHALL deliver the whole text
+
+_Tier: unit — controller (`a_desktop_that_lets_nothing_type_gets_the_whole_text_once_on_the_clipboard`); `linux::inserter` (`a_text_that_cannot_be_typed_is_copied_and_said`)._
+
 ### Requirement: The X11 tray icon shows the state and offers Quit
 Under X11, `whispy2` SHALL show a StatusNotifierItem icon: a grey ring at rest, a red dot while listening; its menu SHALL show the status line, a « Clean up the text » check mark (see `v2-settings`) and a Quit item that ends Whispy and removes its socket. If the icon cannot start, Whispy SHALL log why, post one notification « Tray icon unavailable », and keep running.
 

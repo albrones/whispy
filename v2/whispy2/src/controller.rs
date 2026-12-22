@@ -80,13 +80,21 @@ pub enum InsertError {
     /// macOS refused the posted keystrokes (Accessibility): V1's « Can't type
     /// into apps ». The message names the pane, in the language in force.
     AccessibilityRefused(String),
+    /// This desktop lets no program type (GNOME and KDE under Wayland): the
+    /// text was put on the clipboard instead, and the message says so.
+    OnClipboard(String),
+    /// Neither typed nor copied: the user must hear why.
+    CannotType(String),
     Other(String),
 }
 
 impl InsertError {
     pub fn message(&self) -> &str {
         match self {
-            InsertError::AccessibilityRefused(message) | InsertError::Other(message) => message,
+            InsertError::AccessibilityRefused(message)
+            | InsertError::OnClipboard(message)
+            | InsertError::CannotType(message)
+            | InsertError::Other(message) => message,
         }
     }
 }
@@ -626,11 +634,14 @@ fn alert_for(action: &Action, is_tick: bool, models: &ModelState) -> Option<Aler
     (*models == ModelState::Loading).then(Alert::model_still_loading)
 }
 
-/// The alert an insertion failure is, if it is V1's « Can't type into apps »:
-/// macOS refused the keystrokes.
+/// The alert an insertion failure is, if it is one: macOS refused the
+/// keystrokes (V1's « Can't type into apps »), or a Linux desktop that lets no
+/// program type, with the text on the clipboard or, at worst, nowhere.
 pub fn insertion_alert(error: &InsertError) -> Option<Alert> {
     match error {
         InsertError::AccessibilityRefused(message) => Some(Alert::cannot_type(message)),
+        InsertError::OnClipboard(message) => Some(Alert::text_copied(message)),
+        InsertError::CannotType(message) => Some(Alert::not_inserted(message)),
         InsertError::Other(_) => None,
     }
 }
@@ -894,6 +905,7 @@ fn spawn_worker<I: Inserter + 'static>(
                         let delivered = inserter.deliver(&text, delivery);
                         let typed_s = typing.elapsed().as_secs_f32();
                         let outcome = match (&delivered, delivery) {
+                            (Err(InsertError::OnClipboard(_)), _) => Outcome::Clipboard,
                             (Err(_), _) => Outcome::Failed,
                             (Ok(()), Delivery::Paste) => Outcome::Inserted,
                             (Ok(()), Delivery::Clipboard) => Outcome::Clipboard,
@@ -1230,6 +1242,9 @@ struct LiveDictation {
     peak_level: f32,
     engine: Option<&'static str>,
     has_insertion_failed: bool,
+    /// This desktop lets no program type: the passes stop trying, and the stop
+    /// puts the whole text on the clipboard.
+    is_on_clipboard: bool,
     /// The last caption sent to the controller: an unchanged one is not sent again.
     last_caption: Caption,
 }
@@ -1282,6 +1297,8 @@ impl LiveDictation {
         if self.types_live && !update.typed.is_empty() {
             self.typed.push_str(&update.typed);
             self.engine = self.engine.or(Some(pipeline.primary_name()));
+        }
+        if self.types_live && !update.typed.is_empty() && !self.is_on_clipboard {
             let typing = Instant::now();
             let delivered = inserter.deliver(&update.typed, Delivery::Paste);
             log::line(&format!(
@@ -1291,7 +1308,11 @@ impl LiveDictation {
             ));
             if let Err(error) = delivered {
                 log::line(&format!("insertion of a passage failed: {error}"));
-                if !self.has_insertion_failed {
+                // No passage can be typed on this desktop: the stop copies the
+                // whole text and says so, once. Copying each passage would only
+                // replace the clipboard under the user's hands.
+                self.is_on_clipboard = matches!(error, InsertError::OnClipboard(_));
+                if !self.has_insertion_failed && !self.is_on_clipboard {
                     failure = Some(error);
                 }
                 self.has_insertion_failed = true;
@@ -2316,6 +2337,13 @@ mod tests {
             insertion_alert(&InsertError::Other("grant Accessibility".into())),
             None
         );
+        // A Linux desktop that lets nothing type: an alert, with no pane to open.
+        let copied = insertion_alert(&InsertError::OnClipboard("paste it".into())).unwrap();
+        assert_eq!(copied.subtitle, "Text copied: paste it");
+        assert_eq!((copied.message.as_str(), copied.pane), ("paste it", None));
+        let nowhere = insertion_alert(&InsertError::CannotType("no wl-copy".into())).unwrap();
+        assert_eq!(nowhere.subtitle, "Can't type into apps");
+        assert_eq!(nowhere.pane, None);
         let (_, status) = raised(vec![Input::Alert(denied)]);
         assert_eq!(status.permission_pane, Some(Pane::Accessibility));
     }
@@ -2808,6 +2836,33 @@ mod tests {
         press(&controller, start + Duration::from_secs(5));
         let last = inserted.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!(last, ("Hello. There".to_string(), Delivery::Paste));
+        controller.stop();
+    }
+
+    #[test]
+    fn a_desktop_that_lets_nothing_type_gets_the_whole_text_once_on_the_clipboard() {
+        use crate::settings::TriggerMode;
+        /// GNOME under Wayland: every delivery ends on the clipboard.
+        struct OnlyCopies(Sender<(String, Delivery)>);
+        impl Inserter for OnlyCopies {
+            fn deliver(&mut self, text: &str, delivery: Delivery) -> Result<(), InsertError> {
+                let _ = self.0.send((text.to_string(), delivery));
+                Err(InsertError::OnClipboard("paste it".into()))
+            }
+        }
+        let (delivered, inserted) = mpsc::channel();
+        let controller = live_controller(TriggerMode::Toggle, true, OnlyCopies(delivered));
+        let start = Instant::now();
+        press(&controller, start);
+        play_the_clip(&controller);
+        thread::sleep(Duration::from_millis(200));
+        press(&controller, start + Duration::from_secs(5));
+        let mut texts = vec![inserted.recv_timeout(Duration::from_secs(5)).unwrap().0];
+        while let Ok((text, _)) = inserted.recv_timeout(Duration::from_millis(500)) {
+            texts.push(text);
+        }
+        // The first passage finds out; the stop copies everything, and no pass between.
+        assert_eq!(texts, ["Hello.", "Hello. There"]);
         controller.stop();
     }
 

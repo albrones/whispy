@@ -1,0 +1,41 @@
+name: Desktops
+
+# A real dictation under GNOME and KDE (Wayland, headless): the text must land
+# on the clipboard with a notification, since neither lets Whispy type. On the
+# pull requests that touch the Linux layer, and by hand.
+on:
+  pull_request:
+    branches: [main, master]
+    paths:
+      - v2/whispy2/src/linux/**
+      - v2/whispy2/linux-e2e/desktops.sh
+      - v2/whispy2/linux-e2e/desktops/**
+      - .github/workflows/desktops.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wayland:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake clang libclang-dev pkg-config libasound2-dev libxkbcommon-dev
+      - name: Build
+        working-directory: v2
+        run: rustup update stable && rustup default stable && cargo build --release --locked -p whispy2
+      - name: Speech models, from the pinned revisions
+        run: |
+          pin() { sed -n "s/^ *\"\(https:\/\/huggingface.co\/$1\/[^\"]*\)\";/\1/p" v2/whispy-core/src/models.rs; }
+          mkdir -p models/parakeet
+          for file in encoder-model.int8.onnx decoder_joint-model.int8.onnx vocab.txt; do
+            curl -fsSL --retry 3 -o "models/parakeet/$file" "$(pin istupakov)/$file"
+          done
+          curl -fsSL --retry 3 -o models/ggml-small.bin "$(pin ggerganov)/ggml-small.bin"
+      - name: Dictate under GNOME and KDE
+        run: v2/whispy2/linux-e2e/desktops.sh v2/target/release/whispy2 models

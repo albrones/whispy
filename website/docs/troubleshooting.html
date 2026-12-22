@@ -88,8 +88,8 @@ journalctl --user -u whispy2 -e</code></pre>
 <div class="fix" data-os="macos"><p>If Whispy says « Microphone heard nothing », the default input device is muted or wrong. Pick the right one in <strong>System Settings → Sound → Input</strong>: Whispy opens the current default at each dictation. Check that <strong>Whispy V2</strong> is allowed in <strong>Privacy &amp; Security → Microphone</strong>.</p></div>
 </details>
 <details class="cause" data-os="linux">
-<summary>The text cannot be typed (Wayland)</summary>
-<div class="fix" data-os="linux"><p>Under Wayland Whispy types through the virtual-keyboard protocol. Hyprland and sway support it; GNOME does not. The log line of the dictation says the insertion failed.</p></div>
+<summary>GNOME or KDE under Wayland: the text is copied, not typed</summary>
+<div class="fix" data-os="linux"><p>These desktops let no program type; Hyprland and sway do. Whispy puts the text on the clipboard and a notification says so: paste it with <kbd>Ctrl</kbd>+<kbd>V</kbd> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> in a terminal). If the notification says the text was not copied either, install <code>wl-clipboard</code>; <code>whispy2 send last</code> shows the last text. An X11 session, where your desktop still has one, types.</p></div>
 </details>
 <div class="cause-text"><p><strong>The clip was discarded.</strong> A press under 0.3 s, a near-silent clip, or one with under 0.20 s of detected voice is ignored on purpose. <code>~/.whispy/v2/whispy2.log</code> has one line per dictation with its outcome. See <a href="usage.html#model">why short clips are ignored</a>.</p></div>
 </details>
@@ -140,7 +140,7 @@ journalctl --user -u whispy2 -e</code></pre>
 <p>Under Wayland no app may listen to a global key.</p>
 <details class="cause" data-os="linux">
 <summary>No compositor binding</summary>
-<div class="fix" data-os="linux"><p>Bind a key of your compositor to <code>whispy2 send start</code> on press and <code>whispy2 send stop</code> on release (or <code>whispy2 send toggle</code>). On Omarchy, run <code>omarchy-dictation-use whispy &amp;&amp; hyprctl reload</code> and pick the key in the Whispy bar panel. See <a href="install.html">Install</a>.</p></div>
+<div class="fix" data-os="linux"><p>Bind a key of your compositor to <code>whispy2 send start</code> on press and <code>whispy2 send stop</code> on release (or <code>whispy2 send toggle</code>). On Omarchy, run <code>omarchy-dictation-use whispy &amp;&amp; hyprctl reload</code> and pick the key in the Whispy bar panel. Under GNOME and KDE, add a custom shortcut in the keyboard settings that runs <code>sh -c '~/.local/bin/whispy2 send toggle'</code>. See <a href="install.html">Install</a>.</p></div>
 </details>
 <details class="cause" data-os="linux">
 <summary>whispy2 is not on the binding&#x27;s PATH</summary>
