@@ -1,0 +1,12 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+    # Every user's session starts it, from the next login on.
+    systemctl --global enable whispy2.service >/dev/null 2>&1 || true
+    if [ -z "$2" ]; then
+        echo "Whispy starts at your next login. To start it now: systemctl --user start whispy2"
+        echo "Its first start downloads the speech models (about 1.2 GB)."
+    else
+        echo "Whispy is updated. To run the new version now: systemctl --user restart whispy2"
+    fi
+fi

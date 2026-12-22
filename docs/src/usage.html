@@ -105,7 +105,7 @@ rm -rf ~/.whispy ~/.config/whispy</code></pre>
 <p data-os="linux">The update never asks for a password: when a new release needs system packages (sudo), the row shows the install command to run in a terminal instead.</p>
 <p>Or run the one-line installer again. It pulls the latest code into <code>~/.local/share/whispy</code>, then:</p>
 <p data-os="macos">rebuilds <code>Whispy V2.app</code> when the code changed, replaces it in <code>/Applications</code> and relaunches it. From your own checkout, <code>make reinstall</code> does the same.</p>
-<p data-os="linux">rebuilds <code>whispy2</code>, replaces <code>~/.local/bin/whispy2</code> and restarts the unit. From your own checkout, <code>make reinstall</code> does the same.</p>
+<p data-os="linux">rebuilds <code>whispy2</code>, replaces <code>~/.local/bin/whispy2</code> and restarts the unit. Installed from the <a href="install.html#packages">prebuilt archive</a>, Whispy downloads the next archive instead, checks its hash and builds nothing. Installed from the <code>.deb</code>, it never updates itself: the row shows the <code>apt</code> command to run. From your own checkout, <code>make reinstall</code> does the same.</p>
 </details>
 <details><summary>Can I use a different model or language?</summary>
 <p>No. Whispy ships two models and picks for you: <code>nvidia/parakeet-tdt-0.6b-v3</code>, which covers 25 languages and detects them automatically, and whisper small, which only retries a dictation Parakeet heard nothing in. There is no model setting and no dictation language to set: <strong>Interface language</strong> in the menu only changes the language of the menus and notifications. Speech outside those languages will not transcribe.</p>

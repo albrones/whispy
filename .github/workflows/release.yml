@@ -22,8 +22,13 @@ jobs:
     # version is never published from a commit whose CI is red.
     uses: ./.github/workflows/ci.yml
 
+  packages:
+    # The Linux archive and .deb of the version about to be published, built
+    # and installed before it is: a version never goes out without them.
+    uses: ./.github/workflows/packages.yml
+
   release:
-    needs: [ci]
+    needs: [ci, packages]
     runs-on: ubuntu-latest
     # One release at a time; a run waiting here is replaced by a newer one,
     # which releases everything the older one would have.
@@ -54,12 +59,22 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           if [ -n "$VERSION" ]; then git diff --stat; else echo "No feat or fix since the last tag: no release."; fi
 
+      - name: The Linux packages
+        if: steps.version.outputs.version != ''
+        uses: actions/download-artifact@v4
+        with:
+          pattern: linux-*
+          path: ${{ runner.temp }}/packages
+          merge-multiple: true
+
       - name: Commit, tag and publish
         if: steps.version.outputs.version != ''
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
+          ls "$RUNNER_TEMP/packages/whispy2-$VERSION-linux-x86_64.tar.gz" "$RUNNER_TEMP/packages/whispy2-$VERSION-linux-aarch64.tar.gz" \
+            "$RUNNER_TEMP/packages/whispy2_${VERSION}_amd64.deb" "$RUNNER_TEMP/packages/whispy2_${VERSION}_arm64.deb"
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
           git commit --quiet --all --message "chore(release): v$VERSION"
@@ -67,4 +82,4 @@ jobs:
           # Atomic: the commit lands on main only together with its tag. A
           # rejected push means main moved on; the newer run releases.
           git push --atomic origin "HEAD:refs/heads/main" "refs/tags/v$VERSION"
-          gh release create "v$VERSION" --verify-tag --title "Whispy $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" --verify-tag --title "Whispy $VERSION" --notes-file "$RUNNER_TEMP/notes.md" "$RUNNER_TEMP"/packages/*

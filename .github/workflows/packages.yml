@@ -1,0 +1,78 @@
+name: Packages
+
+# The Linux archive and .deb (packaging/linux/build_packages.sh), x86_64 and
+# arm64, built on Debian 12 and installed on fresh machines. release.yml calls
+# it on every push to main and attaches the result to the version it publishes.
+on:
+  pull_request:
+    branches: [main, master]
+    paths:
+      - packaging/**
+      - v2/Cargo.lock
+      - v2/whispy-core/Cargo.toml
+      - v2/whispy2/Cargo.toml
+      - v2/whispy2/src/update.rs
+      - v2/whispy2/linux-e2e/package.sh
+      - v2/whispy2/linux-e2e/fresh/**
+      - .github/workflows/packages.yml
+      - .github/workflows/release.yml
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { arch: x86_64, runner: ubuntu-latest }
+          - { arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the tags and commits release.py reads
+      # On main, the version about to be published, as release.yml stamps it:
+      # the same commits give the same version. Nothing to release: unchanged.
+      - name: Stamp the version
+        if: github.event_name == 'push'
+        run: python3 scripts/release.py
+      - name: Build
+        run: |
+          docker run --rm -v "$PWD":/src -w /src rust:1-bookworm bash -c '
+            apt-get update -qq && apt-get install -y -qq --no-install-recommends \
+              cmake clang libclang-dev pkg-config libasound2-dev libxkbcommon-dev binutils >/dev/null
+            git config --global --add safe.directory /src
+            packaging/linux/build_packages.sh'
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: dist/
+          if-no-files-found: error
+
+  install:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: "debian:12", kind: deb, arch: x86_64, runner: ubuntu-latest }
+          - { image: "ubuntu:24.04", kind: deb, arch: x86_64, runner: ubuntu-latest }
+          - { image: "ubuntu:26.04", kind: deb, arch: aarch64, runner: ubuntu-24.04-arm }
+          - { image: "fedora:latest", kind: archive, arch: x86_64, runner: ubuntu-latest }
+          - { image: "archlinux:latest", kind: archive, arch: x86_64, runner: ubuntu-latest }
+          - { image: "fedora:latest", kind: archive, arch: aarch64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: dist
+      - name: Install on ${{ matrix.image }}
+        run: v2/whispy2/linux-e2e/package.sh ${{ matrix.image }} dist/*${{ matrix.kind == 'deb' && '.deb' || '.tar.gz' }}

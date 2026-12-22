@@ -35,6 +35,17 @@ The app then downloads its models (about 1.2 GB, once). The installer waits for
 them and fails with the reason if Whispy cannot dictate. Run the command again
 to update.
 
+### Linux, without building
+
+Each [release](https://github.com/albrones/whispy/releases/latest) carries
+prebuilt packages for x86_64 and arm64 (Debian 12, Ubuntu 24.04 or newer, or any
+distribution with glibc 2.36):
+
+```bash
+sudo apt install ./whispy2_*.deb                                  # Debian, Ubuntu
+tar -xzf whispy2-*-linux-*.tar.gz && whispy2-*-linux-*/install-whispy.sh  # any other, no sudo
+```
+
 ## Documentation
 
 The full guides live on the website:
@@ -66,8 +77,7 @@ panel; select the backend once, then pick the key in the panel:
 omarchy-dictation-use whispy && hyprctl reload
 ```
 
-**Not supported:** Windows, and Linux distribution packages (Whispy is built
-from source by the installer).
+**Not supported:** Windows. macOS has no prebuilt app: the installer builds it.
 
 ## The model
 

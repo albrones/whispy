@@ -310,9 +310,11 @@ def test_linux_reinstall_enables_restarts_and_waits_for_the_socket(linux: str):
 
 
 def test_linux_reinstall_links_omarchy_when_present(linux: str):
-    assert "command -v omarchy-dictation" in linux
-    assert 'packaging/omarchy/omarchy-dictation-whispy" "$BIN_DIR/omarchy-dictation-whispy"' in linux
-    assert 'packaging/omarchy/whispy-panel" "$PLUGIN_DIR/whispy-panel"' in linux
+    assert '"$REPO_ROOT/packaging/omarchy/link.sh" --quiet' in linux
+    link = (ROOT / "packaging" / "omarchy" / "link.sh").read_text(encoding="utf-8")
+    assert "command -v omarchy-dictation" in link
+    assert '"$HERE/omarchy-dictation-whispy" "$BIN_DIR/omarchy-dictation-whispy"' in link
+    assert '"$HERE/whispy-panel" "$PLUGIN_DIR/whispy-panel"' in link
     # Omarchy binds the keys only when the backend's own program is on PATH.
     assert 'ln -sfn "$BIN" "$BIN_DIR/whispy"' in linux
     assert "is_our_whispy_command" in linux
@@ -483,6 +485,86 @@ def test_linux_reinstall_leaves_the_install_alone_when_the_build_fails(sandbox):
     assert "Build failed" in result.stderr
     assert (sandbox["units"] / "whispy.service").exists(), "V1 must stay until a V2 is built"
     assert (sandbox["repo"] / ".venv").exists()
+
+
+def _archive(sandbox) -> Path:
+    """The unpacked Linux archive, as packaging/linux/build_packages.sh lays it out."""
+    folder = sandbox["home"].parent / "whispy2-2.9.0-linux-x86_64"
+    shutil.copytree(sandbox["repo"] / "packaging", folder / "packaging")
+    shutil.copy2(ROOT / "packaging" / "linux" / "archive-install.sh", folder / "install-whispy.sh")
+    _write_exe(folder / "bin" / "whispy2", FAKE_WHISPY2)
+    (folder / "channel").write_text("archive\n", encoding="utf-8")
+    for tool in ("curl", "git", "notify-send"):
+        _write_exe(Path(sandbox["env"]["PATH"].split(":")[0]) / tool, "#!/bin/sh\nexit 0\n")
+    return folder
+
+
+@linux_only
+def test_the_archive_installs_without_building_and_leaves_cleanly(sandbox):
+    folder, home = _archive(sandbox), sandbox["home"]
+    result = subprocess.run(
+        [str(folder / "install-whispy.sh")], env=sandbox["env"], capture_output=True, text=True, timeout=60
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "cargo" not in sandbox["log"].read_text(encoding="utf-8")
+    kept = home / ".local" / "share" / "whispy2"
+    # Where the running whispy2 reads how it was installed (update.rs, Channel).
+    assert (kept / "channel").read_text(encoding="utf-8") == "archive\n"
+    assert (home / ".local" / "bin" / "whispy2").read_text(encoding="utf-8") == FAKE_WHISPY2
+    # An update runs a newer archive's install-whispy.sh over it.
+    shutil.rmtree(folder)
+    shutil.copytree(kept, folder)
+    (folder / "NEW").touch()
+    subprocess.run([str(folder / "install-whispy.sh")], env=sandbox["env"], check=True, capture_output=True, timeout=60)
+    assert (kept / "NEW").exists()
+
+    subprocess.run([str(kept / "install-whispy.sh"), "--uninstall"], env=sandbox["env"], check=True, timeout=60)
+    assert not kept.exists() and not (home / ".local" / "bin" / "whispy2").exists()
+
+
+@linux_only
+def test_a_build_replaces_an_archive_and_its_update_channel(sandbox):
+    subprocess.run([str(_archive(sandbox) / "install-whispy.sh")], env=sandbox["env"], check=True, timeout=60)
+    script = str(sandbox["repo"] / "packaging" / "linux" / "reinstall.sh")
+    subprocess.run([script], env=sandbox["env"], check=True, capture_output=True, timeout=60)
+    assert not (sandbox["home"] / ".local" / "share" / "whispy2").exists()
+
+
+@linux_only
+def test_nothing_is_installed_next_to_a_system_package(sandbox):
+    share = sandbox["home"].parent / "usr-share-whispy2"
+    share.mkdir()
+    (share / "channel").write_text("deb\n", encoding="utf-8")
+    env = {**sandbox["env"], "WHISPY_SYSTEM_SHARE": str(share)}
+    script = str(sandbox["repo"] / "packaging" / "linux" / "reinstall.sh")
+    result = subprocess.run([script], env=env, capture_output=True, text=True, timeout=60)
+    assert result.returncode == 1
+    assert "already installed as a system package" in result.stderr
+    assert not (sandbox["home"] / ".local" / "bin" / "whispy2").exists()
+
+
+def test_the_package_unit_runs_like_the_installers(linux: str):
+    """Same service, but for the path and the PATH a home install needs."""
+    unit = (ROOT / "packaging" / "linux" / "deb" / "whispy2.service").read_text(encoding="utf-8")
+    written = linux[linux.index("[Unit]\n") : linux.index("\nUNITEOF")]
+    skipped = ("#", "ExecStart=", "Environment=", "WantedBy=")
+
+    def shared(text: str) -> list[str]:
+        return [line for line in text.splitlines() if line and not line.startswith(skipped)]
+
+    assert shared(unit) == shared(written)
+    assert "ExecStart=/usr/bin/whispy2" in unit
+
+
+def test_a_release_carries_the_packages_the_app_downloads():
+    """The names in update.rs, build_packages.sh and release.yml are one contract."""
+    update = (ROOT / "v2" / "whispy2" / "src" / "update.rs").read_text(encoding="utf-8")
+    build = (ROOT / "packaging" / "linux" / "build_packages.sh").read_text(encoding="utf-8")
+    release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    assert 'name="whispy2-$version-linux-$arch"' in update and '"SHA256SUMS-$arch"' in update
+    assert 'NAME="whispy2-$VERSION-linux-$ARCH"' in build and '"SHA256SUMS-$ARCH"' in build
+    assert "whispy2_{version}_{arch}.deb" in update and "whispy2_${VERSION}_$DEB_ARCH.deb" in build
+    assert "needs: [ci, packages]" in release and '"$RUNNER_TEMP"/packages/*' in release
 
 
 # ---------------------------------------------------------------------------

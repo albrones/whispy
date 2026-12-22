@@ -1,0 +1,15 @@
+[Unit]
+Description=Whispy voice dictation (V2)
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/whispy2
+Restart=on-failure
+RestartSec=2
+# The session's display variables, imported into the user manager.
+PassEnvironment=DISPLAY XAUTHORITY WAYLAND_DISPLAY XDG_SESSION_TYPE
+
+[Install]
+WantedBy=graphical-session.target
