@@ -21,7 +21,9 @@ docker build -q -t "$name" --build-arg BASE="$base" "$here/fresh" >/dev/null
 docker rm -f "$name" >/dev/null 2>&1 || true
 docker run -d --name "$name" --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock "$name" >/dev/null
 
-git -C "$repo" push -q --force "$(git init -q --bare "$work/whispy.git" && echo "$work/whispy.git")" HEAD:refs/heads/fresh
+git init -q --bare "$work/whispy.git"
+git -C "$work/whispy.git" config receive.shallowUpdate true # CI checks out one commit
+git -C "$repo" push -q "$work/whispy.git" HEAD:refs/heads/fresh
 docker cp -q "$work/whispy.git" "$name:/srv/whispy.git"
 docker cp -q "$repo/scripts/bootstrap.sh" "$name:/srv/bootstrap.sh"
 docker exec "$name" bash -c 'chown -R e2e /srv; for _ in $(seq 60); do [ -S /run/user/$(id -u e2e)/bus ] && exit 0; sleep 1; done; exit 1'
