@@ -138,11 +138,12 @@ def _run_bootstrap_on(tmp_path: Path, stubs: dict[str, str]) -> subprocess.Compl
     bin_dir.mkdir()
     _stub(bin_dir, "uname", "echo Linux")
     _stub(bin_dir, "id", "echo 1000")
+    _stub(bin_dir, "getconf", "echo glibc 2.39")
     for name, body in stubs.items():
         _stub(bin_dir, name, body)
     # Only what the script needs from the system: this machine's own package
     # manager and git stay out of sight.
-    for tool in ("bash", "sh", "env", "cat", "grep", "mkdir", "dirname", "touch", "true"):
+    for tool in ("bash", "sh", "env", "cat", "grep", "mkdir", "dirname", "touch", "true", "awk", "sort", "head"):
         found = shutil.which(tool)
         assert found, tool
         (bin_dir / tool).symlink_to(found)
@@ -160,6 +161,15 @@ def test_bootstrap_stops_when_packages_cannot_be_installed(tmp_path: Path):
     # The old script went on and blamed git.
     assert "git is not installed" not in result.stdout + result.stderr
     assert not (tmp_path / "whispy").exists()
+
+
+def test_bootstrap_refuses_a_system_too_old_before_touching_it(tmp_path: Path):
+    called = tmp_path / "called"
+    stubs = {"getconf": "echo glibc 2.36", "apt-get": f"touch '{called}'", "sudo": f"touch '{called}'"}
+    result = _run_bootstrap_on(tmp_path, {**stubs, "dpkg-query": "exit 1"})
+    assert result.returncode == 1
+    assert "too old for Whispy" in result.stderr and "glibc 2.36" in result.stderr
+    assert not called.exists()
 
 
 def test_bootstrap_a_broken_apt_source_does_not_stop_the_install(tmp_path: Path):

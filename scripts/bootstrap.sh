@@ -193,7 +193,21 @@ install_linux_packages() {
     fi
 }
 
+# The prebuilt ONNX Runtime Whispy links needs glibc 2.38 and GCC 14's C++
+# library: on an older system the build only fails at its very end.
+check_linux_is_recent() {
+    local glibc
+    glibc="$(getconf GNU_LIBC_VERSION 2>/dev/null | awk '{print $2}')" || true
+    [ -n "$glibc" ] || return 0
+    if [ "$(printf '%s\n2.38\n' "$glibc" | sort -V | head -n 1)" != 2.38 ]; then
+        echo -e "${RED}[FAIL] This Linux is too old for Whispy: it has glibc $glibc, Whispy needs 2.38.${NC}" >&2
+        echo "    Ubuntu 24.04, Debian 13, or a current Fedora or Arch will do." >&2
+        exit 1
+    fi
+}
+
 if [ "$OS" = "Linux" ]; then
+    check_linux_is_recent
     install_linux_packages
     echo ""
 fi

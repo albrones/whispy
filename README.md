@@ -21,8 +21,8 @@ No `curl` (a fresh Ubuntu Desktop has none)? Use `wget`:
 wget -qO- https://raw.githubusercontent.com/albrones/whispy/main/scripts/bootstrap.sh | bash
 ```
 
-You need macOS 13 or newer, or a Linux with apt, dnf or pacman, and about 5 GB
-of free disk. It builds Whispy on your machine (the first build takes a few
+You need macOS 13 or newer, or a recent Linux (Ubuntu 24.04, Debian 13, a
+current Fedora or Arch), and about 5 GB of free disk. It builds Whispy on your machine (the first build takes a few
 minutes), installing Rust and cmake if they are missing:
 
 - **macOS**: builds and signs `Whispy V2.app` into `/Applications` and launches it.

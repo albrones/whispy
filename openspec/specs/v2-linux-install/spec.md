@@ -26,6 +26,7 @@ _Tier: live — `v2/whispy2/linux-e2e/install.sh` (user manager stopped and star
 
 ### Requirement: The installer succeeds only when Whispy can dictate
 `scripts/bootstrap.sh` SHALL stop with a `[FAIL]` line and a non-zero exit, and never say « Whispy is installed », when:
+- the system is too old (glibc under 2.38, which the prebuilt ONNX Runtime needs: Debian 12, Ubuntu 22.04): it SHALL say so before installing anything;
 - the system packages cannot be installed: it SHALL stop before cloning anything. When the account cannot use sudo it SHALL say so; with pacman it SHALL say that the system is probably out of date and name `sudo pacman -Syu`, and SHALL never run it itself. An `apt-get update` that fails SHALL only warn;
 - the speech models fail, or make no progress for 180 s, or Whispy stops answering meanwhile: it SHALL print the app's reason and how to try again, and leave Whispy installed.
 Without a `systemd --user` session it SHALL say that Whispy is built but not running.
