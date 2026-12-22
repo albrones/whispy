@@ -6,7 +6,8 @@ asks the server for each file without downloading the large ones: Hugging Face
 answers a stored file with its size and SHA-256 (``x-linked-size``,
 ``x-linked-etag``). A small file kept in git has a git object id there
 instead; it is downloaded and hashed. Exits 1 when a file is gone or is not the pinned one.
-Run daily by .github/workflows/models.yml.
+Whispy's own copy of the files (scripts/mirror_models.py) is checked the same way
+once it is published. Run daily by .github/workflows/models.yml.
 
     python3 scripts/check_models.py
 """
@@ -14,6 +15,8 @@ Run daily by .github/workflows/models.yml.
 from __future__ import annotations
 
 import hashlib
+import json
+import os
 import re
 import sys
 import time
@@ -97,9 +100,50 @@ def problem(model: Model, head: Callable = head, body: Callable = body) -> str |
     return None
 
 
+def mirror_release(source: str) -> str:
+    """The API address of the release `models.rs` falls back on."""
+    found = re.search(r'MIRROR_URL: &str = "https://github\.com/([^/]+/[^/]+)/releases/download/([^"/]+)"', source)
+    if not found:
+        raise SystemExit("models.rs has no MIRROR_URL")
+    return f"https://api.github.com/repos/{found[1]}/releases/tags/{found[2]}"
+
+
+def mirror_problems(models: list[Model], release: dict) -> list[str]:
+    """The files the mirror's release lacks or holds in another version."""
+    assets = {a["name"]: (a.get("digest"), a["size"]) for a in release["assets"]}
+    return [
+        f"{name}: {assets.get(name, 'missing')}"
+        for m in models
+        if assets.get(name := m.url.rsplit("/", 1)[1]) != (f"sha256:{m.sha256}", m.size)
+    ]
+
+
+def check_mirror(source: str) -> list[str]:
+    address = mirror_release(source)
+    # A token only lifts GitHub's hourly limit on shared CI machines.
+    token = os.environ.get("GITHUB_TOKEN")
+    request = urllib.request.Request(address, headers={"Authorization": f"Bearer {token}"} if token else {})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as answer:
+            release = json.load(answer)
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            print("note: Whispy's own copy of the models is not published yet")
+            return []
+        raise
+    problems = mirror_problems(pinned(source), release)
+    if not problems:
+        print("ok   Whispy's own copy of the models")
+    return problems
+
+
 def main() -> int:
     failed = 0
-    for model in pinned(MODELS_RS.read_text(encoding="utf-8")):
+    source = MODELS_RS.read_text(encoding="utf-8")
+    for why in check_mirror(source):
+        print(f"FAIL Whispy's own copy — {why}")
+        failed += 1
+    for model in pinned(source):
         why: str | None = None
         for attempt in range(3):
             try:

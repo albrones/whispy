@@ -30,6 +30,10 @@ const PARAKEET_URL: &str =
     "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/58ad42ca7cd6be27495249391ac7ad53db30d16e";
 const WHISPER_URL: &str =
     "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1";
+/// Whispy's own copy of the same files, in a release of its repository, for the
+/// day one of them is gone: a release apart from the versions, which carries
+/// the models' licenses too (`scripts/mirror_models.py`).
+const MIRROR_URL: &str = "https://github.com/albrones/whispy/releases/download/models-1";
 /// SHA-256 of each file at those revisions, in the order of [`PARAKEET_FILES`].
 const PARAKEET_SHA256: [&str; 3] = [
     "6139d2fa7e1b086097b277c7149725edbab89cc7c7ae64b23c741be4055aff09",
@@ -137,6 +141,8 @@ fn existing(path: PathBuf) -> Result<PathBuf, Error> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Download {
     pub url: String,
+    /// Where the same file is, tried when `url` does not give it.
+    pub mirror: String,
     pub path: PathBuf,
     pub sha256: &'static str,
     pub bytes: u64,
@@ -160,6 +166,7 @@ fn plan(parakeet_found: bool, whisper_found: bool, models_dir: &Path) -> Vec<Dow
             if !path.is_file() {
                 downloads.push(Download {
                     url: format!("{PARAKEET_URL}/{file}"),
+                    mirror: format!("{MIRROR_URL}/{file}"),
                     path,
                     sha256: PARAKEET_SHA256[index],
                     bytes: PARAKEET_BYTES[index],
@@ -170,6 +177,7 @@ fn plan(parakeet_found: bool, whisper_found: bool, models_dir: &Path) -> Vec<Dow
     if !whisper_found {
         downloads.push(Download {
             url: format!("{WHISPER_URL}/{WHISPER_FILE}"),
+            mirror: format!("{MIRROR_URL}/{WHISPER_FILE}"),
             path: models_dir.join(WHISPER_FILE),
             sha256: WHISPER_SHA256,
             bytes: WHISPER_BYTES,
@@ -189,15 +197,23 @@ pub fn download_missing() -> Result<(), Error> {
     Ok(())
 }
 
-/// Downloads one file to its place, checked. A file whose checksum does not
-/// match is deleted, so the next try starts afresh.
+/// Downloads one file to its place, checked, from its source or else from its
+/// mirror. The error names the source, and why each of the two failed.
 pub fn fetch(download: &Download) -> Result<(), Error> {
-    let failed = |reason: String| Error::Download {
-        url: download.url.clone(),
-        reason,
+    let Err(reason) = fetch_from(&download.url, download) else {
+        return Ok(());
     };
+    fetch_from(&download.mirror, download).map_err(|mirror_reason| Error::Download {
+        url: download.url.clone(),
+        reason: format!("{reason}; Whispy's own copy: {mirror_reason}"),
+    })
+}
+
+/// One try. A file whose checksum does not match is deleted, so the next try
+/// starts afresh; what a cut connection left is resumed.
+fn fetch_from(url: &str, download: &Download) -> Result<(), String> {
     if let Some(parent) = download.path.parent() {
-        fs::create_dir_all(parent).map_err(|error| failed(error.to_string()))?;
+        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
     }
     let mut part = download.path.clone().into_os_string();
     part.push(".part");
@@ -209,21 +225,21 @@ pub fn fetch(download: &Download) -> Result<(), Error> {
         .args(["--retry", "6", "--continue-at", "-"])
         .arg("--output")
         .arg(&part)
-        .arg(&download.url)
+        .arg(url)
         .output()
-        .map_err(|error| failed(format!("curl did not start ({error})")))?;
+        .map_err(|error| format!("curl did not start ({error})"))?;
     if !output.status.success() {
-        return Err(failed(curl_reason(&output)));
+        return Err(curl_reason(&output));
     }
-    let actual = sha256(&part).map_err(failed)?;
+    let actual = sha256(&part)?;
     if actual != download.sha256 {
         let _ = fs::remove_file(&part);
-        return Err(failed(format!(
+        return Err(format!(
             "checksum mismatch (expected {}, got {actual})",
             download.sha256
-        )));
+        ));
     }
-    fs::rename(&part, &download.path).map_err(|error| failed(error.to_string()))
+    fs::rename(&part, &download.path).map_err(|error| error.to_string())
 }
 
 /// Why curl failed, in its own words (« curl: (22) The requested URL returned
@@ -290,6 +306,8 @@ mod tests {
             .all(|d| d.url.starts_with("https://huggingface.co/")));
         assert!(planned.iter().all(|d| d.sha256.len() == 64));
         assert_eq!(planned[3].path, dir.join("ggml-small.bin"));
+        assert!(planned.iter().all(|d| d.mirror.starts_with(MIRROR_URL)
+            && d.mirror.rsplit('/').next() == d.url.rsplit('/').next()));
     }
 
     #[test]
@@ -311,6 +329,7 @@ mod tests {
         let url = format!("file://{}", source.display());
         let good = Download {
             url: url.clone(),
+            mirror: format!("{url}.no-mirror"),
             path: dir.join("out/good.bin"),
             // sha256 of "hello\n"
             sha256: "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
@@ -337,6 +356,28 @@ mod tests {
         };
         let error = fetch(&gone).unwrap_err().to_string();
         assert!(error.contains("curl: ("), "{error}");
+        assert!(error.contains("Whispy's own copy: curl: ("), "{error}");
+    }
+
+    #[test]
+    fn a_file_gone_or_changed_at_its_source_comes_from_the_mirror() {
+        let dir = scratch("mirror");
+        let source = dir.join("source.bin");
+        let mirror = dir.join("mirror.bin");
+        fs::write(&mirror, "hello\n").unwrap();
+        let download = |name: &str| Download {
+            url: format!("file://{}", source.display()),
+            mirror: format!("file://{}", mirror.display()),
+            path: dir.join(name),
+            sha256: "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03",
+            bytes: 6,
+        };
+        fetch(&download("gone.bin")).unwrap();
+        fs::write(&source, "another file\n").unwrap();
+        fetch(&download("changed.bin")).unwrap();
+        for name in ["gone.bin", "changed.bin"] {
+            assert_eq!(fs::read_to_string(dir.join(name)).unwrap(), "hello\n");
+        }
     }
 }
 
