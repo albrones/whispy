@@ -3,7 +3,7 @@
 FROM ubuntu:26.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     systemd systemd-sysv dbus dbus-user-session procps ca-certificates \
-    gnome-shell kwin-wayland libgl1-mesa-dri wayland-utils wl-clipboard libnotify-bin python3-dbus python3-gi \
+    gnome-shell kwin-wayland libgl1-mesa-dri wayland-utils wl-clipboard foot libnotify-bin python3-dbus python3-gi \
     libasound2t64 libasound2-plugins libxkbcommon0 libglib2.0-bin pulseaudio pulseaudio-utils \
     && rm -rf /var/lib/apt/lists/*
 RUN useradd -m -s /bin/bash e2e && mkdir -p /var/lib/systemd/linger && touch /var/lib/systemd/linger/e2e

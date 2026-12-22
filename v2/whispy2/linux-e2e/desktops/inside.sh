@@ -42,12 +42,22 @@ wait_for 40 test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" || fail "the compositor 
 sleep 3
 say "virtual keyboard offered: $(wayland-info | grep -c zwp_virtual_keyboard_manager_v1); data control: $(wayland-info | grep -oE '(ext|zwlr)_data_control_manager_v1' | tr '\n' ' ')"
 
+if [ "$desktop" = gnome ]; then
+  # A keyboard, and a terminal that has the focus, as at a desk.
+  rm -f /tmp/keys /tmp/pasted; mkfifo /tmp/keys
+  python3 -u /e2e/desktops/keyboard.py < /tmp/keys > /tmp/keyboard.log 2>&1 &
+  exec 3> /tmp/keys
+  wait_for 10 grep -q ready /tmp/keyboard.log || fail "no keyboard: $(cat /tmp/keyboard.log)"
+  unit e2e-foot --setenv=WAYLAND_DISPLAY="$WAYLAND_DISPLAY" foot bash -c 'read -r line; printf "%s" "$line" > /tmp/pasted'
+  sleep 3
+fi
+
 rm -rf ~/.whispy
 dbus-monitor --session "interface='org.freedesktop.Notifications',member='Notify'" > /tmp/notify.log 2>&1 &
 monitor=$!
 whispy2 > /tmp/whispy.out 2>&1 &
 app=$!
-trap 'kill $app $monitor 2>/dev/null; systemctl --user stop "e2e-$desktop" e2e-notifyd 2>/dev/null' EXIT
+trap 'kill $app $monitor 2>/dev/null; systemctl --user stop "e2e-$desktop" e2e-notifyd e2e-foot 2>/dev/null' EXIT
 wait_for 120 ready || fail "the models did not load"
 whispy2 send start >/dev/null; sleep 0.5
 paplay -d voice /e2e/clip.wav; sleep 0.8
@@ -61,4 +71,11 @@ grep -E 'could not be typed|dictation:' ~/.whispy/v2/whispy2.log
 case $text in *"Ajouter 3 tests."*) ;; *) fail "the text is not on the clipboard" ;; esac
 grep -q 'outcome=clipboard' ~/.whispy/v2/whispy2.log || fail "the journal does not say clipboard"
 [ "$(grep -c 'Text copied' /tmp/notify.log)" = 1 ] || fail "not exactly one notification: $(cat /tmp/notify.log)"
+if [ "$desktop" = gnome ]; then
+  # What the notification asks for, in the terminal that had the focus.
+  echo 29+42+47 >&3; sleep 1; echo 28 >&3 # Ctrl+Shift+V, Return
+  wait_for 10 test -s /tmp/pasted || fail "nothing pasted: the terminal did not get the focus back"
+  say "pasted into the terminal: [$(cat /tmp/pasted)]"
+  [ "$(cat /tmp/pasted)" = "Ajouter 3 tests." ] || fail "another text was pasted"
+fi
 say "PASS ($desktop)"

@@ -18,7 +18,7 @@
 //! reaches an app with an active text-input field (a terminal gets nothing, and
 //! enigo reports success). Keys go through the virtual keyboard, as `wtype`.
 
-use std::io::Write;
+use std::io::{Read, Write};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
@@ -139,6 +139,19 @@ fn exit_within(child: &mut Child, limit: Duration) -> Option<ExitStatus> {
     }
 }
 
+/// A failed tool's last words, else its exit status. Only read once it failed:
+/// on success, the process that holds the selection keeps the pipe open.
+fn why_it_failed(tool: &str, status: ExitStatus, child: &mut Child) -> String {
+    let mut words = String::new();
+    if let Some(mut stderr) = child.stderr.take() {
+        let _ = stderr.read_to_string(&mut words);
+    }
+    match words.lines().rfind(|line| !line.trim().is_empty()) {
+        Some(line) => format!("{tool}: {}", line.trim()),
+        None => format!("{tool}: {status}"),
+    }
+}
+
 fn copy(session: Session, text: &str) -> Result<(), String> {
     let mut last_error = String::new();
     for command in copy_commands(session) {
@@ -146,7 +159,7 @@ fn copy(session: Session, text: &str) -> Result<(), String> {
             .args(&command[1..])
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn();
         let mut child = match child {
             Ok(child) => child,
@@ -162,7 +175,7 @@ fn copy(session: Session, text: &str) -> Result<(), String> {
         // once: only then is the text there to paste.
         match exit_within(&mut child, COPY_TIMEOUT) {
             Some(status) if status.success() => return Ok(()),
-            Some(status) => last_error = format!("{}: {status}", command[0]),
+            Some(status) => last_error = why_it_failed(command[0], status, &mut child),
             None => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -222,6 +235,24 @@ mod tests {
             panic!("the text is nowhere");
         };
         assert!(message.contains("wl-copy: not found") && message.contains("whispy2 send last"));
+    }
+
+    #[test]
+    fn a_failed_clipboard_tool_says_why() {
+        let run = |script: &str| {
+            let mut child = Command::new("sh")
+                .args(["-c", script])
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap();
+            let status = child.wait().unwrap();
+            why_it_failed("wl-copy", status, &mut child)
+        };
+        assert_eq!(
+            run("echo 'This seat has no keyboard' >&2; exit 1"),
+            "wl-copy: This seat has no keyboard"
+        );
+        assert_eq!(run("exit 1"), "wl-copy: exit status: 1");
     }
 
     #[test]
