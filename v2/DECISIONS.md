@@ -76,7 +76,10 @@ Changing one of these is a bench run (`cargo run --release --bin banc`,
   detect the spoken language; `language` only changes the interface. Spec:
   `v2-settings`.
 - **Under Linux the text is always typed**: `copy_to_clipboard` is ignored, so
-  it reaches terminals. Spec: `v2-linux-app`.
+  it reaches terminals. The exception is a desktop that lets no program type
+  (GNOME and KDE under Wayland): the text is copied, once per dictation, and a
+  notification says to paste it. Typing there: `docs/wayland-typing.md`. Spec:
+  `v2-linux-app`.
 - **Models are downloaded by the app, never by the core**, from pinned
   revisions, SHA-256 checked. Spec: `v2-transcription-core`.
 - **Updates rebuild on the machine** from the tag's `bootstrap.sh`; there is

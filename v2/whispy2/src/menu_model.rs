@@ -350,6 +350,16 @@ impl Alert {
         )
     }
 
+    /// This desktop lets no program type: the text waits on the clipboard.
+    pub fn text_copied(message: &str) -> Alert {
+        Alert::new(Text::AlertTextCopied, message.to_string(), None)
+    }
+
+    /// The text was neither typed nor copied (Linux: no permission to grant).
+    pub fn not_inserted(message: &str) -> Alert {
+        Alert::new(Text::AlertCannotType, message.to_string(), None)
+    }
+
     /// First launch: the models are being fetched, dictation waits for them.
     pub fn downloading_models(megabytes: u64) -> Alert {
         Alert::new(

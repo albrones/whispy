@@ -63,9 +63,9 @@
           }
         },
         {
-          "title": "The text cannot be typed (Wayland)",
+          "title": "GNOME or KDE under Wayland: the text is copied, not typed",
           "fix": {
-            "linux": "<p>Under Wayland Whispy types through the virtual-keyboard protocol. Hyprland and sway support it; GNOME does not. The log line of the dictation says the insertion failed.</p>"
+            "linux": "<p>These desktops let no program type; Hyprland and sway do. Whispy puts the text on the clipboard and a notification says so: paste it with <kbd>Ctrl</kbd>+<kbd>V</kbd> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> in a terminal). If the notification says the text was not copied either, install <code>wl-clipboard</code>; <code>whispy2 send last</code> shows the last text. An X11 session, where your desktop still has one, types.</p>"
           }
         },
         {
@@ -168,7 +168,7 @@
         {
           "title": "No compositor binding",
           "fix": {
-            "linux": "<p>Bind a key of your compositor to <code>whispy2 send start</code> on press and <code>whispy2 send stop</code> on release (or <code>whispy2 send toggle</code>). On Omarchy, run <code>omarchy-dictation-use whispy &amp;&amp; hyprctl reload</code> and pick the key in the Whispy bar panel. See <a href=\"install.html\">Install</a>.</p>"
+            "linux": "<p>Bind a key of your compositor to <code>whispy2 send start</code> on press and <code>whispy2 send stop</code> on release (or <code>whispy2 send toggle</code>). On Omarchy, run <code>omarchy-dictation-use whispy &amp;&amp; hyprctl reload</code> and pick the key in the Whispy bar panel. Under GNOME and KDE, add a custom shortcut in the keyboard settings that runs <code>sh -c '~/.local/bin/whispy2 send toggle'</code>. See <a href=\"install.html\">Install</a>.</p>"
           }
         },
         {
