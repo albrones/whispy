@@ -27,7 +27,7 @@ The app SHALL show no Dock icon. Its menu SHALL follow V1's structure, top to bo
 - the hidden permission item;
 - a separator;
 - the « SETTINGS » header;
-- Copy to clipboard, Toggle mode, Type while speaking, the Trigger submenu titled « Trigger: <key> » with V1's presets, the « Interface language: <System, Français or English> » submenu (see `v2-settings`), and Start at login (left out when macOS does not say whether it is registered);
+- Copy to clipboard, Toggle mode, Type while speaking, Clean up the text, the Trigger submenu titled « Trigger: <key> » with V1's presets, the « Interface language: <System, Français or English> » submenu (see `v2-settings`), and Start at login (left out when macOS does not say whether it is registered);
 - a separator;
 - the update row (see `v2-update`): the grey « Whispy X.Y.Z » or « Whispy X.Y.Z · up to date » line, or the offer, progress or failure of an update;
 - Restart;
@@ -57,7 +57,7 @@ _Tier: manual — launch, then press Quit through the Accessibility API (2026-10
 
 #### Scenario: The menu matches V1
 - **WHEN** the menu is read through the Accessibility API with V2 idle and models loaded
-- **THEN** its items SHALL be, in order: « Whispy X.Y.Z · voice dictation », « ●  Ready », « SETTINGS », « Copy to clipboard   ✓ », « Toggle mode », « Type while speaking   ✓ », « Trigger: Fn », « Interface language: System », « Start at login », « Whispy X.Y.Z · up to date », « Restart », « Quit »
+- **THEN** its items SHALL be, in order: « Whispy X.Y.Z · voice dictation », « ●  Ready », « SETTINGS », « Copy to clipboard   ✓ », « Toggle mode », « Type while speaking   ✓ », « Clean up the text   ✓ », « Trigger: Fn », « Interface language: System », « Start at login », « Whispy X.Y.Z · up to date », « Restart », « Quit »
 
 _Tier: unit — menu model (`menu_matches_v1`, `the_header_names_the_version_of_the_last_release`); manual — Accessibility API read._
 

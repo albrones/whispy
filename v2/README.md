@@ -93,6 +93,7 @@ scrolls while V2 records or transcribes. Then, in any app, with the trigger key
 - **Toggle mode**: one press starts a dictation, the next press stops it and
   inserts the text; releases are ignored.
 - **Numbers in digits**: French numbers are written in digits in every dictation (« quatorze heures trente » → « 14 h 30 », « dix pour cent » → « 10 % »), always on; « un » and « une » stay in letters, English is untouched. A number is never cut between two typed passages.
+- **Clean text** (`clean_text`, on by default): hesitations (« euh », « hum », « je je ») are dropped, a correction between two days, months, hours or numbers keeps the second (« mardi, non, mercredi » → « mercredi »), and « smiley » or « émoji » followed by a known name writes the emoji. Rules only (`whispy-core/src/clean.rs`), before the numbers; in doubt the text stays, English is untouched. Typed live, only the words that may still change wait.
 - **Type while speaking** (toggle mode only, V1's `type_while_speaking`, on by
   default): while you dictate, the last seconds are re-transcribed about every
   0.6 s with the time of each word: the audio not typed yet, after about 5 s
@@ -147,6 +148,8 @@ permission alert; it opens the right Privacy pane), then under **SETTINGS**:
 - **Type while speaking** — in toggle mode, the text is typed as it becomes
   stable instead of all at once at the stop (on by default, V1's setting); it
   does nothing in hold mode. The pill shows the words live either way;
+- **Clean up the text** — drops hesitations and corrected values and writes
+  the emojis said by name (on by default); applies to the next dictation;
 - **Trigger: <key>** — V1's presets: Fn, Right Command, Right Option, F13
   (a key set by hand in V1's file shows its name);
 - **Interface language: <choice>** — System, Français or English: the language of the
@@ -163,9 +166,10 @@ socket) and **Quit** (frees the models and exits). Toggles show a trailing
 green ✓, presets a leading one; the green follows the menu's appearance.
 
 **Settings are V1's file.** V2 reads `~/.config/whispy/config.json` at start
-and writes only the five keys its menu changes: `copy_to_clipboard`, `trigger_mode`
+and writes only the six keys its menu changes: `copy_to_clipboard`, `trigger_mode`
 (`"hold"` or `"toggle"`), `trigger` (`null` for Fn, else a keycode),
-`type_while_speaking` (`true` by default, as in V1) and `language`
+`type_while_speaking` (`true` by default, as in V1), `clean_text` (`true` by
+default) and `language`
 (`"system"` by default, `"fr"` or `"en"`). Each
 save re-reads the file, changes one key and writes every other key back as it
 found it (temporary file + rename, mode 0600), so a choice made in V1 or V2
@@ -500,6 +504,17 @@ a 180 s dictation goes the same way in a fresh process, and its peak memory
 must stay under 1.5 GB. It also prints, for information, the longest French
 reference cut by the 8 s limit and joined as typed. Exits 1 when fewer than two pieces carry text, when
 the joined WER is worse than one block, or over the memory bound.
+
+### What the cleaning takes away
+
+```bash
+cargo run --release --bin banc -- --cleaning
+```
+
+The reference clips hold no hesitation, correction or emoji, so any word
+`clean.rs` takes from their transcripts is a word lost. Prints that count and
+the longest cleaning, exits 1 when a word is lost or one takes 10 ms. Your
+labelled clips, when they are on this machine, give counts only.
 
 ### Criterion 3 on your own labelled clips
 

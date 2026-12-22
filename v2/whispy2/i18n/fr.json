@@ -5,6 +5,7 @@
   "menu.copy_to_clipboard": "Copier dans le presse-papiers",
   "menu.toggle_mode": "Mode bascule",
   "menu.type_while_speaking": "Écrire pendant la dictée",
+  "menu.clean_text": "Nettoyer le texte",
   "menu.trigger": "Touche : {key}",
   "menu.language": "Langue de l'interface : {language}",
   "menu.start_at_login": "Ouvrir à la connexion",

@@ -26,6 +26,7 @@ pub enum MenuAction {
     ToggleCopy,
     ToggleMode,
     ToggleTypeWhileSpeaking,
+    ToggleCleanText,
     /// A preset of [`keys::PRESETS`], by keycode.
     SelectTrigger(i64),
     /// « Interface language: System / Français / English ».
@@ -110,6 +111,7 @@ pub struct MenuInput {
     /// V1's `type_while_speaking`. Like V1, the row shows the setting alone:
     /// it only acts in toggle mode, and V1 does not flag it in hold mode.
     pub type_while_speaking: bool,
+    pub clean_text: bool,
     /// The configured trigger's keycode ([`keys::FN_KEYCODE`] for Fn).
     pub trigger_keycode: i64,
     /// The label shown in « Trigger: <label> » (see [`keys::label`]).
@@ -156,6 +158,11 @@ pub fn build(input: &MenuInput) -> Vec<MenuRow> {
             tr(Text::MenuTypeWhileSpeaking),
             input.type_while_speaking,
             MenuAction::ToggleTypeWhileSpeaking,
+        ),
+        toggle(
+            tr(Text::MenuCleanText),
+            input.clean_text,
+            MenuAction::ToggleCleanText,
         ),
     ];
 
@@ -438,6 +445,7 @@ mod tests {
             copy_to_clipboard: true,
             toggle_mode: false,
             type_while_speaking: true,
+            clean_text: true,
             trigger_keycode: keys::FN_KEYCODE,
             trigger_label: keys::label(keys::FN_KEYCODE),
             language: Language::System,
@@ -493,6 +501,7 @@ mod tests {
                 "Copy to clipboard   ✓",
                 "Toggle mode",
                 "Type while speaking   ✓",
+                "Clean up the text   ✓",
                 "Trigger: Fn",
                 "Interface language: System",
                 "",
@@ -503,7 +512,7 @@ mod tests {
         );
         assert_eq!(rows[2].kind, RowKind::PermissionWarning { visible: false });
         assert!(!rows[0].enabled && !rows[1].enabled && !rows[4].enabled);
-        assert!(!rows[11].enabled, "the version line is grey");
+        assert!(!rows[12].enabled, "the version line is grey");
         assert_eq!(
             rows[7].kind,
             RowKind::Toggle {
@@ -512,7 +521,7 @@ mod tests {
             }
         );
         assert_eq!(
-            rows[13].kind,
+            rows[14].kind,
             RowKind::Action {
                 action: MenuAction::Quit,
                 key_equivalent: Some("q")
@@ -524,7 +533,7 @@ mod tests {
     fn the_language_submenu_offers_system_french_english_and_checks_the_setting() {
         let mut input = idle_input();
         input.language = Language::English;
-        let row = &build(&input)[9];
+        let row = &build(&input)[10];
         assert_eq!(row.title.text, "Interface language: English");
         let RowKind::Submenu { items } = &row.kind else {
             panic!("not a submenu")
@@ -568,6 +577,7 @@ mod tests {
                 "Copier dans le presse-papiers   ✓",
                 "Mode bascule",
                 "Écrire pendant la dictée   ✓",
+                "Nettoyer le texte   ✓",
                 "Touche : Commande droite",
                 "Langue de l'interface : Système",
                 "Ouvrir à la connexion   ✓",
@@ -577,7 +587,7 @@ mod tests {
                 "Quitter",
             ]
         );
-        let RowKind::Submenu { items } = &rows[9].kind else {
+        let RowKind::Submenu { items } = &rows[10].kind else {
             panic!("not a submenu")
         };
         let languages: Vec<&str> = items.iter().map(|r| r.title.text.as_str()).collect();
@@ -588,12 +598,12 @@ mod tests {
         );
         // Choosing English redraws the same menu in English, without a restart.
         set(Lang::En);
-        assert_eq!(build(&input)[13].title.text, "Restart");
+        assert_eq!(build(&input)[14].title.text, "Restart");
     }
 
     #[test]
     fn trigger_submenu_checks_the_active_preset() {
-        let RowKind::Submenu { items } = &build(&idle_input())[8].kind else {
+        let RowKind::Submenu { items } = &build(&idle_input())[9].kind else {
             panic!("not a submenu")
         };
         let titles: Vec<&str> = items.iter().map(|r| r.title.text.as_str()).collect();
@@ -635,14 +645,14 @@ mod tests {
         i.login = LoginRow::Unavailable;
         let rows = build(&i);
         assert_eq!(
-            rows[10].title.text,
+            rows[11].title.text,
             "Start at login (needs the installed app)"
         );
-        assert!(!rows[10].enabled);
+        assert!(!rows[11].enabled);
         i.login = LoginRow::On;
-        assert_eq!(build(&i)[10].title.text, "Start at login   ✓");
+        assert_eq!(build(&i)[11].title.text, "Start at login   ✓");
         i.login = LoginRow::Off;
-        assert_eq!(build(&i)[10].title.text, "Start at login");
+        assert_eq!(build(&i)[11].title.text, "Start at login");
     }
 
     #[test]
@@ -655,6 +665,21 @@ mod tests {
             row.kind,
             RowKind::Toggle {
                 action: MenuAction::ToggleTypeWhileSpeaking,
+                checked: false
+            }
+        );
+    }
+
+    #[test]
+    fn clean_text_row_follows_the_setting() {
+        let mut i = idle_input();
+        i.clean_text = false;
+        let row = &build(&i)[8];
+        assert_eq!(row.title.text, "Clean up the text");
+        assert_eq!(
+            row.kind,
+            RowKind::Toggle {
+                action: MenuAction::ToggleCleanText,
                 checked: false
             }
         );

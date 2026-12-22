@@ -33,8 +33,10 @@
 use std::time::Instant;
 
 use crate::audio::SAMPLE_RATE;
+use crate::clean;
 use crate::itn;
 use crate::join::lowercase_first;
+use crate::pipeline::written;
 use crate::split::MAX_PIECE_S;
 use crate::vad::{self, VoiceDetector, FRAME_SAMPLES};
 use crate::{Error, Pipeline, Strategy, Word};
@@ -150,14 +152,17 @@ pub struct Streamer {
     previous: Vec<Word>,
     /// The committed text as the engine wrote it, passages joined.
     raw: String,
-    /// What has been returned as typed: [`itn::normalize`] of the stable
-    /// prefix of `raw`.
+    /// What has been returned as typed: the part of `raw`, cleaned and with
+    /// its numbers in digits, that nothing said next can change.
     shown: String,
-    /// [`itn::normalize`] of all of `raw`, for the caption.
+    /// All of `raw`, cleaned and with its numbers in digits, for the caption.
     committed: String,
+    /// Whether the text is cleaned ([`crate::clean`]).
+    is_cleaning: bool,
     /// Words (as the engine wrote them) of the last text committed.
     last_words: usize,
-    /// Per committed word not typed yet: where it ends in `raw` (bytes) and
+    /// Per committed word not typed yet: where it ends in `raw` (bytes, its
+    /// punctuation left out) and
     /// where its audio ends (seconds since the stream began).
     untyped_ends: Vec<(usize, f32)>,
     /// Audio end of the oldest word the last [`Streamer::release_typed`]
@@ -186,10 +191,18 @@ impl Streamer {
             raw: String::new(),
             shown: String::new(),
             committed: String::new(),
+            is_cleaning: true,
             last_words: 0,
             untyped_ends: Vec::new(),
             oldest_typed_end_s: None,
         }
+    }
+
+    /// Whether the text is cleaned ([`crate::clean`]), for the whole
+    /// dictation; on unless said otherwise.
+    pub fn cleaning(mut self, is_cleaning: bool) -> Self {
+        self.is_cleaning = is_cleaning;
+        self
     }
 
     /// Appends `samples` (16 kHz mono, as the microphone gives them).
@@ -215,8 +228,8 @@ impl Streamer {
             && (self.voiced_since_pass || !self.previous.is_empty())
     }
 
-    /// Everything committed so far, numbers in digits: what the field holds,
-    /// plus a number still being spoken that is held back.
+    /// Everything committed so far, as it is written: what the field holds,
+    /// plus the end held back while what follows may change it.
     pub fn committed(&self) -> &str {
         &self.committed
     }
@@ -349,7 +362,7 @@ impl Streamer {
             is_heard_past && is_worth_a_paste
         });
         let Some(i) = commit else {
-            let provisional = itn::normalize(&joined(open));
+            let provisional = written(&joined(open), self.is_cleaning);
             self.previous = open.to_vec();
             return Ok(Update {
                 typed: String::new(),
@@ -382,7 +395,7 @@ impl Streamer {
         }
         self.release(start);
         self.context = boundary.saturating_sub(start).min(self.window.len());
-        let provisional = itn::normalize(&joined(&rest));
+        let provisional = written(&joined(&rest), self.is_cleaning);
         self.previous = rest;
         Ok(Update {
             typed,
@@ -599,22 +612,35 @@ impl Streamer {
                 } else {
                     fallback
                 };
-                self.untyped_ends.push((base + offset + word.len(), end_s));
+                // The word alone: only its punctuation may be left waiting.
+                let spoken = word.trim_end_matches(|c: char| !c.is_alphanumeric());
+                self.untyped_ends
+                    .push((base + offset + spoken.len(), end_s));
             }
         }
         self.release_typed(flush)
     }
 
-    /// What the field gets now: [`itn::normalize`] of the committed text, minus
-    /// what it has been given. A number still being spoken (see
-    /// [`itn::stable_prefix_len`]) waits for what follows, unless `flush`: the
-    /// stop types everything. Normalising the stable prefix always gives the
-    /// start of normalising the whole, so the passages joined equal one block.
+    /// What the field gets now: the committed text as it is written, minus
+    /// what it has been given. What the next words may still change (a number
+    /// being spoken, see [`itn::stable_prefix_len`]; a day that may be
+    /// corrected, see [`clean::stable`]) waits for them, unless `flush`: the
+    /// stop types everything. What is stable is always the start of the whole
+    /// text, so the passages joined equal one block.
     fn release_typed(&mut self, flush: bool) -> String {
-        let stable = if flush {
-            self.raw.len()
+        self.committed = written(&self.raw, self.is_cleaning);
+        let (target, stable) = if flush {
+            (self.committed.clone(), self.raw.len())
+        } else if self.is_cleaning {
+            let cleaned = clean::stable(&self.raw);
+            let len = itn::stable_prefix_len(&cleaned.text);
+            (
+                itn::normalize(&cleaned.text[..len]),
+                cleaned.original_len(len),
+            )
         } else {
-            itn::stable_prefix_len(&self.raw)
+            let len = itn::stable_prefix_len(&self.raw);
+            (itn::normalize(&self.raw[..len]), len)
         };
         let typed_words = self
             .untyped_ends
@@ -625,8 +651,6 @@ impl Streamer {
             self.oldest_typed_end_s = Some(end_s);
         }
         self.untyped_ends.drain(..typed_words);
-        let target = itn::normalize(&self.raw[..stable]);
-        self.committed = itn::normalize(&self.raw);
         // Never retype: what the field holds stays, only what extends it is typed.
         let typed = target
             .get(self.shown.len()..)
@@ -1141,8 +1165,39 @@ mod tests {
         let finish = streamer.finish(&mut pipeline).unwrap();
         assert_eq!(
             format!("{committed}{}", finish.typed),
-            "sans ça. Euh... ça aurait été beaucoup plus compliqué."
+            "sans ça. Ça aurait été beaucoup plus compliqué."
         );
+    }
+
+    /// Types `passages` as the passes commit them, then stops.
+    fn typed_live(passages: &[&str], is_cleaning: bool) -> String {
+        let mut streamer = Streamer::new().cleaning(is_cleaning);
+        let mut typed = String::new();
+        for passage in passages {
+            typed.push_str(&streamer.commit_text(passage, &[1.0], true, false));
+        }
+        typed.push_str(&streamer.flush());
+        typed
+    }
+
+    #[test]
+    fn a_dictation_cleaned_live_reads_as_in_one_block() {
+        for sentence in [
+            "Euh, je voulais, hum, te dire que je je passe demain.",
+            "On se voit mardi, non, mercredi à quatorze heures, pardon, quinze heures trente.",
+            "Il en faut trois, non, quatre, smiley clin d'œil. Merci, émoji cœur.",
+            "Mardi, non, je ne peux pas, nous nous voyons lundi.",
+        ] {
+            let words: Vec<&str> = sentence.split(' ').collect();
+            for is_cleaning in [true, false] {
+                let block = written(sentence, is_cleaning);
+                assert_eq!(typed_live(&words, is_cleaning), block);
+                for cut in 1..words.len() {
+                    let (head, tail) = (words[..cut].join(" "), words[cut..].join(" "));
+                    assert_eq!(typed_live(&[&head, &tail], is_cleaning), block);
+                }
+            }
+        }
     }
 
     #[test]

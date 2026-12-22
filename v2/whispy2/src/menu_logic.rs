@@ -18,6 +18,7 @@ pub enum Change {
     Mode(TriggerMode),
     Trigger(Trigger),
     TypeWhileSpeaking(bool),
+    CleanText(bool),
     Language(Language),
 }
 
@@ -29,6 +30,7 @@ impl Change {
             Change::Mode(_) => "trigger_mode",
             Change::Trigger(_) => "trigger",
             Change::TypeWhileSpeaking(_) => "type_while_speaking",
+            Change::CleanText(_) => "clean_text",
             Change::Language(_) => "language",
         }
     }
@@ -40,6 +42,7 @@ impl Change {
             Change::Mode(mode) => Json::Text(mode.as_config().to_string()),
             Change::Trigger(trigger) => trigger.as_config(),
             Change::TypeWhileSpeaking(is_on) => Json::Bool(*is_on),
+            Change::CleanText(is_on) => Json::Bool(*is_on),
             Change::Language(language) => Json::Text(language.as_config().to_string()),
         }
     }
@@ -50,6 +53,7 @@ impl Change {
             Change::Mode(mode) => settings.trigger_mode = *mode,
             Change::Trigger(trigger) => settings.trigger = *trigger,
             Change::TypeWhileSpeaking(is_on) => settings.type_while_speaking = *is_on,
+            Change::CleanText(is_on) => settings.clean_text = *is_on,
             Change::Language(language) => settings.language = *language,
         }
     }
@@ -67,6 +71,7 @@ pub fn change_for(action: MenuAction, current: &Settings) -> Option<Change> {
         MenuAction::ToggleTypeWhileSpeaking => {
             Some(Change::TypeWhileSpeaking(!current.type_while_speaking))
         }
+        MenuAction::ToggleCleanText => Some(Change::CleanText(!current.clean_text)),
         MenuAction::SelectTrigger(keycode) => {
             keys::is_preset(keycode).then_some(Change::Trigger(Trigger { keycode }))
         }
@@ -86,6 +91,7 @@ pub fn action_tag(action: MenuAction) -> isize {
         MenuAction::Restart => 5,
         MenuAction::Quit => 6,
         MenuAction::ToggleTypeWhileSpeaking => 7,
+        MenuAction::ToggleCleanText => 8,
         MenuAction::InstallUpdate => 9,
         MenuAction::SelectTrigger(keys::FN_KEYCODE) => 100,
         MenuAction::SelectLanguage(Language::System) => 200,
@@ -104,6 +110,7 @@ pub fn tag_action(tag: isize) -> Option<MenuAction> {
         5 => MenuAction::Restart,
         6 => MenuAction::Quit,
         7 => MenuAction::ToggleTypeWhileSpeaking,
+        8 => MenuAction::ToggleCleanText,
         9 => MenuAction::InstallUpdate,
         100 => MenuAction::SelectTrigger(keys::FN_KEYCODE),
         200 => MenuAction::SelectLanguage(Language::System),
@@ -238,6 +245,24 @@ mod tests {
     }
 
     #[test]
+    fn clean_text_toggles_only_its_own_setting() {
+        let mut settings = Settings::default();
+        let change = change_for(MenuAction::ToggleCleanText, &settings).unwrap();
+        assert_eq!(
+            (change.key(), change.value()),
+            ("clean_text", Json::Bool(false))
+        );
+        change.apply(&mut settings);
+        assert_eq!(
+            settings,
+            Settings {
+                clean_text: false,
+                ..Settings::default()
+            }
+        );
+    }
+
+    #[test]
     fn tags_round_trip() {
         for action in [
             MenuAction::ToggleCopy,
@@ -247,6 +272,7 @@ mod tests {
             MenuAction::Restart,
             MenuAction::Quit,
             MenuAction::ToggleTypeWhileSpeaking,
+            MenuAction::ToggleCleanText,
             MenuAction::InstallUpdate,
             MenuAction::SelectTrigger(keys::FN_KEYCODE),
             MenuAction::SelectTrigger(54),

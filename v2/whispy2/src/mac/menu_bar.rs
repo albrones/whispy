@@ -273,6 +273,7 @@ impl MenuBar {
                 copy_to_clipboard: settings.copy_to_clipboard,
                 toggle_mode: settings.trigger_mode == settings::TriggerMode::Toggle,
                 type_while_speaking: settings.type_while_speaking,
+                clean_text: settings.clean_text,
                 trigger_keycode: settings.trigger.keycode,
                 trigger_label: crate::keys::label(settings.trigger.keycode),
                 language: settings.language,
@@ -383,6 +384,7 @@ impl MenuBar {
             MenuAction::ToggleCopy
             | MenuAction::ToggleMode
             | MenuAction::ToggleTypeWhileSpeaking
+            | MenuAction::ToggleCleanText
             | MenuAction::SelectTrigger(_)
             | MenuAction::SelectLanguage(_) => {
                 self.change_setting(action);
@@ -439,7 +441,8 @@ impl MenuBar {
         match &change {
             menu_logic::Change::Copy(_)
             | menu_logic::Change::Mode(_)
-            | menu_logic::Change::TypeWhileSpeaking(_) => {
+            | menu_logic::Change::TypeWhileSpeaking(_)
+            | menu_logic::Change::CleanText(_) => {
                 let settings = self.handles.settings.borrow().clone();
                 let _ = self.handles.inputs.send(Input::Settings(settings));
             }

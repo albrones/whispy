@@ -194,6 +194,48 @@ _Tier: unit — `banc` `labelled`._
 
 _Tier: unit — `banc` `labelled`._
 
+### Requirement: Hesitations, corrections and spoken emojis are cleaned
+Unless `clean_text` is off (see `v2-settings`), V2 SHALL clean every dictation's text before its numbers are written in digits, with local rules and no language model:
+- « euh » in any length, and « heu », « hum », « hm » in a French sentence, SHALL be dropped with the punctuation around them;
+- a word of a closed list of short French words said twice in a row SHALL be kept once;
+- between two days, months, hours or numbers, « non » followed by a pause, « pardon » or « je veux dire » SHALL keep the second value only, unless the clause before is negative or the words after the second value start a sentence;
+- « smiley » or « émoji », with no article before, followed by a listed name SHALL become the emoji.
+
+Text no rule clearly applies to SHALL be unchanged, English included. The user docs SHALL list every emoji.
+
+#### Scenario: Hesitations
+- **WHEN** the engine writes « Euh, je voulais, hum, te dire que je je passe demain. »
+- **THEN** the text SHALL be « Je voulais te dire que je passe demain. »
+
+_Tier: unit — `whispy-core` `clean`._
+
+#### Scenario: A correction, and what only looks like one
+- **WHEN** the text is « On se voit mardi, non, mercredi. »
+- **THEN** it SHALL read « On se voit mercredi. », while « mardi, non, je ne peux pas », « il vient, non, je crois pas », « Pas mardi, non, mercredi » and « mardi, non mercredi » SHALL be unchanged
+
+_Tier: unit — `whispy-core` `clean`._
+
+#### Scenario: Emojis
+- **WHEN** the text is « Smiley clin d'œil. » or « Merci, émoji cœur »
+- **THEN** it SHALL read « 😉 » or « Merci ❤️ », while « J'ai mal au cœur » and « smiley licorne » SHALL be unchanged
+
+_Tier: unit — `whispy-core` `clean`._
+
+#### Scenario: The reference clips lose no word
+- **WHEN** `banc --cleaning` runs
+- **THEN** it SHALL count the words the cleaning takes from the reference transcripts and time it, and exit 1 when a word is lost or a cleaning takes 10 ms
+
+_Tier: bench; unit on the reference texts — `banc` `cleaning`._
+
+### Requirement: Cleaned text typed while spoken is never taken back
+While a dictation is typed while spoken, a word the next ones may still change (a day that may be corrected, « smiley » before its name, a comma before what may be a hesitation) SHALL be held back until they are known or the dictation stops, and nothing more. The passages typed, joined in order, SHALL equal the same words cleaned in one block.
+
+#### Scenario: Any cut of any sentence
+- **WHEN** sentences made of the words the rules look at are released word by word
+- **THEN** each text typed SHALL start with the one before, and the last SHALL equal the block
+
+_Tier: unit — `whispy-core` `clean` (`what_is_stable_is_the_start_of_the_whole`), `stream` (`a_dictation_cleaned_live_reads_as_in_one_block`)._
+
 ### Requirement: Spoken numbers are written in digits
 V2 SHALL turn the French numbers in a transcript into digits before the text leaves the core, for every dictation: one block, hold, the open audio sent whole through the default pipeline, and every passage typed by « Type while speaking ». Cardinals and their compounds SHALL become digits (« soixante-dix » 70, « quatre-vingt-dix-sept » 97, « deux mille vingt-six » 2026), « pour cent » after a number SHALL give « N % », and « heures » after a number SHALL stay a word (« quatorze heures » « 14 heures »), or become « H h MM » when minutes follow (« quatorze heures trente » « 14 h 30 »). « un » and « une » SHALL stay in letters unless they end a compound (« vingt et un » 21). The rewrite SHALL be always on, with no setting. Text without French number words, English included, SHALL be unchanged; « six », « sept » and « cent » beside an English function word SHALL be left alone.
 

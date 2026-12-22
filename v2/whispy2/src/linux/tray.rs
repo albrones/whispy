@@ -1,7 +1,7 @@
 //! The X11 tray icon (StatusNotifierItem): the state at a glance (a grey ring
 //! at rest, a red dot while listening), the status line, the update row
-//! (grey « Whispy X.Y.Z · up to date », or « Update available (X.Y.Z) »), « Language: … »
-//! and Quit. Every label is drawn in the language in force when the host
+//! (grey « Whispy X.Y.Z · up to date », or « Update available (X.Y.Z) »),
+//! « Clean up the text », « Language: … » and Quit. Every label is drawn in the language in force when the host
 //! asks for the menu, so a language choice shows at once.
 //!
 //! V1's rule holds: an icon is decoration and must never stop dictation. When
@@ -12,14 +12,15 @@ use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 
 use ksni::blocking::{Handle, TrayMethods};
-use ksni::menu::{RadioGroup, RadioItem, StandardItem, SubMenu};
+use ksni::menu::{CheckmarkItem, RadioGroup, RadioItem, StandardItem, SubMenu};
 use ksni::{Icon, MenuItem, ToolTip};
-use whispy_core::json::Json;
 
-use crate::controller::Status;
+use crate::controller::{Input, Status};
 use crate::i18n::{self, fill, tr, Language, Text};
 use crate::log;
-use crate::settings;
+use crate::menu_logic::change_for;
+use crate::menu_model::MenuAction;
+use crate::settings::{self, Settings};
 use crate::update::{Row, Updater};
 
 /// The icon's side, in pixels: panels scale it, 22 is the usual tray size.
@@ -35,9 +36,11 @@ pub struct WhispyTray {
     pub status: Option<Status>,
     /// The update row, as the updater last reported it.
     pub update: Row,
-    /// The `language` setting, checked in « Language: … ».
-    pub language: Language,
-    /// Where the language choice is saved; `None` without HOME.
+    /// The settings in force: the menu checks its choices in them.
+    pub settings: Settings,
+    /// The controller, told of a changed setting; `None` until it starts.
+    pub inputs: Option<Sender<Input>>,
+    /// Where a choice is saved; `None` without HOME.
     settings_path: Option<PathBuf>,
     updater: Updater,
     quit: Sender<()>,
@@ -47,14 +50,15 @@ impl WhispyTray {
     pub fn new(
         quit: Sender<()>,
         updater: Updater,
-        language: Language,
+        settings: Settings,
         settings_path: Option<PathBuf>,
     ) -> WhispyTray {
         WhispyTray {
             listening: false,
             status: None,
             update: updater.row(),
-            language,
+            settings,
+            inputs: None,
             settings_path,
             updater,
             quit,
@@ -70,28 +74,37 @@ impl WhispyTray {
     }
 
     /// Saves the choice, then puts it in force: the next menu the host asks
-    /// for, every notification after it, and the next start follow it.
-    fn select_language(&mut self, language: Language) {
+    /// for, the next dictation, and the next start follow it.
+    fn choose(&mut self, action: MenuAction) {
+        let Some(change) = change_for(action, &self.settings) else {
+            return;
+        };
         let saved = match &self.settings_path {
-            Some(path) => settings::save_key(
-                path,
-                "language",
-                Json::Text(language.as_config().to_string()),
-            ),
+            Some(path) => settings::save_key(path, change.key(), change.value()),
             None => Err("the settings path is unknown (no HOME)".to_string()),
         };
         if let Err(error) = saved {
-            log::line(&format!("could not save language: {error}"));
+            log::line(&format!("could not save {}: {error}", change.key()));
             return;
         }
-        let lang = i18n::apply(language);
-        log::line(&format!(
-            "language: {} ({})",
-            language.as_config(),
-            lang.code()
-        ));
-        self.language = language;
-        self.update = self.updater.row();
+        change.apply(&mut self.settings);
+        if let MenuAction::SelectLanguage(language) = action {
+            let lang = i18n::apply(language);
+            log::line(&format!(
+                "language: {} ({})",
+                language.as_config(),
+                lang.code()
+            ));
+            self.update = self.updater.row();
+        }
+        self.tell_settings();
+    }
+
+    /// Gives the controller the settings for its next dictation.
+    pub fn tell_settings(&self) {
+        if let Some(inputs) = &self.inputs {
+            let _ = inputs.send(Input::Settings(self.settings.clone()));
+        }
     }
 }
 
@@ -164,16 +177,28 @@ impl ksni::Tray for WhispyTray {
             .into(),
         );
         items.push(
+            CheckmarkItem {
+                label: tr(Text::MenuCleanText).into(),
+                checked: self.settings.clean_text,
+                activate: Box::new(|tray: &mut Self| tray.choose(MenuAction::ToggleCleanText)),
+                ..Default::default()
+            }
+            .into(),
+        );
+        items.push(
             SubMenu {
-                label: fill(Text::MenuLanguage, &[("language", self.language.label())]),
+                label: fill(
+                    Text::MenuLanguage,
+                    &[("language", self.settings.language.label())],
+                ),
                 submenu: vec![RadioGroup {
                     selected: Language::ALL
                         .iter()
-                        .position(|language| *language == self.language)
+                        .position(|language| *language == self.settings.language)
                         .unwrap_or(0),
                     select: Box::new(|tray: &mut Self, at| {
                         if let Some(language) = Language::ALL.get(at) {
-                            tray.select_language(*language);
+                            tray.choose(MenuAction::SelectLanguage(*language));
                         }
                     }),
                     options: Language::ALL
@@ -215,10 +240,10 @@ impl ksni::Tray for WhispyTray {
 pub fn spawn(
     quit: Sender<()>,
     updater: Updater,
-    language: Language,
+    settings: Settings,
     settings_path: Option<PathBuf>,
 ) -> Result<Handle<WhispyTray>, String> {
-    WhispyTray::new(quit, updater, language, settings_path)
+    WhispyTray::new(quit, updater, settings, settings_path)
         .spawn()
         .map_err(|error| error.to_string())
 }
@@ -259,6 +284,7 @@ mod tests {
             .filter_map(|item| match item {
                 MenuItem::Standard(item) => Some(item.label.clone()),
                 MenuItem::SubMenu(item) => Some(item.label.clone()),
+                MenuItem::Checkmark(item) => Some(item.label.clone()),
                 _ => None,
             })
             .collect()
@@ -276,7 +302,7 @@ mod tests {
     }
 
     fn tray(quit: Sender<()>, updater: Updater) -> WhispyTray {
-        WhispyTray::new(quit, updater, Language::System, None)
+        WhispyTray::new(quit, updater, Settings::default(), None)
     }
 
     #[test]
@@ -290,6 +316,7 @@ mod tests {
             [
                 "Ready \u{2014} hold the trigger key to dictate",
                 "Whispy 2.4.0",
+                "Clean up the text",
                 "Interface language: System",
                 "Quit"
             ]
@@ -314,7 +341,7 @@ mod tests {
         tray.update = current.row();
         assert_eq!(labels(&tray)[1], "Whispy 2.6.0 \u{b7} up to date");
         assert!(!tray.update.enabled);
-        if let MenuItem::Standard(quit_item) = &menu[4] {
+        if let MenuItem::Standard(quit_item) = &menu[5] {
             (quit_item.activate)(&mut tray);
         }
         assert!(quitted.try_recv().is_ok());
@@ -329,10 +356,15 @@ mod tests {
         ));
         let path = directory.join("config.json");
         let (quit, _quitted) = std::sync::mpsc::channel();
-        let mut tray = WhispyTray::new(quit, test_updater(), Language::System, Some(path.clone()));
+        let mut tray = WhispyTray::new(
+            quit,
+            test_updater(),
+            Settings::default(),
+            Some(path.clone()),
+        );
         tray.status = ready();
         let menu = ksni::Tray::menu(&tray);
-        let MenuItem::SubMenu(language) = &menu[3] else {
+        let MenuItem::SubMenu(language) = &menu[4] else {
             panic!("the language item is a submenu")
         };
         let MenuItem::RadioGroup(choices) = &language.submenu[0] else {
@@ -342,18 +374,45 @@ mod tests {
         assert_eq!(options, ["System", "Fran\u{e7}ais", "English"]);
         assert_eq!(choices.selected, 0);
         (choices.select)(&mut tray, 1);
-        assert_eq!(tray.language, Language::French);
+        assert_eq!(tray.settings.language, Language::French);
         assert_eq!(
             labels(&tray),
             [
                 "Pr\u{ea}t \u{2014} maintenez la touche de dict\u{e9}e pour dicter",
                 "Whispy 2.4.0",
+                "Nettoyer le texte",
                 "Langue de l'interface : Fran\u{e7}ais",
                 "Quitter"
             ]
         );
         let (saved, _) = crate::settings::load(&path);
         assert_eq!(saved.language, Language::French);
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn unticking_clean_up_saves_it_and_tells_the_controller() {
+        let directory =
+            std::env::temp_dir().join(format!("whispy2-tray-clean-{}", std::process::id()));
+        let path = directory.join("config.json");
+        let (quit, _quitted) = std::sync::mpsc::channel();
+        let (inputs, told) = std::sync::mpsc::channel();
+        let mut tray = WhispyTray::new(
+            quit,
+            test_updater(),
+            Settings::default(),
+            Some(path.clone()),
+        );
+        tray.inputs = Some(inputs);
+        let menu = ksni::Tray::menu(&tray);
+        let MenuItem::Checkmark(clean) = &menu[3] else {
+            panic!("the setting is a checkmark")
+        };
+        assert!(clean.checked, "on by default");
+        (clean.activate)(&mut tray);
+        assert!(!tray.settings.clean_text);
+        assert!(!crate::settings::load(&path).0.clean_text);
+        assert!(matches!(told.try_recv(), Ok(Input::Settings(settings)) if !settings.clean_text));
         let _ = std::fs::remove_dir_all(&directory);
     }
 
@@ -375,6 +434,7 @@ mod tests {
             [
                 "Ready \u{2014} hold the trigger key to dictate",
                 "Update available (2.5.0)",
+                "Clean up the text",
                 "Interface language: System",
                 "Quit"
             ]

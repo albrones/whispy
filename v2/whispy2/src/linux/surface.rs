@@ -1,11 +1,13 @@
 //! What the user sees under Linux: the tray icon when there is one (X11), and
 //! notifications for alerts in every session.
 
+use std::sync::mpsc::Sender;
+
 use ksni::blocking::Handle;
 
 use super::notify;
 use super::tray::WhispyTray;
-use crate::controller::Status;
+use crate::controller::{Input, Status};
 use crate::feedback::{Feedback, Phase};
 use crate::menu_model::Alert;
 use crate::update::Row;
@@ -33,6 +35,17 @@ impl Surface {
 }
 
 impl Surface {
+    /// The controller has started: a setting changed in the icon's menu
+    /// reaches it, one changed before included.
+    pub fn connect(&self, inputs: Sender<Input>) {
+        if let Some(tray) = &self.tray {
+            tray.update(|tray| {
+                tray.inputs = Some(inputs);
+                tray.tell_settings();
+            });
+        }
+    }
+
     /// The update row in the icon's menu.
     pub fn update_row(&self, row: &Row) {
         if let Some(tray) = &self.tray {

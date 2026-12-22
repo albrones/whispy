@@ -34,7 +34,7 @@ pub fn run() {
         Session::X11 => match tray::spawn(
             quit.clone(),
             updater.clone(),
-            boot.settings.language,
+            boot.settings.clone(),
             boot.settings_path.clone(),
         ) {
             Ok(handle) => Some(handle),
@@ -51,6 +51,7 @@ pub fn run() {
     let surface = Surface::new(tray);
     let status_surface = surface.clone();
     let update_surface = surface.clone();
+    let menu_surface = surface.clone();
     updater.set_on_change(move |row| update_surface.update_row(row));
 
     let controller = boot.start(
@@ -61,6 +62,7 @@ pub fn run() {
         &updater,
     );
     let inputs = controller.inputs.clone();
+    menu_surface.connect(inputs.clone());
 
     match session {
         Session::X11 => {
@@ -104,9 +106,10 @@ pub fn run() {
 
 fn settings_line(settings: &Settings) -> String {
     format!(
-        "settings: trigger_mode={}, type_while_speaking={} (Linux types the text; the trigger key is {} under X11)",
+        "settings: trigger_mode={}, type_while_speaking={}, clean_text={} (Linux types the text; the trigger key is {} under X11)",
         settings.trigger_mode.as_config(),
         settings.type_while_speaking,
+        settings.clean_text,
         x11_trigger::TRIGGER_NAME,
     )
 }

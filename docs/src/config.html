@@ -1,7 +1,7 @@
 <h1>Configuration</h1>
 <p class="lede">Whispy reads <code>~/.config/whispy/config.json</code> when it starts. Every key is optional: anything missing falls back to its default, and an invalid value is replaced by the default with a note in the log. When Whispy saves a setting, it changes that key only and leaves every other key as it found it.</p>
 <p data-os="macos">On macOS every key below is also in the menu bar menu, where a change applies to the next dictation without a restart.</p>
-<p data-os="linux">On Linux, edit the file, then restart Whispy: <code>systemctl --user restart whispy2</code>. On Omarchy, pick the dictation key in the Whispy bar panel instead.</p>
+<p data-os="linux">On Linux, edit the file, then restart Whispy: <code>systemctl --user restart whispy2</code>. Under X11, <code>clean_text</code> and <code>language</code> are also in the tray menu, with no restart. On Omarchy, pick the dictation key in the Whispy bar panel instead.</p>
 
 <h2>Config builder</h2>
 <p>Set the values you want and copy the result. Only the keys you changed are shown; merge them into your existing <code>config.json</code>, then restart Whispy.</p>
