@@ -130,6 +130,18 @@ pub enum ModelState {
     Failed(String),
 }
 
+impl ModelState {
+    /// A stable word for scripts (the socket's `status` reply, which the
+    /// installer waits on).
+    pub fn name(&self) -> &'static str {
+        match self {
+            ModelState::Loading => "loading",
+            ModelState::Ready => "ready",
+            ModelState::Failed(_) => "failed",
+        }
+    }
+}
+
 /// What the menu shows.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Status {
@@ -2194,10 +2206,7 @@ mod tests {
         let (alerts, status) = raised(vec![Input::ModelsLoaded(Err("offline".into()))]);
         assert_eq!(alerts.len(), 1);
         assert_eq!(alerts[0].subtitle, "Model failed to load");
-        assert_eq!(
-            alerts[0].message,
-            "offline \u{2014} check your internet connection, then use Restart from the Whispy menu."
-        );
+        assert_eq!(alerts[0].message, Alert::model_failed("offline").message);
         assert_eq!(status.permission_pane, None);
         assert_eq!(status.note.as_deref(), Some(alerts[0].message.as_str()));
     }

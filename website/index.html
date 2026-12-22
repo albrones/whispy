@@ -304,6 +304,12 @@
         <button class="btn btn-copy" type="button" data-copy-target="install-curl" aria-label="Copy install command">Copy</button>
       </div>
 
+      <p class="install-alt"><strong>You need</strong> macOS 13 or newer, or a recent Linux
+        (Ubuntu 24.04, Debian 13, a current Fedora or Arch), and about 5&nbsp;GB of free
+        disk. No <code>curl</code>, as on a fresh Ubuntu Desktop? Run
+        <code>wget -qO- https://raw.githubusercontent.com/albrones/whispy/main/scripts/bootstrap.sh | bash</code>.
+        The command ends once Whispy can dictate, or stops with the reason.</p>
+
       <p class="install-alt"><strong>macOS</strong> — builds Whispy on your Mac and
         installs <code>Whispy V2.app</code>. It needs the Xcode Command Line Tools (the
         command opens their installer if they are missing) and installs Rust and cmake

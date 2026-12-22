@@ -76,7 +76,7 @@ On macOS it builds `dist/Whispy V2.app` (bundle id `com.whispy.v2`, signed with
 the « Whispy Local Signing » identity, see `packaging/macos-v2/create_signing_cert.sh`),
 installs it as `/Applications/Whispy V2.app` (an older `Whispy.app` is never
 modified, its executable's checksum is checked), launches it and waits until
-it answers on its control socket. Run it again after every change: a plain
+it answers on its control socket and its models are loaded. Run it again after every change: a plain
 relaunch reruns the old build. `make app` only builds the bundle. Under Linux,
 see [Under Linux](#under-linux).
 
@@ -208,7 +208,7 @@ network port. One request per line, one reply line:
 
 ```bash
 printf 'status\n' | nc -U ~/.whispy/v2/control.sock
-# {"state":"idle","models_loaded":true,"yielded":false,"last_problem":null,"trigger_mode":"hold","lang":"en","level":0.000}
+# {"state":"idle","models_loaded":true,"models":"ready","yielded":false,"last_problem":null,"trigger_mode":"hold","lang":"en","level":0.000}
 printf 'start\n'  | nc -U ~/.whispy/v2/control.sock   # like pressing the trigger down
 printf 'stop\n'   | nc -U ~/.whispy/v2/control.sock   # like releasing it (always a hold)
 printf 'toggle\n' | nc -U ~/.whispy/v2/control.sock   # like one Toggle-mode press and release
@@ -307,7 +307,9 @@ program Omarchy looks for), links the Omarchy backend and bar panel when
 Omarchy is there, writes the `systemd --user` unit `whispy2.service`
 (`WantedBy=graphical-session.target` when the session activates it, else
 `default.target`; the session's display variables imported), enables and
-restarts it, and waits until the socket answers `status`. `--uninstall` undoes
+restarts it, and waits until the socket answers `status` and the models are
+loaded (`packaging/wait_for_models.sh`; it fails with the reason when they are
+not). A `~/.local/bin/whispy` that is another program is left alone. `--uninstall` undoes
 it and keeps `~/.whispy` and `~/.config/whispy`. Checked end to end in a fresh
 container: `whispy2/linux-e2e/install.sh` (see below).
 

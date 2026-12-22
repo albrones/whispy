@@ -95,6 +95,7 @@ say "### 2. The one-line installer of $REF, over V1"
 start=$(date +%s)
 as_user bash -c "curl -fsSL $RAW/$REF/scripts/bootstrap.sh | WHISPY_REF=$REF DISPLAY=:99 XDG_SESSION_TYPE=x11 bash" > /tmp/v2-install.log 2>&1 \
   || { tail -40 /tmp/v2-install.log; exit 1; }
+grep -q "Whispy is ready to dictate" /tmp/v2-install.log || { tail -40 /tmp/v2-install.log; exit 1; }
 say "installer finished in $(( $(date +%s) - start )) s; its last lines:"
 tail -12 /tmp/v2-install.log | sed 's/\x1b\[[0-9;]*m//g'
 say "toolchain now: cargo=$(as_user bash -c 'command -v cargo') cmake=$(command -v cmake) clang=$(command -v clang)"

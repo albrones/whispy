@@ -33,7 +33,7 @@ jobs:
 
       - name: Shell syntax
         run: |
-          for f in scripts/bootstrap.sh packaging/linux/reinstall.sh packaging/macos-v2/*.sh packaging/omarchy/omarchy-dictation-whispy; do
+          for f in scripts/bootstrap.sh packaging/wait_for_models.sh packaging/linux/reinstall.sh packaging/macos-v2/*.sh packaging/omarchy/omarchy-dictation-whispy; do
             bash -n "$f"
           done
 

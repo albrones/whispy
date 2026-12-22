@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Rebuild Whispy V2.app, replace the installed copy, relaunch it, and wait
-# until its control socket answers `status`. Never touches /Applications/Whispy.app (V1).
+# until its control socket answers `status` and its speech models are there (a
+# first launch downloads them); it fails when they are not. Never touches /Applications/Whispy.app (V1).
 #
 # Usage (from anywhere):  ./packaging/macos-v2/reinstall.sh
 #
@@ -29,6 +30,9 @@ die() { echo -e "${RED}[FAIL] $*${NC}" >&2; exit 1; }
 warn() { echo -e "${YELLOW}[warn] $*${NC}" >&2; }
 info() { echo -e "${YELLOW}$*${NC}"; }
 
+# shellcheck source=packaging/wait_for_models.sh
+. "$SCRIPT_DIR/../wait_for_models.sh"
+
 # -a: macOS pgrep skips its own ancestors by default, and an update from the
 # menu runs this script as a descendant of the very app it must quit (#50).
 running_pids() { pgrep -a -f "$PROC_PATTERN" || true; }
@@ -45,7 +49,7 @@ V1_SUM_BEFORE=""
 [ -f "$V1_BIN" ] && V1_SUM_BEFORE="$(shasum -a 256 "$V1_BIN" | awk '{print $1}')"
 
 # --- 1. Build first: a failed build must leave the running app alone -------
-info "=== 1/5 Building ==="
+info "=== 1/6 Building ==="
 "$SCRIPT_DIR/build_bundle.sh" || die "Build failed — $APP_DST left untouched."
 [ -d "$APP_SRC" ] || die "Build reported success but $APP_SRC is missing."
 if codesign -dvv "$APP_SRC" 2>&1 | grep -q 'Signature=adhoc'; then
@@ -54,7 +58,7 @@ if codesign -dvv "$APP_SRC" 2>&1 | grep -q 'Signature=adhoc'; then
 fi
 
 # --- 2. Quit the running V2 -------------------------------------------------
-info "=== 2/5 Stopping Whispy V2 ==="
+info "=== 2/6 Stopping Whispy V2 ==="
 pids="$(running_pids)"
 if [ -z "$pids" ]; then
     echo "  not running — nothing to stop"
@@ -97,7 +101,7 @@ still="$(running_pids)"
 [ -z "$still" ] || die "Whispy V2 is still running (pid(s) $(echo $still)) — nothing was replaced. Quit it, then rerun."
 
 # --- 3. Install -------------------------------------------------------------
-info "=== 3/5 Installing to $APP_DST ==="
+info "=== 3/6 Installing to $APP_DST ==="
 rm -rf "$APP_STAGE"
 trap 'rm -rf "$APP_STAGE"' EXIT
 # Moved, not copied: a second launchable copy left in dist/ is offered by
@@ -118,16 +122,22 @@ if [ -n "$V1_SUM_BEFORE" ]; then
 fi
 
 # --- 4. Relaunch ------------------------------------------------------------
-info "=== 4/5 Relaunching ==="
+info "=== 4/6 Relaunching ==="
 open "$APP_DST"
 
 # --- 5. Wait for the control socket ----------------------------------------
-info "=== 5/5 Waiting for $SOCK ==="
+info "=== 5/6 Waiting for $SOCK ==="
 deadline=$(( $(date +%s) + 30 ))
 while [ "$(date +%s)" -lt "$deadline" ]; do
     line="$(sock_answers)"
     if [ -n "$line" ]; then
         echo "  $line"
+        info "=== 6/6 Waiting for the speech models (downloaded once, about 1.2 GB) ==="
+        if ! wait_for_models sock_answers; then
+            echo "       Whispy V2 is installed and running, but it cannot dictate without them." >&2
+            echo "       To try again: Restart, in its menu   (log: $LOG)" >&2
+            die "The speech models are missing."
+        fi
         echo -e "${GREEN}[OK] Whispy V2 reinstalled and running.${NC}"
         exit 0
     fi
