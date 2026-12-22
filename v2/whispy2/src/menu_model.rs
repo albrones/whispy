@@ -7,6 +7,8 @@
 //! and alert texts, all ported verbatim from `src/whispy/ui/menu_bar.py`. Every text is drawn through [`crate::i18n`],
 //! in the language in force when the menu is built.
 
+use whispy_core::Dictionary;
+
 use crate::i18n::{fill, tr, Language, Text};
 use crate::keys;
 use crate::theme::{check_title, section_title, status_title, toggle_title, Title};
@@ -31,6 +33,10 @@ pub enum MenuAction {
     SelectTrigger(i64),
     /// « Interface language: System / Français / English ».
     SelectLanguage(Language),
+    /// « Correct this word… »: opens the small window.
+    CorrectWord,
+    /// « Remove », under a correction of « My dictionary »: its place in the list.
+    RemoveCorrection(usize),
     ToggleLogin,
     OpenPermissionSettings,
     /// « Update available (X.Y.Z) »: installs it.
@@ -118,6 +124,11 @@ pub struct MenuInput {
     pub trigger_label: String,
     /// The `language` setting, checked in « Language: … ».
     pub language: Language,
+    /// The user's corrections, listed in « My dictionary ».
+    pub dictionary: Dictionary,
+    /// No dictation is under way: its text and the correction would meet in
+    /// the clipboard.
+    pub can_correct: bool,
     pub login: LoginRow,
     pub permission_warning: bool,
     /// The update row (see [`crate::update`]): a grey status line at rest.
@@ -138,6 +149,16 @@ pub fn build(input: &MenuInput) -> Vec<MenuRow> {
             Title::plain(tr(Text::MenuPermissionWarning)),
             true,
         ),
+        separator(),
+        MenuRow::new(
+            RowKind::Action {
+                action: MenuAction::CorrectWord,
+                key_equivalent: None,
+            },
+            Title::plain(tr(Text::MenuCorrectWord)),
+            input.can_correct,
+        ),
+        dictionary_row(&input.dictionary),
         separator(),
         MenuRow::new(
             RowKind::Section,
@@ -233,6 +254,44 @@ pub fn build(input: &MenuInput) -> Vec<MenuRow> {
         true,
     ));
     rows
+}
+
+/// « My dictionary »: each correction opens on « Remove ».
+fn dictionary_row(dictionary: &Dictionary) -> MenuRow {
+    let mut items: Vec<MenuRow> = dictionary
+        .entries()
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| {
+            let remove = MenuRow::new(
+                RowKind::Action {
+                    action: MenuAction::RemoveCorrection(index),
+                    key_equivalent: None,
+                },
+                Title::plain(tr(Text::MenuRemove)),
+                true,
+            );
+            MenuRow::new(
+                RowKind::Submenu {
+                    items: vec![remove],
+                },
+                Title::plain(format!("{} \u{2192} {}", entry.heard, entry.written)),
+                true,
+            )
+        })
+        .collect();
+    if items.is_empty() {
+        items.push(MenuRow::new(
+            RowKind::Status,
+            Title::plain(tr(Text::MenuDictionaryEmpty)),
+            false,
+        ));
+    }
+    MenuRow::new(
+        RowKind::Submenu { items },
+        Title::plain(tr(Text::MenuDictionary)),
+        true,
+    )
 }
 
 /// « Interface language: System », its submenu checking the setting in force.
@@ -449,6 +508,8 @@ mod tests {
             trigger_keycode: keys::FN_KEYCODE,
             trigger_label: keys::label(keys::FN_KEYCODE),
             language: Language::System,
+            dictionary: Dictionary::default(),
+            can_correct: true,
             login: LoginRow::Hidden,
             permission_warning: false,
             update: crate::update::Row {
@@ -497,6 +558,9 @@ mod tests {
                 "●  Ready",
                 "\u{26a0} Missing permission \u{2014} fix in System Settings\u{2026}",
                 "",
+                "Correct this word\u{2026}",
+                "My dictionary",
+                "",
                 "SETTINGS",
                 "Copy to clipboard   ✓",
                 "Toggle mode",
@@ -511,17 +575,17 @@ mod tests {
             ]
         );
         assert_eq!(rows[2].kind, RowKind::PermissionWarning { visible: false });
-        assert!(!rows[0].enabled && !rows[1].enabled && !rows[4].enabled);
-        assert!(!rows[12].enabled, "the version line is grey");
+        assert!(!rows[0].enabled && !rows[1].enabled && !rows[7].enabled);
+        assert!(!rows[15].enabled, "the version line is grey");
         assert_eq!(
-            rows[7].kind,
+            rows[10].kind,
             RowKind::Toggle {
                 action: MenuAction::ToggleTypeWhileSpeaking,
                 checked: true
             }
         );
         assert_eq!(
-            rows[14].kind,
+            rows[17].kind,
             RowKind::Action {
                 action: MenuAction::Quit,
                 key_equivalent: Some("q")
@@ -533,7 +597,7 @@ mod tests {
     fn the_language_submenu_offers_system_french_english_and_checks_the_setting() {
         let mut input = idle_input();
         input.language = Language::English;
-        let row = &build(&input)[10];
+        let row = &build(&input)[13];
         assert_eq!(row.title.text, "Interface language: English");
         let RowKind::Submenu { items } = &row.kind else {
             panic!("not a submenu")
@@ -573,6 +637,9 @@ mod tests {
                 "●  Prêt",
                 "\u{26a0} Autorisation manquante \u{2014} à corriger dans Réglages Système\u{2026}",
                 "",
+                "Corriger ce mot\u{2026}",
+                "Mon dictionnaire",
+                "",
                 "RÉGLAGES",
                 "Copier dans le presse-papiers   ✓",
                 "Mode bascule",
@@ -587,7 +654,7 @@ mod tests {
                 "Quitter",
             ]
         );
-        let RowKind::Submenu { items } = &rows[10].kind else {
+        let RowKind::Submenu { items } = &rows[13].kind else {
             panic!("not a submenu")
         };
         let languages: Vec<&str> = items.iter().map(|r| r.title.text.as_str()).collect();
@@ -598,12 +665,52 @@ mod tests {
         );
         // Choosing English redraws the same menu in English, without a restart.
         set(Lang::En);
-        assert_eq!(build(&input)[14].title.text, "Restart");
+        assert_eq!(build(&input)[17].title.text, "Restart");
+    }
+
+    #[test]
+    fn my_dictionary_lists_the_corrections_and_each_can_be_removed() {
+        let mut input = idle_input();
+        let entries = |input: &MenuInput| {
+            let row = build(input).swap_remove(5);
+            assert_eq!(row.title.text, "My dictionary");
+            let RowKind::Submenu { items } = row.kind else {
+                panic!("not a submenu")
+            };
+            items
+        };
+        let empty = entries(&input);
+        assert_eq!(empty[0].title.text, "No correction yet");
+        assert!(!empty[0].enabled && empty.len() == 1);
+        input.dictionary.add("cloud code", "Claude Code");
+        input.dictionary.add("omlet", "Omelette");
+        let items = entries(&input);
+        let titles: Vec<&str> = items.iter().map(|r| r.title.text.as_str()).collect();
+        assert_eq!(titles, ["cloud code → Claude Code", "omlet → Omelette"]);
+        let RowKind::Submenu { items: choices } = &items[1].kind else {
+            panic!("not a submenu")
+        };
+        assert_eq!(choices[0].title.text, "Remove");
+        assert_eq!(
+            choices[0].kind,
+            RowKind::Action {
+                action: MenuAction::RemoveCorrection(1),
+                key_equivalent: None
+            }
+        );
+    }
+
+    #[test]
+    fn no_word_is_corrected_while_a_dictation_is_under_way() {
+        let mut input = idle_input();
+        assert!(build(&input)[4].enabled);
+        input.can_correct = false;
+        assert!(!build(&input)[4].enabled);
     }
 
     #[test]
     fn trigger_submenu_checks_the_active_preset() {
-        let RowKind::Submenu { items } = &build(&idle_input())[9].kind else {
+        let RowKind::Submenu { items } = &build(&idle_input())[12].kind else {
             panic!("not a submenu")
         };
         let titles: Vec<&str> = items.iter().map(|r| r.title.text.as_str()).collect();
@@ -645,21 +752,21 @@ mod tests {
         i.login = LoginRow::Unavailable;
         let rows = build(&i);
         assert_eq!(
-            rows[11].title.text,
+            rows[14].title.text,
             "Start at login (needs the installed app)"
         );
-        assert!(!rows[11].enabled);
+        assert!(!rows[14].enabled);
         i.login = LoginRow::On;
-        assert_eq!(build(&i)[11].title.text, "Start at login   ✓");
+        assert_eq!(build(&i)[14].title.text, "Start at login   ✓");
         i.login = LoginRow::Off;
-        assert_eq!(build(&i)[11].title.text, "Start at login");
+        assert_eq!(build(&i)[14].title.text, "Start at login");
     }
 
     #[test]
     fn type_while_speaking_row_follows_the_setting() {
         let mut i = idle_input();
         i.type_while_speaking = false;
-        let row = &build(&i)[7];
+        let row = &build(&i)[10];
         assert_eq!(row.title.text, "Type while speaking");
         assert_eq!(
             row.kind,
@@ -674,7 +781,7 @@ mod tests {
     fn clean_text_row_follows_the_setting() {
         let mut i = idle_input();
         i.clean_text = false;
-        let row = &build(&i)[8];
+        let row = &build(&i)[11];
         assert_eq!(row.title.text, "Clean up the text");
         assert_eq!(
             row.kind,

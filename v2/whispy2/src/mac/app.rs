@@ -7,10 +7,12 @@ use std::rc::Rc;
 
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+use whispy_core::Dictionary;
 
 use crate::app::{self, Platform};
 use crate::control::{self, Control};
 use crate::controller::{Controller, Input, Source};
+use crate::dictionary_file;
 use crate::log;
 use crate::mac::{
     inserter::PasteInserter, menu_bar, notify, paste_key, pill::PillFeedback, trigger_tap,
@@ -41,6 +43,15 @@ pub fn run() {
         &updater,
     );
     let inputs = controller.inputs.clone();
+    let dictionary_path = dictionary_file::default_path();
+    let dictionary = dictionary_path
+        .as_deref()
+        .map_or(Ok(Dictionary::default()), dictionary_file::load)
+        .unwrap_or_else(|error| {
+            log::line(&format!("no correction is made: {error}"));
+            Dictionary::default()
+        });
+    let _ = inputs.send(Input::Dictionary(dictionary.clone()));
     let initial_keycode = boot.settings.trigger.keycode;
     // Quit must free the models before `exit`: see `Controller::stop`.
     let running: Rc<RefCell<Option<Controller>>> = Rc::new(RefCell::new(Some(controller)));
@@ -69,6 +80,8 @@ pub fn run() {
         menu_bar::Handles {
             settings: Rc::new(RefCell::new(boot.settings)),
             settings_path: boot.settings_path,
+            dictionary: RefCell::new(dictionary),
+            dictionary_path,
             trigger_key: trigger.as_ref().ok().map(|tap| tap.key.clone()),
             inputs: inputs.clone(),
             socket: control::default_path(),

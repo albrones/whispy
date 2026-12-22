@@ -94,6 +94,7 @@ scrolls while V2 records or transcribes. Then, in any app, with the trigger key
   inserts the text; releases are ignored.
 - **Numbers in digits**: French numbers are written in digits in every dictation (« quatorze heures trente » → « 14 h 30 », « dix pour cent » → « 10 % »), always on; « un » and « une » stay in letters, English is untouched. A number is never cut between two typed passages.
 - **Clean text** (`clean_text`, on by default): hesitations (« euh », « hum », « je je ») are dropped, a correction between two days, months, hours or numbers keeps the second (« mardi, non, mercredi » → « mercredi »), and « smiley » or « émoji » followed by a known name writes the emoji. Rules only (`whispy-core/src/clean.rs`), before the numbers; in doubt the text stays, English is untouched. Typed live, only the words that may still change wait.
+- **My dictionary** (macOS): the user's corrections, « cloud code » → « Claude Code », made last, after the numbers, on whole words and whatever the case (`whispy-core/src/dictionary.rs`); the longest one wins. « Correct this word… » in the menu adds one from the selected word and replaces it in place. The list is `~/.config/whispy/dictionary.json` (mode 0600), filled by hand only and never logged. Typed live, a word that may start a longer correction waits for the next one.
 - **Type while speaking** (toggle mode only, V1's `type_while_speaking`, on by
   default): while you dictate, the last seconds are re-transcribed about every
   0.6 s with the time of each word: the audio not typed yet, after about 5 s
@@ -138,7 +139,9 @@ the next one.
 version of the last release, stamped by `scripts/release.py`), the status
 line (« ●  Ready », « Recording », « Transcribing… », or the last problem), the
 « ⚠ Missing permission — fix in System Settings… » item (shown only after a
-permission alert; it opens the right Privacy pane), then under **SETTINGS**:
+permission alert; it opens the right Privacy pane), **Correct this word…** (grey
+during a dictation) and **My dictionary** (each correction opens on **Remove**),
+then under **SETTINGS**:
 
 - **Copy to clipboard** — on: the text is pasted through the clipboard (⌘V)
   and stays there afterwards; off: the text is typed (key events

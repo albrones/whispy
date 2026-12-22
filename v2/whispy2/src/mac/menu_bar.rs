@@ -24,11 +24,16 @@ use objc2_foundation::{
     NSRunLoopCommonModes, NSString, NSTimer,
 };
 
+use whispy_core::Dictionary;
+
+use super::correction_window;
 use super::login_item::{self, LoginState};
 use super::trigger_tap::TriggerKeyHandle;
 use crate::controller::{Input, Status};
+use crate::dictionary_file;
 use crate::i18n::{self, Text};
 use crate::log;
+use crate::machine::State;
 use crate::menu_logic::{self, Relaunch};
 use crate::menu_model::{self, LoginRow, MenuAction, MenuInput, MenuRow, Pane, RowKind};
 use crate::settings::{self, Settings};
@@ -41,6 +46,9 @@ pub struct Handles {
     /// The effective settings; the menu is the only writer after startup.
     pub settings: Rc<RefCell<Settings>>,
     pub settings_path: Option<PathBuf>,
+    /// The user's corrections, as the file holds them.
+    pub dictionary: RefCell<Dictionary>,
+    pub dictionary_path: Option<PathBuf>,
     /// The tap's trigger keycode; `None` when the tap could not be installed.
     pub trigger_key: Option<TriggerKeyHandle>,
     pub inputs: Sender<Input>,
@@ -204,6 +212,19 @@ pub fn refresh() {
     DispatchQueue::main().exec_async(|| with_menu_bar(|menu_bar| menu_bar.rebuild()));
 }
 
+/// Adds a correction, from the small window. On the main thread, once the menu
+/// is installed.
+pub fn add_correction(heard: &str, written: &str) -> Result<(), String> {
+    let mut added = Ok(());
+    with_menu_bar(|menu_bar| {
+        added = menu_bar.change_dictionary(|dictionary| {
+            dictionary.add(heard, written);
+        });
+        menu_bar.rebuild();
+    });
+    added
+}
+
 /// Whether the app's effective appearance is Dark Aqua (best match of Aqua, DarkAqua).
 fn is_dark(mtm: MainThreadMarker) -> bool {
     let app = NSApplication::sharedApplication(mtm);
@@ -277,6 +298,8 @@ impl MenuBar {
                 trigger_keycode: settings.trigger.keycode,
                 trigger_label: crate::keys::label(settings.trigger.keycode),
                 language: settings.language,
+                dictionary: self.handles.dictionary.borrow().clone(),
+                can_correct: inner.status.state == State::Idle,
                 login: self.login_row(),
                 permission_warning: pane_of(&inner.status).is_some(),
                 update: self.handles.updater.row(),
@@ -389,6 +412,22 @@ impl MenuBar {
             | MenuAction::SelectLanguage(_) => {
                 self.change_setting(action);
             }
+            MenuAction::CorrectWord => correction_window::open(self.mtm),
+            MenuAction::RemoveCorrection(index) => {
+                let entry = self
+                    .handles
+                    .dictionary
+                    .borrow()
+                    .entries()
+                    .get(index)
+                    .cloned();
+                if let Some(entry) = entry {
+                    let removed = self.change_dictionary(|dictionary| {
+                        dictionary.remove(&entry.heard);
+                    });
+                    self.inner.borrow_mut().note = removed.err();
+                }
+            }
             MenuAction::ToggleLogin => {
                 let failure = login_item::toggle().err();
                 let approval = (login_item::is_available()
@@ -416,6 +455,22 @@ impl MenuBar {
             MenuAction::Quit => self.quit(),
         }
         self.rebuild();
+    }
+
+    /// Saves the change to the corrections, then hands them to the controller:
+    /// they apply from the next dictation. The error is in the user's language.
+    fn change_dictionary(&self, change: impl FnOnce(&mut Dictionary)) -> Result<(), String> {
+        let saved = match &self.handles.dictionary_path {
+            Some(path) => dictionary_file::update(path, change),
+            None => Err("the dictionary path is unknown (no HOME)".to_string()),
+        };
+        let dictionary = saved.map_err(|error| {
+            log::line(&format!("could not save the dictionary: {error}"));
+            i18n::fill(Text::MenuSaveFailed, &[("error", error.as_str())])
+        })?;
+        *self.handles.dictionary.borrow_mut() = dictionary.clone();
+        let _ = self.handles.inputs.send(Input::Dictionary(dictionary));
+        Ok(())
     }
 
     /// Saves the change first; only a saved change is applied, so the menu

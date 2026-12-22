@@ -34,6 +34,7 @@ use std::time::Instant;
 
 use crate::audio::SAMPLE_RATE;
 use crate::clean;
+use crate::dictionary::Dictionary;
 use crate::itn;
 use crate::join::lowercase_first;
 use crate::pipeline::written;
@@ -159,6 +160,8 @@ pub struct Streamer {
     committed: String,
     /// Whether the text is cleaned ([`crate::clean`]).
     is_cleaning: bool,
+    /// The user's corrections ([`crate::dictionary`]).
+    dictionary: Dictionary,
     /// Words (as the engine wrote them) of the last text committed.
     last_words: usize,
     /// Per committed word not typed yet: where it ends in `raw` (bytes, its
@@ -192,6 +195,7 @@ impl Streamer {
             shown: String::new(),
             committed: String::new(),
             is_cleaning: true,
+            dictionary: Dictionary::default(),
             last_words: 0,
             untyped_ends: Vec::new(),
             oldest_typed_end_s: None,
@@ -202,6 +206,12 @@ impl Streamer {
     /// dictation; on unless said otherwise.
     pub fn cleaning(mut self, is_cleaning: bool) -> Self {
         self.is_cleaning = is_cleaning;
+        self
+    }
+
+    /// The user's corrections, for the whole dictation; none unless said otherwise.
+    pub fn correcting(mut self, dictionary: Dictionary) -> Self {
+        self.dictionary = dictionary;
         self
     }
 
@@ -362,7 +372,7 @@ impl Streamer {
             is_heard_past && is_worth_a_paste
         });
         let Some(i) = commit else {
-            let provisional = written(&joined(open), self.is_cleaning);
+            let provisional = self.written(&joined(open));
             self.previous = open.to_vec();
             return Ok(Update {
                 typed: String::new(),
@@ -395,7 +405,7 @@ impl Streamer {
         }
         self.release(start);
         self.context = boundary.saturating_sub(start).min(self.window.len());
-        let provisional = written(&joined(&rest), self.is_cleaning);
+        let provisional = self.written(&joined(&rest));
         self.previous = rest;
         Ok(Update {
             typed,
@@ -624,29 +634,38 @@ impl Streamer {
     /// What the field gets now: the committed text as it is written, minus
     /// what it has been given. What the next words may still change (a number
     /// being spoken, see [`itn::stable_prefix_len`]; a day that may be
-    /// corrected, see [`clean::stable`]) waits for them, unless `flush`: the
+    /// corrected, see [`clean::stable`]; the first word of a correction, see
+    /// [`Dictionary::stable`]) waits for them, unless `flush`: the
     /// stop types everything. What is stable is always the start of the whole
     /// text, so the passages joined equal one block.
     fn release_typed(&mut self, flush: bool) -> String {
-        self.committed = written(&self.raw, self.is_cleaning);
-        let (target, stable) = if flush {
-            (self.committed.clone(), self.raw.len())
-        } else if self.is_cleaning {
-            let cleaned = clean::stable(&self.raw);
-            let len = itn::stable_prefix_len(&cleaned.text);
-            (
-                itn::normalize(&cleaned.text[..len]),
-                cleaned.original_len(len),
-            )
+        self.committed = self.written(&self.raw);
+        let (target, stable, held_words) = if flush {
+            (self.committed.clone(), self.raw.len(), 0)
         } else {
-            let len = itn::stable_prefix_len(&self.raw);
-            (itn::normalize(&self.raw[..len]), len)
+            let (normalized, stable) = if self.is_cleaning {
+                let cleaned = clean::stable(&self.raw);
+                let len = itn::stable_prefix_len(&cleaned.text);
+                (
+                    itn::normalize(&cleaned.text[..len]),
+                    cleaned.original_len(len),
+                )
+            } else {
+                let len = itn::stable_prefix_len(&self.raw);
+                (itn::normalize(&self.raw[..len]), len)
+            };
+            let corrected = self.dictionary.stable(&normalized);
+            // ponytail: the words held are counted as written, so a number in
+            // a correction dates the wait a word off; it only goes to the log.
+            let held_words = corrected.held.split_whitespace().count();
+            (corrected.text, stable, held_words)
         };
         let typed_words = self
             .untyped_ends
             .iter()
             .take_while(|(end, _)| *end <= stable)
-            .count();
+            .count()
+            .saturating_sub(held_words);
         if let Some(&(_, end_s)) = self.untyped_ends.first().filter(|_| typed_words > 0) {
             self.oldest_typed_end_s = Some(end_s);
         }
@@ -662,6 +681,11 @@ impl Streamer {
         );
         self.shown.push_str(&typed);
         typed
+    }
+
+    /// `text` as this dictation writes it (see [`written`]).
+    fn written(&self, text: &str) -> String {
+        written(text, self.is_cleaning, &self.dictionary)
     }
 }
 
@@ -1190,7 +1214,7 @@ mod tests {
         ] {
             let words: Vec<&str> = sentence.split(' ').collect();
             for is_cleaning in [true, false] {
-                let block = written(sentence, is_cleaning);
+                let block = written(sentence, is_cleaning, &Dictionary::default());
                 assert_eq!(typed_live(&words, is_cleaning), block);
                 for cut in 1..words.len() {
                     let (head, tail) = (words[..cut].join(" "), words[cut..].join(" "));
@@ -1198,6 +1222,53 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_dictation_corrected_live_reads_as_in_one_block() {
+        let mut dictionary = Dictionary::default();
+        dictionary.add("cloud code", "Claude Code");
+        dictionary.add("le cloud", "le nuage");
+        dictionary.add("bro", "Bro");
+        dictionary.add("14 h 30", "14:30");
+        for sentence in [
+            "J'ouvre cloud code, euh, dans le cloud code bro, pas la brosse.",
+            "Le cloud, non, cloud code à quatorze heures trente. Bro",
+            "On se voit mardi, non, mercredi chez bro dans le cloud",
+        ] {
+            let words: Vec<&str> = sentence.split(' ').collect();
+            for is_cleaning in [true, false] {
+                let block = written(sentence, is_cleaning, &dictionary);
+                let live = |passages: &[&str]| {
+                    let mut streamer = Streamer::new()
+                        .cleaning(is_cleaning)
+                        .correcting(dictionary.clone());
+                    let mut typed = String::new();
+                    for passage in passages {
+                        typed.push_str(&streamer.commit_text(passage, &[1.0], true, false));
+                    }
+                    typed.push_str(&streamer.flush());
+                    typed
+                };
+                assert_eq!(live(&words), block);
+                for cut in 1..words.len() {
+                    let (head, tail) = (words[..cut].join(" "), words[cut..].join(" "));
+                    assert_eq!(live(&[&head, &tail]), block);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_first_word_of_a_correction_waits_for_the_next_one() {
+        let mut dictionary = Dictionary::default();
+        dictionary.add("cloud code", "Claude Code");
+        let mut streamer = Streamer::new().correcting(dictionary);
+        let mut say = |text: &str| streamer.commit_text(text, &[1.0], true, false);
+        assert_eq!(say("J'ouvre cloud"), "J'ouvre");
+        assert_eq!(say("code puis"), " Claude Code puis");
+        assert_eq!(say("le cloud"), " le");
+        assert_eq!(say("marche"), " cloud marche");
     }
 
     #[test]

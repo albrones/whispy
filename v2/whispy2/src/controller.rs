@@ -28,6 +28,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use whispy_core::stream::{PassStats, Streamer};
+use whispy_core::Dictionary;
 use whispy_core::{Pipeline, Strategy};
 
 use crate::feedback::{phase_of, Caption, Feedback, Phase};
@@ -317,6 +318,9 @@ pub enum Input {
     /// way they reach the controller. They apply from the next dictation; the
     /// trigger key itself is the platform's listener's business.
     Settings(Settings),
+    /// The user's corrections, at start-up and after each change. They apply
+    /// from the next dictation.
+    Dictionary(Dictionary),
     /// The current status, for the control socket's `status`.
     Query(Sender<Status>),
     /// The whole text of a dictation, from the worker once it is transcribed
@@ -345,6 +349,7 @@ enum Job {
         is_typed: bool,
         /// "Clean up the text" on.
         is_cleaning: bool,
+        dictionary: Dictionary,
     },
     /// More audio of the dictation being heard.
     StreamAudio(Vec<f32>),
@@ -468,6 +473,7 @@ fn run(
         is_typing_while_speaking: Settings::default().type_while_speaking,
         is_typed: !Settings::default().copy_to_clipboard,
         is_cleaning: Settings::default().clean_text,
+        dictionary: Dictionary::default(),
     };
     let mut status = Status::starting(machine.trigger_mode());
     let mut permission_pane: Option<Pane> = None;
@@ -532,6 +538,10 @@ fn run(
             }
             // Turned into its event above.
             Input::Settings(_) => None,
+            Input::Dictionary(dictionary) => {
+                recorder.dictionary = dictionary;
+                None
+            }
             Input::Query(reply) => {
                 let _ = reply.send(status.clone());
                 None
@@ -690,6 +700,7 @@ struct Recorder<C: Capture> {
     is_typed: bool,
     /// "Clean up the text" on.
     is_cleaning: bool,
+    dictionary: Dictionary,
 }
 
 impl<C: Capture> Recorder<C> {
@@ -718,6 +729,7 @@ impl<C: Capture> Recorder<C> {
                     types_live: is_toggle && self.is_typing_while_speaking,
                     is_typed: self.is_typed,
                     is_cleaning: self.is_cleaning,
+                    dictionary: self.dictionary.clone(),
                 });
                 Ok(())
             }
@@ -844,12 +856,14 @@ fn spawn_worker<I: Inserter + 'static>(
                         types_live,
                         is_typed,
                         is_cleaning,
+                        dictionary,
                     } => {
                         inserter.set_typed(is_typed);
                         if let Some(pipeline) = pipeline.as_mut() {
                             pipeline.set_cleaning(is_cleaning);
+                            pipeline.set_dictionary(dictionary.clone());
                         }
-                        live = LiveDictation::started(types_live, is_cleaning);
+                        live = LiveDictation::started(types_live, is_cleaning, dictionary);
                         continue;
                     }
                     Job::StreamAudio(samples) => {
@@ -1250,9 +1264,9 @@ struct LiveDictation {
 }
 
 impl LiveDictation {
-    fn started(types_live: bool, is_cleaning: bool) -> Self {
+    fn started(types_live: bool, is_cleaning: bool, dictionary: Dictionary) -> Self {
         LiveDictation {
-            streamer: Some(Streamer::new().cleaning(is_cleaning)),
+            streamer: Some(Streamer::new().cleaning(is_cleaning).correcting(dictionary)),
             types_live,
             ..LiveDictation::default()
         }
@@ -1692,7 +1706,7 @@ mod tests {
                     .sum::<f32>()
             })
             .collect();
-        let mut live = LiveDictation::started(true, true);
+        let mut live = LiveDictation::started(true, true, Dictionary::default());
         let mut typed = String::new();
         for block in [voiced, tone(3.0, 0.006)] {
             live.push(&block);
@@ -1754,7 +1768,7 @@ mod tests {
     /// The engine hears the same timed words whatever the window.
     fn live_typed_then(words: Vec<whispy_core::Word>, end: &[f32]) -> (LiveDictation, Pipeline) {
         let mut pipeline = pipeline(Words(words)).unwrap();
-        let mut live = LiveDictation::started(true, true);
+        let mut live = LiveDictation::started(true, true, Dictionary::default());
         live.push(&syllables(2.2, 0.03));
         live.push(end);
         let streamer = live.streamer.as_mut().unwrap();
@@ -1955,6 +1969,56 @@ mod tests {
         controller.send(Event::TriggerDown(next));
         controller.send(Event::TriggerUp(next + Duration::from_secs(4)));
         assert_eq!(text(), "Euh, on se voit mardi, non, mercredi.");
+        controller.stop();
+    }
+
+    #[test]
+    fn a_correction_applies_from_the_next_dictation_and_until_it_is_removed() {
+        let (delivered, inserted) = mpsc::channel();
+        let controller = Controller::start(
+            || Clip(tone(4.0, 0.5)),
+            || {
+                pipeline(Counting(
+                    Arc::new(AtomicUsize::new(0)),
+                    "Cloud code dans le cloud.",
+                ))
+            },
+            Recorder(delivered),
+            LostClips { directory: None },
+            no_journal(),
+            crate::feedback::NoFeedback,
+            |_: &Status| {},
+        );
+        let text = || {
+            let text = inserted.recv_timeout(Duration::from_secs(5)).unwrap().0;
+            wait_for("the machine at rest", || {
+                let (reply, answer) = mpsc::channel();
+                controller.inputs.send(Input::Query(reply)).unwrap();
+                let status = answer.recv_timeout(Duration::from_secs(2)).unwrap();
+                status.state == State::Idle
+            });
+            text
+        };
+        dictate(&controller, 4);
+        assert_eq!(text(), "Cloud code dans le cloud.");
+        let mut dictionary = Dictionary::default();
+        dictionary.add("cloud code", "Claude Code");
+        controller
+            .inputs
+            .send(Input::Dictionary(dictionary))
+            .unwrap();
+        let start = Instant::now() + Duration::from_secs(10);
+        controller.send(Event::TriggerDown(start));
+        controller.send(Event::TriggerUp(start + Duration::from_secs(4)));
+        assert_eq!(text(), "Claude Code dans le cloud.");
+        controller
+            .inputs
+            .send(Input::Dictionary(Dictionary::default()))
+            .unwrap();
+        let next = start + Duration::from_secs(10);
+        controller.send(Event::TriggerDown(next));
+        controller.send(Event::TriggerUp(next + Duration::from_secs(4)));
+        assert_eq!(text(), "Cloud code dans le cloud.");
         controller.stop();
     }
 
@@ -2989,6 +3053,7 @@ mod tests {
             is_typing_while_speaking: true,
             is_typed: false,
             is_cleaning: true,
+            dictionary: Dictionary::default(),
         };
         recorder
             .perform(Action::StartCapture, recording(Mode::Toggle), &jobs)
@@ -3044,6 +3109,7 @@ mod tests {
             types_live: true,
             is_typed: false,
             is_cleaning: true,
+            dictionary: Dictionary::default(),
         })
         .unwrap();
         // The first pass: one hypothesis, nothing committed yet.

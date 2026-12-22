@@ -236,6 +236,29 @@ While a dictation is typed while spoken, a word the next ones may still change (
 
 _Tier: unit — `whispy-core` `clean` (`what_is_stable_is_the_start_of_the_whole`), `stream` (`a_dictation_cleaned_live_reads_as_in_one_block`)._
 
+### Requirement: The user's corrections are made last
+V2 SHALL replace each heard version of the user's dictionary by its written version in every dictation, after the cleaning and the numbers, and SHALL NOT change a written version afterwards. A heard version SHALL match whole words only, whatever its case and the shape of its apostrophes; a hyphen or a dot between two letters holds a word together, an elided article (« l' ») and an English « 's » do not. Where two entries overlap, the longest SHALL win. V2 SHALL NOT add an entry by itself, and no log line SHALL hold one.
+
+While a dictation is typed while spoken, the end of the text SHALL be held back while it may be the start of a longer entry, and nothing more. The passages typed, joined in order, SHALL equal the same words corrected in one block.
+
+#### Scenario: A group of words
+- **WHEN** « cloud code » is corrected to « Claude Code » and the text is « J'ouvre cloud code dans le cloud. »
+- **THEN** it SHALL read « J'ouvre Claude Code dans le cloud. »
+
+_Tier: unit — `whispy-core` `dictionary`._
+
+#### Scenario: Whole words only
+- **WHEN** « bro » is corrected to « Bro »
+- **THEN** « brosse », « bro-code » and « bro.fr » SHALL be unchanged
+
+_Tier: unit — `whispy-core` `dictionary`._
+
+#### Scenario: Any cut of any sentence
+- **WHEN** a sentence holding corrections, hesitations and numbers is typed live in any two passages, or word by word
+- **THEN** the text typed SHALL equal the block
+
+_Tier: unit — `whispy-core` `stream` (`a_dictation_corrected_live_reads_as_in_one_block`, `the_first_word_of_a_correction_waits_for_the_next_one`)._
+
 ### Requirement: Spoken numbers are written in digits
 V2 SHALL turn the French numbers in a transcript into digits before the text leaves the core, for every dictation: one block, hold, the open audio sent whole through the default pipeline, and every passage typed by « Type while speaking ». Cardinals and their compounds SHALL become digits (« soixante-dix » 70, « quatre-vingt-dix-sept » 97, « deux mille vingt-six » 2026), « pour cent » after a number SHALL give « N % », and « heures » after a number SHALL stay a word (« quatorze heures » « 14 heures »), or become « H h MM » when minutes follow (« quatorze heures trente » « 14 h 30 »). « un » and « une » SHALL stay in letters unless they end a compound (« vingt et un » 21). The rewrite SHALL be always on, with no setting. Text without French number words, English included, SHALL be unchanged; « six », « sept » and « cent » beside an English function word SHALL be left alone.
 

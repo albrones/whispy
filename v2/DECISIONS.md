@@ -80,6 +80,15 @@ Changing one of these is a bench run (`cargo run --release --bin banc`,
   non, mercredi », « um » and « uh » (« um » is a German and Portuguese word),
   « Smile et… » and « et moi j'ai… », which Parakeet writes for a « smiley »
   or an « émoji » it misheard. Spec: `v2-transcription-core`.
+- **The dictionary is filled by hand, and applied last** (#132). Nothing is
+  learnt: V1's adaptive correction poisoned itself (#8). It has its own file,
+  because the docs' configuration builder writes `config.json` whole, and V1's
+  `custom_vocabulary` (words without a heard version) is left alone.
+- **A correction puts the clipboard back; a dictation does not** (#132, #114).
+  The selection is read through Accessibility first, by ⌘C only when the app
+  does not answer. A copied line break means nothing was selected (VS Code
+  copies the line). After ⌘V the selection is read again: still there, the
+  text cannot be edited and the window says so.
 - **The interface language is not the dictation language.** The engines
   detect the spoken language; `language` only changes the interface. Spec:
   `v2-settings`.

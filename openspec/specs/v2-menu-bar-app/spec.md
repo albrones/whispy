@@ -26,6 +26,8 @@ The app SHALL show no Dock icon. Its menu SHALL follow V1's structure, top to bo
 - the status line;
 - the hidden permission item;
 - a separator;
+- « Correct this word… », grey during a dictation, and the « My dictionary » submenu;
+- a separator;
 - the « SETTINGS » header;
 - Copy to clipboard, Toggle mode, Type while speaking, Clean up the text, the Trigger submenu titled « Trigger: <key> » with V1's presets, the « Interface language: <System, Français or English> » submenu (see `v2-settings`), and Start at login (left out when macOS does not say whether it is registered);
 - a separator;
@@ -57,7 +59,7 @@ _Tier: manual — launch, then press Quit through the Accessibility API (2026-10
 
 #### Scenario: The menu matches V1
 - **WHEN** the menu is read through the Accessibility API with V2 idle and models loaded
-- **THEN** its items SHALL be, in order: « Whispy X.Y.Z · voice dictation », « ●  Ready », « SETTINGS », « Copy to clipboard   ✓ », « Toggle mode », « Type while speaking   ✓ », « Clean up the text   ✓ », « Trigger: Fn », « Interface language: System », « Start at login », « Whispy X.Y.Z · up to date », « Restart », « Quit »
+- **THEN** its items SHALL be, in order: « Whispy X.Y.Z · voice dictation », « ●  Ready », « Correct this word… », « My dictionary », « SETTINGS », « Copy to clipboard   ✓ », « Toggle mode », « Type while speaking   ✓ », « Clean up the text   ✓ », « Trigger: Fn », « Interface language: System », « Start at login », « Whispy X.Y.Z · up to date », « Restart », « Quit »
 
 _Tier: unit — menu model (`menu_matches_v1`, `the_header_names_the_version_of_the_last_release`); manual — Accessibility API read._
 
@@ -72,6 +74,32 @@ _Tier: unit — colour by appearance; manual._
 - **THEN** a new V2 SHALL answer on the control socket within 10 s and only one V2 process SHALL remain
 
 _Tier: script._
+
+### Requirement: A wrong word is corrected from where it is seen
+« Correct this word… » SHALL open a small window showing the word selected in the app in front and take the version to write; with no selection (nothing, several lines, or more than 80 characters), it SHALL ask for both versions. The window SHALL take the keyboard without making Whispy the active app.
+
+On validation V2 SHALL save the correction first, then give the keyboard back, check the selection is unchanged, replace it, and check it is gone. The clipboard SHALL be afterwards what it was before, in every type it held. When the word could not be replaced, the window SHALL say so and the correction SHALL be kept.
+
+#### Scenario: Replaced in place
+- **WHEN** « omlet » is selected in Notes, Chrome or VS Code and corrected to « omelette »
+- **THEN** the text SHALL read « omelette » there, and ⌘V SHALL paste what was copied before
+
+_Tier: unit — `correction`, `mac::desktop::tests::the_clipboard_comes_back_whole`; manual — the three apps._
+
+#### Scenario: A text that cannot be edited
+- **WHEN** the word is selected in a web page's plain text
+- **THEN** the window SHALL say the correction is saved and the word could not be replaced
+
+_Tier: unit — `correction`; manual — the window._
+
+### Requirement: The corrections are listed and removed from the menu
+« My dictionary » SHALL list each correction as « heard → written », each opening on « Remove »; an empty list SHALL say so. A change SHALL apply from the next dictation without a restart. The corrections SHALL be kept in `~/.config/whispy/dictionary.json`, mode 0600, apart from `config.json`; a file that cannot be read SHALL never be written over, and its content SHALL never be logged.
+
+#### Scenario: Added, then removed
+- **WHEN** « cloud code » → « Claude Code » is added between two dictations, then removed
+- **THEN** the next dictation SHALL write « Claude Code », and the one after the removal « cloud code »
+
+_Tier: unit — `controller::tests::a_correction_applies_from_the_next_dictation_and_until_it_is_removed`, `menu_model`, `dictionary_file`._
 
 ### Requirement: The trigger answers whatever else runs
 The app SHALL answer its trigger key and its control socket whatever other program runs. It SHALL NOT connect to a network port nor list other processes to decide whether to listen: Whispy V1, which V2 once stepped aside for, is gone (git tag `v1`).
