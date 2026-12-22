@@ -31,11 +31,18 @@ gnome)
       'imports.gi.St.Clipboard.get_default().get_text(imports.gi.St.ClipboardType.CLIPBOARD, (_, t) => { global.e2eText = t; }); ""' >/dev/null
     sleep 0.5
     gdbus call --session -d org.gnome.Shell -o /org/gnome/Shell -m org.gnome.Shell.Eval 'global.e2eText'
+  }
+  # What GNOME shows: on the bus each notification passes twice, relayed.
+  notifications() {
+    gdbus call --session -d org.gnome.Shell -o /org/gnome/Shell -m org.gnome.Shell.Eval \
+      'Main.messageTray.getSources().flatMap(s => s.notifications).map(n => "<" + n.title + ">").join("")'
   } ;;
 kde)
-  unit e2e-notifyd python3 -u /e2e/notifyd.py
+  python3 -u /e2e/notifyd.py > /tmp/notify.log 2>&1 &
+  notifyd=$!
   unit e2e-kde --setenv=KWIN_COMPOSE=Q kwin_wayland --virtual --width 1280 --height 800 --no-lockscreen --socket e2e-kde
-  clipboard() { timeout 5 wl-paste --no-newline; } ;;
+  clipboard() { timeout 5 wl-paste --no-newline; }
+  notifications() { cat /tmp/notify.log; } ;;
 esac
 export WAYLAND_DISPLAY=e2e-$desktop
 wait_for 40 test -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" || fail "the compositor did not start"
@@ -48,16 +55,17 @@ if [ "$desktop" = gnome ]; then
   python3 -u /e2e/desktops/keyboard.py < /tmp/keys > /tmp/keyboard.log 2>&1 &
   exec 3> /tmp/keys
   wait_for 10 grep -q ready /tmp/keyboard.log || fail "no keyboard: $(cat /tmp/keyboard.log)"
+  # GNOME starts on its overview, where no window has the focus.
+  gdbus call --session -d org.gnome.Shell -o /org/gnome/Shell -m org.gnome.Shell.Eval 'Main.overview.hide(); ""' >/dev/null
+  sleep 1
   unit e2e-foot --setenv=WAYLAND_DISPLAY="$WAYLAND_DISPLAY" foot bash -c 'read -r line; printf "%s" "$line" > /tmp/pasted'
   sleep 3
 fi
 
 rm -rf ~/.whispy
-dbus-monitor --session "interface='org.freedesktop.Notifications',member='Notify'" > /tmp/notify.log 2>&1 &
-monitor=$!
 whispy2 > /tmp/whispy.out 2>&1 &
 app=$!
-trap 'kill $app $monitor 2>/dev/null; systemctl --user stop "e2e-$desktop" e2e-notifyd e2e-foot 2>/dev/null' EXIT
+trap 'kill $app ${notifyd:-} 2>/dev/null; systemctl --user stop "e2e-$desktop" e2e-foot 2>/dev/null' EXIT
 wait_for 120 ready || fail "the models did not load"
 whispy2 send start >/dev/null; sleep 0.5
 paplay -d voice /e2e/clip.wav; sleep 0.8
@@ -70,7 +78,9 @@ say "status: $(whispy2 send status)"
 grep -E 'could not be typed|dictation:' ~/.whispy/v2/whispy2.log
 case $text in *"Ajouter 3 tests."*) ;; *) fail "the text is not on the clipboard" ;; esac
 grep -q 'outcome=clipboard' ~/.whispy/v2/whispy2.log || fail "the journal does not say clipboard"
-[ "$(grep -c 'Text copied' /tmp/notify.log)" = 1 ] || fail "not exactly one notification: $(cat /tmp/notify.log)"
+said=$(notifications)
+say "notifications: $said"
+[ "$(grep -o 'Text copied' <<< "$said" | wc -l)" = 1 ] || fail "not exactly one notification"
 if [ "$desktop" = gnome ]; then
   # What the notification asks for, in the terminal that had the focus.
   echo 29+42+47 >&3; sleep 1; echo 28 >&3 # Ctrl+Shift+V, Return
