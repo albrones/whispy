@@ -78,7 +78,7 @@ _Tier: script — `.github/workflows/supply-chain.yml`._
 _Tier: unit-mocked — `tests/test_install_scripts.py` (`test_bootstrap_has_no_blocking_prompt`, `test_bootstrap_package_manager_never_reads_the_piped_script`, `test_bootstrap_unattended_never_asks_for_sudo_and_exits_3`); live — `v2/whispy2/linux-e2e/install.sh`._
 
 ### Requirement: The one-liner runs on fresh machines
-`.github/workflows/install.yml` SHALL run `scripts/bootstrap.sh`, at the commit under test, on a fresh Ubuntu, Fedora and Arch (x86_64, systemd in a container, a sudo user) and on a hosted Mac, with the speech models downloaded for real: on the pull requests that touch the installer, the packaging, the pinned models or the dependencies, every Monday and by hand. Each SHALL end with `"models":"ready"`, survive a second run and uninstall.
+`.github/workflows/install.yml` SHALL run `scripts/bootstrap.sh`, at the commit under test, on a fresh Ubuntu, Fedora and Arch (x86_64, and arm64 for the first two; systemd in a container, a sudo user) and on a hosted Mac, with the speech models downloaded for real: on the pull requests that touch the installer, the packaging, the pinned models or the dependencies, every Monday and by hand. Each SHALL end with `"models":"ready"`, survive a second run and uninstall.
 
 #### Scenario: A pinned model disappears
 - **WHEN** the installer runs while a pinned model file answers 404

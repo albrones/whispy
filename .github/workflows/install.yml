@@ -1,7 +1,8 @@
 name: Install
 
 # The one-line installer on fresh machines, speech models downloaded for real:
-# Ubuntu, Fedora and Arch (x86_64, systemd in a container) and a hosted Mac.
+# Ubuntu, Fedora and Arch (systemd in a container; the first two on arm64 as
+# well) and a hosted Mac.
 # On the pull requests that can break it, weekly (a distribution or a download
 # can change without a commit here) and by hand.
 on:
@@ -30,12 +31,16 @@ permissions:
 
 jobs:
   linux:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         image: ["ubuntu:latest", "fedora:latest", "archlinux:latest"]
+        runner: [ubuntu-latest]
+        include: # Arch has no official arm64 image
+          - { image: "ubuntu:latest", runner: ubuntu-24.04-arm }
+          - { image: "fedora:latest", runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Install, run again, uninstall
