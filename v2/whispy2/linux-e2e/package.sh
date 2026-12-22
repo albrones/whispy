@@ -19,7 +19,7 @@ trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
 docker run -d --name "$name" --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock "$name" >/dev/null
 docker exec "$name" bash -c 'for _ in $(seq 60); do [ -S /run/user/$(id -u e2e)/bus ] && exit 0; sleep 1; done; exit 1'
 docker cp -q "$package" "$name:/srv/$(basename "$package")"
-docker cp -q "$here/../../../packaging/linux/reinstall.sh" "$name:/srv/reinstall.sh"
+docker cp -q "$here/../../../packaging" "$name:/srv/packaging"
 as_user() {
   docker exec -u e2e -w /home/e2e "$name" bash -c \
     'export HOME=/home/e2e XDG_RUNTIME_DIR=/run/user/$(id -u); export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus PATH=$HOME/.local/bin:$PATH; set -euo pipefail; '"$1"
@@ -42,7 +42,7 @@ case $package in
   as_user 'systemctl --user daemon-reload; systemctl --user start whispy2; cat /usr/share/whispy2/channel; systemctl --user is-enabled whispy2'
   as_user 'for _ in $(seq 300); do s=$(whispy2 send status 2>/dev/null || true); case $s in *"\"models\":\"ready\""*) exit 0 ;; *"\"models\":\"failed\""*) echo "$s"; exit 1 ;; esac; sleep 1; done; exit 1'
   # A build on this machine would hide the package's unit: refused.
-  as_user 'if bash /srv/reinstall.sh 2>/tmp/refused; then exit 1; fi; grep "already installed as a system package" /tmp/refused'
+  as_user 'if bash /srv/packaging/linux/reinstall.sh 2>/tmp/refused; then exit 1; fi; grep "already installed as a system package" /tmp/refused || { cat /tmp/refused; exit 1; }'
   update_leaves=
   ;;
 esac
