@@ -38,7 +38,7 @@ Microphone, Input Monitoring and Accessibility SHALL be granted to the V2 bundle
 _Tier: `[à l'usage]`._
 
 ### Requirement: One command rebuilds, reinstalls and relaunches V2
-`make v2-reinstall` SHALL build V2 in release mode, assemble and sign the bundle, quit the running V2 if any, replace the installed copy, launch it, and wait until its control socket answers `status`. It SHALL fail with a non-zero exit when the socket does not answer within 30 s.
+`make v2-reinstall` SHALL build V2 in release mode, assemble and sign the bundle, quit the running V2 if any, replace the installed copy, launch it, and wait until its control socket answers `status`, then until its speech models are loaded. It SHALL fail with a non-zero exit when the socket does not answer within 30 s, or when the models fail (with the app's reason).
 
 #### Scenario: A source change reaches the installed app
 - **WHEN** a change in `v2/whispy2` is followed by `make v2-reinstall`

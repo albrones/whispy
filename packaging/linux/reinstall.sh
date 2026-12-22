@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Build Whispy V2 (whispy2) for Linux, install it as ~/.local/bin/whispy2,
 # replace a Whispy V1 install, run it as the `systemd --user` unit
-# whispy2.service and wait until its control socket answers `status`.
+# whispy2.service, wait until its control socket answers `status`, then until
+# its speech models are there (a first launch downloads them): it fails when
+# they are not, since such a Whispy cannot dictate.
 # scripts/bootstrap.sh runs it after installing the build tools; run it again
 # after every change (`make v2-reinstall`): a plain restart reruns the old build.
 #
@@ -29,7 +31,20 @@ warn() { echo -e "${YELLOW}[!] $*${NC}" >&2; }
 info() { echo -e "${YELLOW}$*${NC}"; }
 ok() { echo -e "${GREEN}[OK] $*${NC}"; }
 
+# shellcheck source=packaging/wait_for_models.sh
+. "$SCRIPT_DIR/../wait_for_models.sh"
+
 have_user_systemd() { command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; }
+
+# ~/.local/bin/whispy is ours when it is V2's link or V1's wrapper script. Any
+# other file there is another program with the same name: never touched.
+is_our_whispy_command() {
+    if [ -L "$BIN_DIR/whispy" ]; then
+        [ "$(readlink "$BIN_DIR/whispy")" = "$BIN" ]
+    else
+        [ -f "$BIN_DIR/whispy" ] && grep -q 'whispy_daemon\.py' "$BIN_DIR/whispy" 2>/dev/null
+    fi
+}
 
 # Whispy V1 (Python): its systemd --user unit, its venv and its `whispy`
 # wrapper. Its settings (~/.config/whispy/config.json) are V2's too and stay,
@@ -56,7 +71,7 @@ retire_v1() {
         ok "Whispy V1 virtual environment removed"
     fi
     # V1's wrapper script; V2 puts a link to whispy2 in its place below.
-    if [ -f "$BIN_DIR/whispy" ] && [ ! -L "$BIN_DIR/whispy" ]; then
+    if [ ! -L "$BIN_DIR/whispy" ] && is_our_whispy_command; then
         found=1
         rm -f "$BIN_DIR/whispy"
     fi
@@ -72,7 +87,8 @@ uninstall() {
     fi
     rm -f "$UNIT_PATH"
     have_user_systemd && systemctl --user daemon-reload || true
-    rm -f "$BIN" "$BIN_DIR/whispy" "$BIN_DIR/omarchy-dictation-whispy"
+    if is_our_whispy_command; then rm -f "$BIN_DIR/whispy"; fi
+    rm -f "$BIN" "$BIN_DIR/omarchy-dictation-whispy"
     rm -f "$PLUGIN_DIR/whispy-panel"
     ok "Whispy removed (unit, ~/.local/bin/whispy2, Omarchy links)"
     echo "    Kept: settings in ~/.config/whispy, models and logs in ~/.whispy."
@@ -87,7 +103,7 @@ fi
 [ "$(uname -s)" = "Linux" ] || die "Linux only (macOS: packaging/macos-v2/reinstall.sh)."
 
 # --- 1. Build first: a failed build leaves the installed Whispy alone ------
-info "=== 1/5 Building whispy2 (the first build takes several minutes) ==="
+info "=== 1/6 Building whispy2 (the first build takes several minutes) ==="
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 command -v cargo >/dev/null 2>&1 || die "cargo not found: install Rust (https://rustup.rs) or run scripts/bootstrap.sh."
 # clang builds whisper.cpp everywhere (GCC 12 cannot build its ARM kernels).
@@ -99,20 +115,24 @@ BUILT="$TARGET_DIR/release/whispy2"
 ok "Built $BUILT"
 
 # --- 2. Retire Whispy V1 -----------------------------------------------------
-info "=== 2/5 Replacing Whispy V1, if present ==="
+info "=== 2/6 Replacing Whispy V1, if present ==="
 retire_v1
 
 # --- 3. Install the binary and the Omarchy pieces ----------------------------
-info "=== 3/5 Installing ~/.local/bin/whispy2 ==="
+info "=== 3/6 Installing ~/.local/bin/whispy2 ==="
 mkdir -p "$BIN_DIR"
 # A copy, renamed into place: the running whispy2 keeps its file until restart.
 install -m 755 "$BUILT" "$BIN.incoming"
 mv -f "$BIN.incoming" "$BIN"
 # Omarchy binds its dictation keys only when the backend's own program, named
 # like the backend (`whispy`), is on PATH.
-ln -sfn "$BIN" "$BIN_DIR/whispy"
+if is_our_whispy_command || { [ ! -e "$BIN_DIR/whispy" ] && [ ! -L "$BIN_DIR/whispy" ]; }; then
+    ln -sfn "$BIN" "$BIN_DIR/whispy"
+else
+    warn "$BIN_DIR/whispy is another program: left alone. Whispy's own command is whispy2."
+fi
 ok "whispy2 installed: $BIN"
-case ":$PATH:" in *":$BIN_DIR:"*) ;; *) warn "$BIN_DIR is not on your PATH: the unit does not need it, the whispy2 command does." ;; esac
+case ":$PATH:" in *":$BIN_DIR:"*) ;; *) warn "$BIN_DIR is not on your PATH yet, so the whispy2 command is not found: log out and in, or add that folder to your PATH." ;; esac
 
 if command -v omarchy-dictation >/dev/null 2>&1; then
     # Symlinks, so they follow this checkout on every update.
@@ -137,7 +157,7 @@ if command -v omarchy-dictation >/dev/null 2>&1; then
 fi
 
 # --- 4. The systemd --user unit ----------------------------------------------
-info "=== 4/5 Running it as the systemd --user unit $UNIT ==="
+info "=== 4/6 Running it as the systemd --user unit $UNIT ==="
 if ! have_user_systemd; then
     warn "No systemd user session here: Whispy is installed but not started."
     echo "    From your desktop session, run: whispy2"
@@ -184,7 +204,7 @@ systemctl --user reset-failed "$UNIT" >/dev/null 2>&1 || true
 systemctl --user restart "$UNIT" || die "systemctl --user restart $UNIT failed: journalctl --user -u whispy2"
 
 # --- 5. Wait for its control socket ----------------------------------------------
-info "=== 5/5 Waiting for Whispy to answer ==="
+info "=== 5/6 Waiting for Whispy to answer ==="
 answer=""
 for _ in $(seq 1 60); do
     answer="$("$BIN" send status 2>/dev/null || true)"
@@ -192,4 +212,13 @@ for _ in $(seq 1 60); do
     sleep 0.5
 done
 [ -n "$answer" ] || die "Whispy did not answer on $SOCK within 30 s. See: journalctl --user -u whispy2, $LOG"
-ok "Whispy answers: $answer"
+ok "Whispy answers"
+
+# --- 6. Wait for its speech models -----------------------------------------------
+info "=== 6/6 Waiting for the speech models (downloaded once, about 1.2 GB) ==="
+if ! wait_for_models "$BIN" send status; then
+    echo "    Whispy is installed and running, but it cannot dictate without them." >&2
+    echo "    To try again: systemctl --user restart whispy2   (log: $LOG)" >&2
+    die "The speech models are missing."
+fi
+ok "Whispy is ready to dictate"

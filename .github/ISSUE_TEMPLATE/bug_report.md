@@ -38,15 +38,16 @@ Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French,
 German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish,
 Portuguese, Romanian, Slovak, Slovenian, Spanish, Swedish, Russian, Ukrainian.
 
-If nothing at all was typed, check ~/.whispy.log first: a line saying the
-recording was "too short", "near-silent", or that "No speech detected" means a
-guard discarded the clip before transcription, which is usually a microphone or
-input-level problem rather than a language one.
+If nothing at all was typed, check ~/.whispy/v2/whispy2.log first: it holds one
+"dictation: outcome=..." line per dictation, never its text. A clip that was too
+short or too quiet is discarded before transcription, which is usually a
+microphone or input-level problem rather than a language one.
 -->
 
 ## Logs
 
-Relevant lines from `~/.whispy.log` and `~/.whispy-error.log`:
+Relevant lines from `~/.whispy/v2/whispy2.log` (on Linux also `journalctl --user -u whispy2`;
+if an update failed, `~/.whispy/v2/update.log`):
 
 ```
 paste logs here

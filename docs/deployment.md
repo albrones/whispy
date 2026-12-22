@@ -60,7 +60,7 @@ instead of living in unversioned Vercel project settings:
 
 - **[`.vercelignore`](../.vercelignore)** — restricts what gets uploaded to
   Vercel to the site itself (`website/**` and `vercel.json`), excluding the
-  Python app, `.venv`, and local env files. This matters for CLI deploys run
+  app source, `.venv`, and local env files. This matters for CLI deploys run
   from a local checkout (`vercel deploy`); a Git-integration build instead
   clones the repository directly on Vercel's side, so `.vercelignore` isn't
   what scopes those builds — `outputDirectory` in `vercel.json` is.
@@ -86,8 +86,8 @@ commit it).
 
 ## Related pipelines
 
-- [`ci.yml`](../.github/workflows/ci.yml) — lint + test V1 (Python) and V2
-  (Rust) on every pull request.
+- [`ci.yml`](../.github/workflows/ci.yml) — lint and test the Rust app (`v2/`) and the
+  Python tooling on every pull request.
 - [`release.yml`](../.github/workflows/release.yml) — on every push to `main`,
   runs `ci.yml`, then publishes the next version without any manual step:
   `scripts/release.py` reads the conventional commits since the last `vX.Y.Z`

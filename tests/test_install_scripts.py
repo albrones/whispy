@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 BOOTSTRAP = ROOT / "scripts" / "bootstrap.sh"
 LINUX_REINSTALL = ROOT / "packaging" / "linux" / "reinstall.sh"
 MAC_REINSTALL = ROOT / "packaging" / "macos-v2" / "reinstall.sh"
+WAIT_FOR_MODELS = ROOT / "packaging" / "wait_for_models.sh"
 MAKEFILE = ROOT / "Makefile"
 
 
@@ -131,6 +132,106 @@ def test_bootstrap_unattended_never_asks_for_sudo_and_exits_3(tmp_path: Path):
     assert sudo_called.exists()
 
 
+def _run_bootstrap_on(tmp_path: Path, stubs: dict[str, str]) -> subprocess.CompletedProcess:
+    """bootstrap.sh on a stubbed Linux without git, up to its package step."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    _stub(bin_dir, "uname", "echo Linux")
+    _stub(bin_dir, "id", "echo 1000")
+    for name, body in stubs.items():
+        _stub(bin_dir, name, body)
+    # Only what the script needs from the system: this machine's own package
+    # manager and git stay out of sight.
+    for tool in ("bash", "sh", "env", "cat", "grep", "mkdir", "dirname", "touch", "true"):
+        found = shutil.which(tool)
+        assert found, tool
+        (bin_dir / tool).symlink_to(found)
+    env = {"PATH": str(bin_dir), "HOME": str(tmp_path), "WHISPY_HOME": str(tmp_path / "whispy")}
+    return subprocess.run([str(bin_dir / "bash"), str(BOOTSTRAP)], env=env, capture_output=True, text=True, timeout=60)
+
+
+def test_bootstrap_stops_when_packages_cannot_be_installed(tmp_path: Path):
+    result = _run_bootstrap_on(
+        tmp_path,
+        {"apt-get": 'case "$1" in update) exit 0 ;; esac; exit 100', "dpkg-query": "exit 1", "sudo": 'exec "$@"'},
+    )
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "[FAIL] Could not install the system packages" in result.stderr
+    # The old script went on and blamed git.
+    assert "git is not installed" not in result.stdout + result.stderr
+    assert not (tmp_path / "whispy").exists()
+
+
+def test_bootstrap_a_broken_apt_source_does_not_stop_the_install(tmp_path: Path):
+    result = _run_bootstrap_on(
+        tmp_path,
+        {"apt-get": 'case "$1" in update) exit 100 ;; esac; exit 0', "dpkg-query": "exit 1", "sudo": 'exec "$@"'},
+    )
+    assert "trying the install anyway" in result.stdout
+    assert "[OK] System packages installed" in result.stdout
+
+
+def test_bootstrap_says_when_the_account_cannot_sudo(tmp_path: Path):
+    called = tmp_path / "apt-called"
+    result = _run_bootstrap_on(
+        tmp_path, {"apt-get": f"touch '{called}'", "dpkg-query": "exit 1", "sudo": "echo not in sudoers >&2; exit 1"}
+    )
+    assert result.returncode == 1
+    assert "cannot run sudo" in result.stderr and "administrator" in result.stderr
+    assert not called.exists()
+
+
+def test_bootstrap_on_an_outdated_arch_says_to_update_and_never_does(tmp_path: Path):
+    calls = tmp_path / "pacman.log"
+    result = _run_bootstrap_on(tmp_path, {"pacman": f"echo \"$*\" >> '{calls}'; exit 1", "sudo": 'exec "$@"'})
+    assert result.returncode == 1
+    assert "sudo pacman -Syu" in result.stderr
+    installs = [line for line in calls.read_text(encoding="utf-8").splitlines() if line.startswith("-S")]
+    assert installs and all(line.startswith("-S --needed --noconfirm ") for line in installs), installs
+
+
+# ---------------------------------------------------------------------------
+# packaging/wait_for_models.sh: an install ends when Whispy can dictate
+# ---------------------------------------------------------------------------
+
+
+def _wait_for_models(tmp_path: Path, replies: str, stall: int = 180) -> subprocess.CompletedProcess:
+    """Runs wait_for_models on a `status` command whose body is `replies` ($n: the call's number)."""
+    counter = tmp_path / "n"
+    _stub(
+        tmp_path, "status", f"n=$(( $(cat '{counter}' 2>/dev/null || echo 0) + 1 )); echo $n > '{counter}'\n{replies}"
+    )
+    script = f"set -euo pipefail; . '{WAIT_FOR_MODELS}'; if wait_for_models '{tmp_path}/status'; then exit 0; else exit 7; fi"
+    env = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "WHISPY_MODELS_STALL_S": str(stall)}
+    return subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, timeout=60)
+
+
+def test_the_install_waits_until_the_models_are_ready(tmp_path: Path):
+    result = _wait_for_models(
+        tmp_path, """[ "$n" -ge 3 ] && echo '{"models":"ready"}' || echo '{"models":"loading"}'"""
+    )
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "n").read_text().strip() == "3"
+    assert "Speech models: 0 MB" in result.stdout
+
+
+def test_the_install_fails_with_the_apps_reason_when_the_models_do(tmp_path: Path):
+    reply = '{"models":"failed","yielded":false,"last_problem":"curl: (22) error: 404","trigger_mode":"hold"}'
+    result = _wait_for_models(tmp_path, f"echo '{reply}'")
+    assert result.returncode == 7
+    assert result.stderr.strip() == "curl: (22) error: 404"
+
+
+def test_the_install_fails_when_the_models_stop_progressing(tmp_path: Path):
+    result = _wait_for_models(tmp_path, """echo '{"models":"loading"}'""", stall=2)
+    assert result.returncode == 7
+    assert "made no progress for 2 s" in result.stderr
+
+
+def test_an_older_whispy_without_the_field_is_not_waited_for(tmp_path: Path):
+    assert _wait_for_models(tmp_path, """echo '{"state":"idle"}'""").returncode == 0
+
+
 def test_bootstrap_linux_builds_v2_and_never_v1(bootstrap: str):
     code = _code(bootstrap)
     linux = code[code.index("install_linux() {") :]
@@ -204,6 +305,7 @@ def test_linux_reinstall_links_omarchy_when_present(linux: str):
     assert 'packaging/omarchy/whispy-panel" "$PLUGIN_DIR/whispy-panel"' in linux
     # Omarchy binds the keys only when the backend's own program is on PATH.
     assert 'ln -sfn "$BIN" "$BIN_DIR/whispy"' in linux
+    assert "is_our_whispy_command" in linux
 
 
 # ---------------------------------------------------------------------------
@@ -219,7 +321,7 @@ WantedBy=default.target
 """
 
 FAKE_WHISPY2 = """#!/bin/sh
-[ "$1" = send ] && [ "$2" = status ] && { echo '{"state":"idle","models_loaded":false}'; exit 0; }
+[ "$1" = send ] && [ "$2" = status ] && { echo '{"state":"idle","models_loaded":true,"models":"ready"}'; exit 0; }
 exit 2
 """
 
@@ -300,7 +402,46 @@ def test_linux_reinstall_replaces_a_v1_install(sandbox):
     assert "systemctl --user enable whispy2.service" in calls
     assert "systemctl --user restart whispy2.service" in calls
     assert "systemctl --user import-environment DISPLAY" in calls
-    assert '"state":"idle"' in result.stdout
+    assert "Whispy is ready to dictate" in result.stdout
+
+
+@linux_only
+def test_linux_reinstall_fails_when_the_models_are_missing(sandbox):
+    stubs = Path(sandbox["env"]["PATH"].split(":")[0])
+    cargo = (stubs / "cargo").read_text(encoding="utf-8")
+    failed = '"models":"failed","yielded":false,"last_problem":"error: 404","trigger_mode":"hold"'
+    _write_exe(stubs / "cargo", cargo.replace('"models":"ready"', failed))
+    result = subprocess.run(
+        [str(sandbox["repo"] / "packaging" / "linux" / "reinstall.sh")],
+        env=sandbox["env"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "error: 404" in result.stderr and "[FAIL] The speech models are missing" in result.stderr
+    assert "systemctl --user restart whispy2" in result.stderr
+    assert "ready to dictate" not in result.stdout
+
+
+@linux_only
+@pytest.mark.parametrize("kind", ["file", "link"])
+def test_linux_install_and_uninstall_leave_another_whispy_alone(sandbox, kind: str):
+    command = sandbox["home"] / ".local" / "bin" / "whispy"
+    command.unlink()
+    if kind == "file":
+        _write_exe(command, "#!/bin/sh\necho another program\n")
+    else:
+        command.symlink_to("/opt/another/whispy")
+    before = command.read_text(encoding="utf-8") if kind == "file" else os.readlink(command)
+    script = str(sandbox["repo"] / "packaging" / "linux" / "reinstall.sh")
+    for arguments in ([], ["--uninstall"]):
+        result = subprocess.run([script, *arguments], env=sandbox["env"], capture_output=True, text=True, timeout=60)
+        assert result.returncode == 0, result.stdout + result.stderr
+        after = command.read_text(encoding="utf-8") if kind == "file" else os.readlink(command)
+        assert after == before
+        if not arguments:
+            assert "is another program: left alone" in result.stderr
 
 
 @linux_only
@@ -349,7 +490,7 @@ server.listen()
 while True:
     connection, _ = server.accept()
     connection.recv(64)
-    connection.sendall(b'{"state":"idle"}\\n')
+    connection.sendall(b'{"state":"idle","models":"ready"}\\n')
     connection.close()
 """
 
@@ -368,6 +509,7 @@ def test_macos_reinstall_quits_the_app_that_runs_it():
         scripts = repo / "packaging" / "macos-v2"
         scripts.mkdir(parents=True)
         shutil.copy2(MAC_REINSTALL, scripts / "reinstall.sh")
+        shutil.copy2(WAIT_FOR_MODELS, scripts.parent / "wait_for_models.sh")
         built = repo / "dist" / "Whispy V2.app" / "Contents" / "MacOS"
         _stub(scripts, "build_bundle.sh", f'mkdir -p "{built}" && echo new > "{built}/whispy2"')
         app = root / "Applications" / "Whispy V2.app"

@@ -362,10 +362,19 @@ impl Alert {
         )
     }
 
+    /// Only the macOS menu has a Restart; Linux runs Whispy as a unit.
     pub fn model_failed(message: &str) -> Alert {
+        let retry = if cfg!(target_os = "macos") {
+            Text::RetryFromMenu
+        } else {
+            Text::RetryFromUnit
+        };
         Alert::new(
             Text::AlertModelFailed,
-            fill(Text::AlertModelFailedMessage, &[("message", message)]),
+            fill(
+                Text::AlertModelFailedMessage,
+                &[("message", message), ("retry", tr(retry))],
+            ),
             None,
         )
     }
@@ -728,7 +737,11 @@ mod tests {
         assert_eq!(Alert::cannot_type("x").pane, Some(Pane::Accessibility));
         assert_eq!(
             Alert::model_failed("offline").message,
-            "offline \u{2014} check your internet connection, then use Restart from the Whispy menu."
+            if cfg!(target_os = "macos") {
+                "offline \u{2014} to try again, choose Restart in the Whispy menu."
+            } else {
+                "offline \u{2014} to try again, run: systemctl --user restart whispy2."
+            }
         );
         assert_eq!(
             Alert::no_microphone("none").message,

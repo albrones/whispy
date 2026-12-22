@@ -202,16 +202,16 @@ pub fn fetch(download: &Download) -> Result<(), Error> {
     let mut part = download.path.clone().into_os_string();
     part.push(".part");
     let part = PathBuf::from(part);
-    let status = Command::new("curl")
+    let output = Command::new("curl")
         .args(["--fail", "--location", "--silent", "--show-error"])
         .args(["--retry", "3", "--retry-delay", "2", "--continue-at", "-"])
         .arg("--output")
         .arg(&part)
         .arg(&download.url)
-        .status()
+        .output()
         .map_err(|error| failed(format!("curl did not start ({error})")))?;
-    if !status.success() {
-        return Err(failed(format!("curl exited with {status}")));
+    if !output.status.success() {
+        return Err(failed(curl_reason(&output)));
     }
     let actual = sha256(&part).map_err(failed)?;
     if actual != download.sha256 {
@@ -222,6 +222,16 @@ pub fn fetch(download: &Download) -> Result<(), Error> {
         )));
     }
     fs::rename(&part, &download.path).map_err(|error| failed(error.to_string()))
+}
+
+/// Why curl failed, in its own words (« curl: (22) The requested URL returned
+/// error: 404 »): a file gone from the server is not a missing network.
+fn curl_reason(output: &std::process::Output) -> String {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    match stderr.lines().rfind(|line| !line.trim().is_empty()) {
+        Some(line) => line.trim().to_string(),
+        None => format!("curl exited with {}", output.status),
+    }
 }
 
 /// SHA-256 of a file, through `shasum` (macOS) or `sha256sum` (Linux).
@@ -316,6 +326,15 @@ mod tests {
         assert!(error.contains("checksum mismatch"), "{error}");
         assert!(!bad.path.exists());
         assert!(!dir.join("out/bad.bin.part").exists());
+
+        // A file the source no longer has: the error says so in curl's words.
+        let gone = Download {
+            url: format!("{url}.gone"),
+            path: dir.join("out/gone.bin"),
+            ..bad
+        };
+        let error = fetch(&gone).unwrap_err().to_string();
+        assert!(error.contains("curl: ("), "{error}");
     }
 }
 

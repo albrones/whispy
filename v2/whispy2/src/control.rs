@@ -318,7 +318,8 @@ pub fn last_json(text: Option<&str>) -> String {
 /// The `status` reply: one line of JSON. `level` is the input level of the
 /// recording (V1's scale, 0 when nothing records), for the Omarchy pill;
 /// `lang` the interface's language in force (`en` or `fr`) and `update` the
-/// update row, for the Omarchy panel. `yielded` is always `false`: V2 no longer
+/// update row, for the Omarchy panel. `models` (`loading`, `ready`, `failed`)
+/// tells the installer whether to go on waiting. `yielded` is always `false`: V2 no longer
 /// steps aside for V1, and the field stays for the readers that still parse it.
 pub fn status_json(status: &Status, level: f32, update: Option<&Row>) -> String {
     let problem = match status.last_problem() {
@@ -326,9 +327,10 @@ pub fn status_json(status: &Status, level: f32, update: Option<&Row>) -> String 
         None => "null".to_string(),
     };
     format!(
-        "{{\"state\":{},\"models_loaded\":{},\"yielded\":false,\"last_problem\":{problem},\"trigger_mode\":\"{}\",\"lang\":\"{}\",\"level\":{}{}}}",
+        "{{\"state\":{},\"models_loaded\":{},\"models\":\"{}\",\"yielded\":false,\"last_problem\":{problem},\"trigger_mode\":\"{}\",\"lang\":\"{}\",\"level\":{}{}}}",
         json_string(status.state_name()),
         status.models_loaded(),
+        status.models.name(),
         match status.trigger_mode {
             TriggerMode::Hold => "hold",
             TriggerMode::Toggle => "toggle",
@@ -543,7 +545,7 @@ mod tests {
         };
         assert_eq!(
             status_json(&status, 0.0, None),
-            "{\"state\":\"idle\",\"models_loaded\":true,\"yielded\":false,\"last_problem\":\"Microphone heard nothing (\\\"Mic\\\")\",\"trigger_mode\":\"hold\",\"lang\":\"en\",\"level\":0.000}"
+            "{\"state\":\"idle\",\"models_loaded\":true,\"models\":\"ready\",\"yielded\":false,\"last_problem\":\"Microphone heard nothing (\\\"Mic\\\")\",\"trigger_mode\":\"hold\",\"lang\":\"en\",\"level\":0.000}"
         );
         crate::i18n::set(crate::i18n::Lang::Fr);
         assert!(status_json(&status, 0.0, None).contains(",\"lang\":\"fr\","));
@@ -559,6 +561,12 @@ mod tests {
         let json = status_json(&loading, 0.4567, None);
         assert!(json.contains("\"yielded\":false") && json.contains("\"last_problem\":null"));
         assert!(json.contains("\"trigger_mode\":\"toggle\""));
+        assert!(json.contains("\"models_loaded\":false,\"models\":\"loading\""));
+        let failed = Status {
+            models: crate::controller::ModelState::Failed("offline".into()),
+            ..loading.clone()
+        };
+        assert!(status_json(&failed, 0.0, None).contains("\"models\":\"failed\""));
         assert!(json.ends_with(",\"level\":0.457}"));
         assert!(status_json(&loading, f32::NAN, None).ends_with(",\"level\":0.000}"));
     }

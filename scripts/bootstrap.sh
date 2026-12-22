@@ -8,17 +8,19 @@ set -euo pipefail
 # Clones (or updates) Whispy into a managed directory, then routes by OS:
 #   macOS  -> Whispy V2 (Rust): installs the Rust toolchain and cmake when they
 #             are missing, builds and signs "Whispy V2.app", installs it to
-#             /Applications and launches it. The app downloads its speech
-#             models on first launch. A V1 Whispy.app is quit and moved to the
+#             /Applications, launches it and waits for the speech models it
+#             downloads on first launch. A V1 Whispy.app is quit and moved to the
 #             Trash: V2 is the only macOS version.
 #   Linux  -> Whispy V2 (Rust): installs the missing system packages (apt,
 #             dnf or pacman, through sudo), the Rust toolchain when it is
 #             missing, then packaging/linux/reinstall.sh: builds whispy2,
 #             installs it to ~/.local/bin and runs it as the systemd --user
-#             unit whispy2.service. A Whispy V1 install (Python venv and its
+#             unit whispy2.service, then waits for the speech models it
+#             downloads on first launch. A Whispy V1 install (Python venv and its
 #             whispy.service unit) is stopped and removed.
 #
-# Rerunning it updates an existing install.
+# It ends in success only when Whispy can dictate: missing packages or speech
+# models stop it with an error. Rerunning it updates an existing install.
 #
 # Environment overrides:
 #   WHISPY_HOME    install location (default: ~/.local/share/whispy)
@@ -76,6 +78,8 @@ if [[ "${1:-}" == "--uninstall" ]]; then
     fi
     echo -e "${YELLOW}Removing $WHISPY_HOME...${NC}"
     rm -rf "$WHISPY_HOME"
+    echo "Kept, since other programs may use them: Rust (remove it with: rustup self uninstall)"
+    echo "and the build tools the installer added."
     echo -e "${GREEN}Uninstallation complete.${NC}"
     exit 0
 fi
@@ -160,16 +164,32 @@ install_linux_packages() {
         exit "$NEEDS_TERMINAL_EXIT"
     fi
     echo -e "${YELLOW}Installing system packages with $manager (sudo may ask for your password): $packages${NC}"
+    # Apart from the install, so a refusal is not mistaken for a broken package.
+    if ! as_root true; then
+        echo -e "${RED}[FAIL] This account cannot run sudo here, and these packages are missing: $packages${NC}" >&2
+        echo "    Have an administrator install them, then rerun this command." >&2
+        exit 1
+    fi
+    if [ "$manager" = apt ] && ! as_root apt-get update -qq; then
+        # A broken third-party source must not stop packages that are at hand.
+        echo -e "${YELLOW}[!] apt-get update reported errors; trying the install anyway.${NC}"
+    fi
     # shellcheck disable=SC2086
     if case "$manager" in
-        apt) as_root apt-get update -qq && as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y $packages ;;
+        apt) as_root env DEBIAN_FRONTEND=noninteractive apt-get install -y $packages ;;
         dnf) as_root dnf install -y $packages ;;
         pacman) as_root pacman -S --needed --noconfirm $packages ;;
     esac; then
         echo -e "${GREEN}[OK] System packages installed${NC}"
     else
-        echo -e "${RED}[!] Could not install: $packages${NC}"
-        echo "    Install them yourself, then rerun this command."
+        echo -e "${RED}[FAIL] Could not install the system packages: $packages${NC}" >&2
+        if [ "$manager" = pacman ]; then
+            echo "    On Arch this usually means the system is not up to date (404 errors above)." >&2
+            echo "    Whispy never updates it for you: run  sudo pacman -Syu  then rerun this command." >&2
+        else
+            echo "    The reason is above. Fix it or install them yourself, then rerun this command." >&2
+        fi
+        exit 1
     fi
 }
 
@@ -291,15 +311,21 @@ install_macos() {
     if [ "$current" = "$installed" ]; then
         echo -e "${GREEN}[OK] $V2_APP is up to date ($current)${NC}"
         open "$V2_APP"
+        # The same build may have been left without its models: say so again.
+        # shellcheck source=packaging/wait_for_models.sh
+        . "$WHISPY_HOME/packaging/wait_for_models.sh"
+        if ! wait_for_models "$V2_APP/Contents/MacOS/whispy2" send status; then
+            echo -e "${RED}[FAIL] The speech models are missing: Whispy cannot dictate. Choose Restart in its menu to try again.${NC}" >&2
+            exit 1
+        fi
     else
         echo -e "${YELLOW}Building and installing Whispy V2 (the first build takes a few minutes)...${NC}"
-        # Builds, quits the running V2, replaces it, launches it, waits for it.
+        # Builds, quits the running V2, replaces it, launches it, waits for it
+        # and for its models.
         "$WHISPY_HOME/packaging/macos-v2/reinstall.sh"
     fi
     echo ""
-    echo -e "${GREEN}Whispy is installed.${NC} Look for its waveform in the menu bar."
-    echo "First launch downloads the speech models (about 1.2 GB); the menu says"
-    echo "Ready when you can dictate. Then, once:"
+    echo -e "${GREEN}Whispy is installed.${NC} Look for its waveform in the menu bar. Then, once:"
     echo "  - grant Whispy V2 Microphone, Input Monitoring and Accessibility"
     echo "    (System Settings → Privacy & Security);"
     echo "  - set Keyboard → \"Press 🌐 key to\" → Do Nothing, to dictate with Fn;"
@@ -310,11 +336,16 @@ install_linux() {
     ensure_rust
     ensure_cmake
     # Builds whispy2, replaces a V1 install, installs ~/.local/bin/whispy2 and
-    # the whispy2.service unit, starts it and waits for it.
+    # the whispy2.service unit, starts it, waits for it and for its models.
     "$WHISPY_HOME/packaging/linux/reinstall.sh"
     echo ""
+    if ! systemctl --user is-active --quiet whispy2.service 2>/dev/null; then
+        echo -e "${YELLOW}Whispy is built but not running: there is no systemd user session here.${NC}"
+        echo "Start ~/.local/bin/whispy2 from your desktop session: its first launch downloads"
+        echo "the speech models (about 1.2 GB), and only then can you dictate."
+        return 0
+    fi
     echo -e "${GREEN}Whispy is installed.${NC} It starts with your session (systemd --user unit whispy2)."
-    echo "First launch downloads the speech models (about 1.2 GB) into ~/.whispy/models."
     if [ "$(linux_session)" = "wayland" ]; then
         echo "Wayland: bind a key of your compositor to dictate:"
         echo "  press: whispy2 send start   release: whispy2 send stop   (or: whispy2 send toggle)"

@@ -10,7 +10,7 @@ the Linux switch to V2 (albrones/whispy#54).
 ## Requirements
 
 ### Requirement: One command installs V2 on a fresh Linux
-On Linux, `scripts/bootstrap.sh` SHALL install the missing build packages with apt, dnf or pacman through sudo (a C/C++ toolchain, cmake, clang, pkg-config, the ALSA and xkbcommon headers, curl, notify-send and the session's clipboard tool; `WHISPY_SKIP_SYSTEM_PACKAGES=1` opts out), install Rust with rustup when `cargo` is missing, build `whispy2`, install it as `~/.local/bin/whispy2`, write, enable and start the unit `whispy2.service`, and wait until the control socket answers `status`.
+On Linux, `scripts/bootstrap.sh` SHALL install the missing build packages with apt, dnf or pacman through sudo (a C/C++ toolchain, cmake, clang, pkg-config, the ALSA and xkbcommon headers, curl, notify-send and the session's clipboard tool; `WHISPY_SKIP_SYSTEM_PACKAGES=1` opts out), install Rust with rustup when `cargo` is missing, build `whispy2`, install it as `~/.local/bin/whispy2`, write, enable and start the unit `whispy2.service`, wait until the control socket answers `status`, then until the speech models are loaded, showing how much is on disk. `wget -qO- … | bash` SHALL work as well as `curl`.
 
 #### Scenario: Fresh Debian
 - **WHEN** the one-liner runs on a Debian with no Rust, compiler or cmake
@@ -23,6 +23,33 @@ _Tier: live — `v2/whispy2/linux-e2e/install.sh`._
 - **THEN** the unit SHALL start with the session (wanted by `graphical-session.target` when the installing session had it active, else `default.target`) and a dictation SHALL type its text
 
 _Tier: live — `v2/whispy2/linux-e2e/install.sh` (user manager stopped and started)._
+
+### Requirement: The installer succeeds only when Whispy can dictate
+`scripts/bootstrap.sh` SHALL stop with a `[FAIL]` line and a non-zero exit, and never say « Whispy is installed », when:
+- the system packages cannot be installed: it SHALL stop before cloning anything. When the account cannot use sudo it SHALL say so; with pacman it SHALL say that the system is probably out of date and name `sudo pacman -Syu`, and SHALL never run it itself. An `apt-get update` that fails SHALL only warn;
+- the speech models fail, or make no progress for 180 s, or Whispy stops answering meanwhile: it SHALL print the app's reason and how to try again, and leave Whispy installed.
+Without a `systemd --user` session it SHALL say that Whispy is built but not running.
+
+#### Scenario: A model is gone from its server
+- **WHEN** the model download answers 404 during an install
+- **THEN** the installer SHALL print `curl: (22) … 404` and exit non-zero
+
+_Tier: unit-mocked — `tests/test_install_scripts.py` (`test_the_install_fails_with_the_apps_reason_when_the_models_do`, `test_linux_reinstall_fails_when_the_models_are_missing`)._
+
+#### Scenario: Outdated Arch
+- **WHEN** pacman cannot fetch the packages
+- **THEN** the installer SHALL name `sudo pacman -Syu`, run no system update and exit non-zero
+
+_Tier: unit-mocked — `tests/test_install_scripts.py` (`test_bootstrap_on_an_outdated_arch_says_to_update_and_never_does`)._
+
+### Requirement: Another program named whispy is left alone
+The installer and the uninstaller SHALL only create, replace or remove `~/.local/bin/whispy` when it is absent, V2's own link or V1's wrapper. Any other file or link SHALL be kept, with a warning at install.
+
+#### Scenario: A foreign whispy
+- **WHEN** `~/.local/bin/whispy` belongs to another program
+- **THEN** it SHALL be unchanged after an install and after an uninstall
+
+_Tier: unit-mocked — `tests/test_install_scripts.py` (`test_linux_install_and_uninstall_leave_another_whispy_alone`)._
 
 ### Requirement: A V1 install is replaced
 When the installer finds Whispy V1 (its `whispy.service` unit, a running `whispy_daemon.py`, its `.venv`, its `whispy` wrapper or its API token), it SHALL stop and remove them, after V2 is built and before V2 starts; the shared `~/.config/whispy/config.json` and the Parakeet cache V1 downloaded SHALL be kept. A failed build SHALL leave the V1 install untouched.

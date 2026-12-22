@@ -232,6 +232,8 @@ texts! {
     AlertDownloadingModelsMessage => "alert.downloading_models_message",
     AlertModelFailed => "alert.model_failed",
     AlertModelFailedMessage => "alert.model_failed_message",
+    RetryFromMenu => "retry.from_menu",
+    RetryFromUnit => "retry.from_unit",
     AlertNoMicrophone => "alert.no_microphone",
     AlertNoMicrophoneMessage => "alert.no_microphone_message",
     AlertHeardNothing => "alert.heard_nothing",

@@ -15,8 +15,15 @@ toggle mode to press once to start and once to stop.
 curl -fsSL https://raw.githubusercontent.com/albrones/whispy/main/scripts/bootstrap.sh | bash
 ```
 
-It builds Whispy on your machine (the first build takes a few minutes),
-installing Rust and cmake if they are missing:
+No `curl` (a fresh Ubuntu Desktop has none)? Use `wget`:
+
+```bash
+wget -qO- https://raw.githubusercontent.com/albrones/whispy/main/scripts/bootstrap.sh | bash
+```
+
+You need macOS 13 or newer, or a Linux with apt, dnf or pacman, and about 5 GB
+of free disk. It builds Whispy on your machine (the first build takes a few
+minutes), installing Rust and cmake if they are missing:
 
 - **macOS**: builds and signs `Whispy V2.app` into `/Applications` and launches it.
 - **Linux**: installs the build tools with apt, dnf or pacman (through sudo),
@@ -24,8 +31,9 @@ installing Rust and cmake if they are missing:
   `whispy2.service`, started with your session. On Omarchy it also links the
   dictation backend and the bar panel.
 
-The app downloads its models (about 1.2 GB) on first launch. Run the command
-again to update.
+The app then downloads its models (about 1.2 GB, once). The installer waits for
+them and fails with the reason if Whispy cannot dictate. Run the command again
+to update.
 
 ## Documentation
 
