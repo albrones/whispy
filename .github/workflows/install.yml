@@ -1,0 +1,64 @@
+name: Install
+
+# The one-line installer on fresh machines, speech models downloaded for real:
+# Ubuntu, Fedora and Arch (x86_64, systemd in a container) and a hosted Mac.
+# On the pull requests that can break it, weekly (a distribution or a download
+# can change without a commit here) and by hand.
+on:
+  pull_request:
+    branches: [main, master]
+    paths:
+      - scripts/bootstrap.sh
+      - packaging/**
+      - v2/Cargo.lock
+      - v2/whispy-core/Cargo.toml
+      - v2/whispy-core/src/models.rs
+      - v2/whispy2/Cargo.toml
+      - v2/whispy2/linux-e2e/fresh.sh
+      - v2/whispy2/linux-e2e/fresh/**
+      - .github/workflows/install.yml
+  schedule:
+    - cron: "30 5 * * 1" # Mondays 05:30 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:latest", "fedora:latest", "archlinux:latest"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install, run again, uninstall
+        run: v2/whispy2/linux-e2e/fresh.sh ${{ matrix.image }}
+
+  # What a Mac without Whispy gets, but for the permissions, which only a
+  # person can grant.
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: |
+          git switch -c fresh
+          cat scripts/bootstrap.sh | WHISPY_REPO="$GITHUB_WORKSPACE" WHISPY_REF=fresh bash
+          "/Applications/Whispy V2.app/Contents/MacOS/whispy2" send status | tee /dev/stderr | grep -q '"models":"ready"'
+          codesign -dvv "/Applications/Whispy V2.app" 2>&1 | grep -F "Authority=Whispy Local Signing"
+      - name: The same command again, then uninstall
+        run: |
+          cat scripts/bootstrap.sh | WHISPY_REPO="$GITHUB_WORKSPACE" WHISPY_REF=fresh bash | grep "is up to date"
+          cat scripts/bootstrap.sh | bash -s -- --uninstall
+          test ! -e "/Applications/Whispy V2.app"
+      - name: The app's log
+        if: failure()
+        run: tail -50 ~/.whispy/v2/whispy2.log || true

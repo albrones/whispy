@@ -14,7 +14,7 @@ Scenario test tiers follow the convention in `../TESTING-TIERS.md`.
 - `v2` (macOS): `cargo fmt --check`, `cargo test --release --locked` and `cargo clippy --release --locked --all-targets -- -D warnings` on the whole workspace, then the Intel build (see below);
 - `v2-linux` (Ubuntu): `cargo test` and clippy on `whispy2` and `whispy-core` under Linux.
 
-The model files SHALL NOT be needed by any job: tests that need them are `#[ignore]`d or skip, and the bench runs on a Mac with the models.
+The model files SHALL NOT be needed by any of these jobs: tests that need them are `#[ignore]`d or skip, and the bench runs on a Mac with the models.
 
 #### Scenario: A failing test blocks the pull request
 - **WHEN** a Rust test or a pytest guard fails on a pull request
@@ -76,6 +76,24 @@ _Tier: script — `.github/workflows/supply-chain.yml`._
 - **THEN** it SHALL NOT block on or abort due to an unanswered prompt
 
 _Tier: unit-mocked — `tests/test_install_scripts.py` (`test_bootstrap_has_no_blocking_prompt`, `test_bootstrap_package_manager_never_reads_the_piped_script`, `test_bootstrap_unattended_never_asks_for_sudo_and_exits_3`); live — `v2/whispy2/linux-e2e/install.sh`._
+
+### Requirement: The one-liner runs on fresh machines
+`.github/workflows/install.yml` SHALL run `scripts/bootstrap.sh`, at the commit under test, on a fresh Ubuntu, Fedora and Arch (x86_64, systemd in a container, a sudo user) and on a hosted Mac, with the speech models downloaded for real: on the pull requests that touch the installer, the packaging, the pinned models or the dependencies, every Monday and by hand. Each SHALL end with `"models":"ready"`, survive a second run and uninstall.
+
+#### Scenario: A pinned model disappears
+- **WHEN** the installer runs while a pinned model file answers 404
+- **THEN** the job SHALL fail
+
+_Tier: script — `.github/workflows/install.yml`, `v2/whispy2/linux-e2e/fresh.sh`._
+
+### Requirement: The pinned speech models are checked every day
+`.github/workflows/models.yml` SHALL run `scripts/check_models.py` daily, on the pull requests that touch the pins, and by hand. It SHALL compare the size and SHA-256 the server gives for each file of `v2/whispy-core/src/models.rs` with the pinned ones, without downloading the large files, and fail when a file is gone or differs.
+
+#### Scenario: The history of the models' repository is rewritten
+- **WHEN** a pinned revision answers 404
+- **THEN** the next daily run SHALL fail and name the URL
+
+_Tier: unit — `tests/test_check_models.py`; script — `.github/workflows/models.yml`._
 
 ### Requirement: Website deployment via Vercel Git integration
 The `website/` directory SHALL be deployed by Vercel's Git integration, with no GitHub Actions workflow and no repository secret, configured by the root `vercel.json` (`framework: null`, no build command, `outputDirectory: website`). Every push to `main` SHALL deploy to production; preview deployments SHALL be skipped (`ignoreCommand` on `VERCEL_ENV=preview`). A workflow run that is green SHALL NOT be taken as proof of a deployment: the production deployment's state and the commit it serves are.
