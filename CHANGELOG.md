@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [2.9.0] — 2026-12-22
+
+### Features
+
+- **v2:** hesitations, corrections and spoken emojis are cleaned (#133)
+
+### Fixes
+
+- **install:** the installer ends only when Whispy can dictate (#124)
+- **linux:** where no program may type, the text goes to the clipboard (#126)
+
 ## [2.8.11] — 2026-12-22
 
 ### Fixes
