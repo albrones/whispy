@@ -52,6 +52,15 @@ _Tier: unit-mocked — `tests/test_install_scripts.py` (`test_bootstrap_on_an_ou
 
 _Tier: live — `v2/whispy2/linux-e2e/package.sh`, `.github/workflows/packages.yml`._
 
+### Requirement: An AUR package ready to push
+`packaging/aur/make.sh` SHALL write `PKGBUILD`, `.SRCINFO` and the install messages of `whispy2-bin` for a release, from its archives' hashes; every release SHALL carry them as `whispy2-bin-aur.tar.gz`. The package SHALL install the prebuilt archive's files system-wide, provide the `whispy` command Omarchy looks for, and leave the Omarchy links to `/usr/share/whispy2/packaging/omarchy/link.sh`, run once per user. Nothing SHALL push it to the AUR.
+
+#### Scenario: The package on Arch
+- **WHEN** `makepkg -si` runs on the files of a build
+- **THEN** `.SRCINFO` SHALL match, `status` SHALL say `"models":"ready"` once the unit is started, and a build next to it SHALL be refused
+
+_Tier: live — `v2/whispy2/linux-e2e/package.sh` (Arch), `.github/workflows/packages.yml`; unit — `tests/test_install_scripts.py` (`test_the_aur_package_is_written_for_a_release`)._
+
 ### Requirement: Another program named whispy is left alone
 The installer and the uninstaller SHALL only create, replace or remove `~/.local/bin/whispy` when it is absent, V2's own link or V1's wrapper. Any other file or link SHALL be kept, with a warning at install.
 

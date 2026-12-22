@@ -556,6 +556,23 @@ def test_the_package_unit_runs_like_the_installers(linux: str):
     assert "ExecStart=/usr/bin/whispy2" in unit
 
 
+def test_the_aur_package_is_written_for_a_release(tmp_path: Path):
+    for arch, digit in (("x86_64", "a"), ("aarch64", "b")):
+        line = f"{digit * 64}  whispy2-2.9.0-linux-{arch}.tar.gz\n{'c' * 64}  whispy2_2.9.0.deb\n"
+        (tmp_path / f"SHA256SUMS-{arch}").write_text(line, encoding="utf-8")
+    make = ROOT / "packaging" / "aur" / "make.sh"
+    out = tmp_path / "aur"
+    subprocess.run([str(make), "2.9.0", str(tmp_path), str(out)], check=True, timeout=60)
+    assert sorted(f.name for f in out.iterdir()) == [".SRCINFO", "PKGBUILD", "whispy2-bin.install"]
+    for name in ("PKGBUILD", ".SRCINFO"):
+        text = (out / name).read_text(encoding="utf-8")
+        assert "2.9.0" in text and "a" * 64 in text and "b" * 64 in text
+        assert "@VERSION@" not in text and "@SHA256" not in text
+    # A release without its hashes gives no package.
+    result = subprocess.run([str(make), "2.9.1", str(tmp_path), str(out)], capture_output=True, timeout=60)
+    assert result.returncode != 0
+
+
 def test_a_release_carries_the_packages_the_app_downloads():
     """The names in update.rs, build_packages.sh and release.yml are one contract."""
     update = (ROOT / "v2" / "whispy2" / "src" / "update.rs").read_text(encoding="utf-8")

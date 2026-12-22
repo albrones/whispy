@@ -57,6 +57,32 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  # The AUR package of this build: made, installed and removed on Arch.
+  aur:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: linux-*
+          path: dist
+          merge-multiple: true
+      - name: Write the PKGBUILD
+        run: |
+          version="$(basename dist/whispy2-*-linux-x86_64.tar.gz | sed 's/^whispy2-\(.*\)-linux-.*/\1/')"
+          packaging/aur/make.sh "$version" dist aur
+          tar -C aur -czf whispy2-bin-aur.tar.gz PKGBUILD .SRCINFO whispy2-bin.install
+          cp dist/whispy2-*-linux-x86_64.tar.gz aur/
+      - name: Install on Arch
+        run: v2/whispy2/linux-e2e/package.sh archlinux:latest aur/PKGBUILD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-aur
+          path: whispy2-bin-aur.tar.gz
+          if-no-files-found: error
+
   install:
     needs: build
     strategy:
