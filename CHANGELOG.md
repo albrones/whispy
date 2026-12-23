@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.11.0] — 2026-12-23
+
+### Features
+
+- **linux:** prebuilt packages, an archive and a .deb, for x86_64 and arm64 (#127)
+
 ## [2.10.0] — 2026-12-22
 
 ### Features
