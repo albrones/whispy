@@ -94,4 +94,6 @@ commit it).
   tag (`fix` → patch, `feat` → minor, `!`/`BREAKING CHANGE` → major; `chore`,
   `docs`… alone → no release), stamps the version into the sources and the
   CHANGELOG, and the workflow commits `chore(release): vX.Y.Z`, tags it and
-  creates the GitHub release. Never push a version tag by hand.
+  creates the GitHub release. Never push a version tag by hand. The macOS job of
+  `ci.yml` is not run again when the merged pull request just passed every macOS
+  check on the same content (`scripts/macos_validated.py`); in any doubt it is.

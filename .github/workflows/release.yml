@@ -1,7 +1,8 @@
 name: Release
 
-# Every push to main runs the full CI, then publishes the next version without
-# anyone's gesture: scripts/release.py reads the conventional commits since the
+# Every push to main runs the full CI (but for the macOS job when the merged
+# pull request just passed it on the same content), then publishes the next
+# version without anyone's gesture: scripts/release.py reads the conventional commits since the
 # last vX.Y.Z tag (fix -> patch, feat -> minor, `!`/BREAKING CHANGE -> major;
 # chore, docs, test... alone -> no release), stamps the version into the
 # sources and the CHANGELOG, and this job commits that as
@@ -14,17 +15,43 @@ on:
     branches: [main]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  # GitHub's macOS machines are scarce: a merge does not run again the macOS
+  # checks its pull request passed on the same git tree. Any doubt runs them.
+  macos-validated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      validated: ${{ steps.decide.outputs.validated }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: decide
+        continue-on-error: true # no answer is a no
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: python3 scripts/macos_validated.py --repo "$GITHUB_REPOSITORY" --sha "$GITHUB_SHA" --before "$BEFORE" >> "$GITHUB_OUTPUT"
+
   ci:
     # The full CI suite (lint + all test jobs) on the pushed commit, so a
     # version is never published from a commit whose CI is red.
+    needs: [macos-validated]
+    if: ${{ !cancelled() }}
+    with:
+      macos_validated: ${{ needs.macos-validated.outputs.validated == 'true' }}
     uses: ./.github/workflows/ci.yml
 
   release:
     needs: [ci]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     # One release at a time; a run waiting here is replaced by a newer one,
     # which releases everything the older one would have.
     concurrency:
