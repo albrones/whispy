@@ -48,10 +48,10 @@ _Tier: unit — `tests/test_release.py` (`test_a_fix_publishes_the_patch_after_t
 _Tier: unit — `tests/test_release.py`._
 
 #### Scenario: A failing CI job blocks the release
-- **WHEN** any job invoked by the release workflow's CI gate fails
+- **WHEN** any job invoked by the release workflow's CI gate, or the build or trial of the Linux packages, fails
 - **THEN** the `release` job SHALL NOT run, and no version SHALL be published for that push
 
-_Tier: script — `.github/workflows/release.yml` (`needs: [ci]`)._
+_Tier: script — `.github/workflows/release.yml` (`needs: [ci, packages]`)._
 
 #### Scenario: One version across the checkout
 - **WHEN** the files `scripts/release.py` stamps are read on a checkout

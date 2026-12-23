@@ -11,7 +11,11 @@
 //! - **Offer**: when a newer version is published, the row « Update available
 //!   (X.Y.Z) » appears. Finding it installs nothing: choosing it, a click of
 //!   its own, does.
-//! - **Install**: choosing the offer runs that tag's `scripts/bootstrap.sh`
+//! - **Install** follows how Whispy got here ([`Channel`]), so an update never
+//!   builds a second copy next to a package. The Linux archive downloads the
+//!   next one and runs its `install-whispy.sh`; a system package (.deb, AUR) belongs to
+//!   its package manager, so the row shows the command to run in a terminal.
+//!   Built on this machine: choosing the offer runs that tag's `scripts/bootstrap.sh`
 //!   with `WHISPY_REF=vX.Y.Z`, detached from the app: the script rebuilds,
 //!   replaces and restarts Whispy, so this process does not live to see it
 //!   succeed. Under Linux it runs as a transient `systemd --user` unit: the
@@ -80,6 +84,8 @@ pub mod texts {
 pub const REPOSITORY: &str = "https://github.com/albrones/whispy.git";
 /// Where a tag's files are served raw.
 const RAW: &str = "https://raw.githubusercontent.com/albrones/whispy";
+/// Where a tag's release files are served.
+const RELEASES: &str = "https://github.com/albrones/whispy/releases/download";
 /// The exit code of `bootstrap.sh` under `WHISPY_UNATTENDED=1` when a step
 /// would need sudo (or a dialog): nothing was changed.
 pub const NEEDS_TERMINAL_EXIT: i32 = 3;
@@ -141,6 +147,58 @@ pub fn latest_tag(ls_remote: &str) -> Option<Version> {
         .max()
 }
 
+/// How this Whispy was installed. A prebuilt install leaves a `channel` file in
+/// `share/whispy2/` next to the `bin/` it runs from (packaging/linux/).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Channel {
+    /// Built on this machine by `bootstrap.sh` (always so on macOS).
+    Source,
+    /// The Linux archive, in the user's home.
+    Archive,
+    /// The Debian package.
+    Deb,
+    /// The Arch package, from the AUR.
+    Aur,
+}
+
+impl Channel {
+    /// The channel of the running program.
+    pub fn current() -> Channel {
+        std::env::current_exe().map_or(Channel::Source, |path| Channel::of(&path))
+    }
+
+    /// The channel of `<prefix>/bin/whispy2`.
+    pub fn of(executable: &Path) -> Channel {
+        let name = executable
+            .parent()
+            .and_then(Path::parent)
+            .and_then(|prefix| std::fs::read_to_string(prefix.join("share/whispy2/channel")).ok());
+        match name.as_deref().map(str::trim) {
+            Some("archive") => Channel::Archive,
+            Some("deb") => Channel::Deb,
+            Some("aur") => Channel::Aur,
+            _ => Channel::Source,
+        }
+    }
+}
+
+/// The command that updates a system package to `version`, `None` for a
+/// channel Whispy updates itself.
+pub fn package_command(channel: Channel, version: Version, arch: &str) -> Option<String> {
+    let restart = "systemctl --user restart whispy2";
+    match channel {
+        Channel::Source | Channel::Archive => None,
+        Channel::Deb => {
+            let arch = if arch == "aarch64" { "arm64" } else { "amd64" };
+            Some(format!(
+                "curl -fsSLo /tmp/whispy2.deb {RELEASES}/{tag}/whispy2_{version}_{arch}.deb && sudo apt install /tmp/whispy2.deb && {restart}",
+                tag = version.tag()
+            ))
+        }
+        Channel::Aur => Some(format!("yay -S whispy2-bin && {restart}")),
+    }
+}
+
 /// The command a user runs in a terminal to install `version` by hand.
 pub fn terminal_command(version: Version) -> String {
     format!(
@@ -164,8 +222,8 @@ pub enum Installed {
     /// found nothing to rebuild, no systemd user session, or a reinstall that
     /// missed the running app, as the 2.5.0 one did on macOS).
     Done,
-    /// The script stopped before sudo: run [`terminal_command`] by hand.
-    NeedsTerminal,
+    /// Only the user can do it (sudo): the command to run by hand.
+    NeedsTerminal(String),
     /// The reason, shown on the row.
     Failed(String),
 }
@@ -195,7 +253,8 @@ enum Phase {
     Failed(Version, String),
     /// Installed, but this old process still runs.
     NotRestarted(Version),
-    NeedsTerminal(Version),
+    /// The command to run.
+    NeedsTerminal(Version, String),
 }
 
 impl Phase {
@@ -207,11 +266,7 @@ impl Phase {
             Phase::Installing(version) => (texts::updating_to(*version), false, true),
             Phase::Failed(version, reason) => (texts::update_failed(*version, reason), true, false),
             Phase::NotRestarted(version) => (texts::not_restarted(*version), false, false),
-            Phase::NeedsTerminal(version) => (
-                texts::needs_terminal(&terminal_command(*version)),
-                true,
-                false,
-            ),
+            Phase::NeedsTerminal(_, command) => (texts::needs_terminal(command), true, false),
         };
         Row {
             title,
@@ -225,7 +280,7 @@ impl Phase {
         match self {
             Phase::Available(version)
             | Phase::Failed(version, _)
-            | Phase::NeedsTerminal(version) => Some(*version),
+            | Phase::NeedsTerminal(version, _) => Some(*version),
             Phase::Unknown | Phase::UpToDate | Phase::Installing(_) | Phase::NotRestarted(_) => {
                 None
             }
@@ -256,12 +311,14 @@ pub struct Updater {
 }
 
 impl Updater {
-    /// The real one: `git ls-remote` and the tag's `bootstrap.sh`.
+    /// The real one: `git ls-remote`, and the install its channel asks for.
     pub fn new() -> Updater {
+        // Read once: an update replaces the running file.
+        let channel = Channel::current();
         Updater::with(
             Version::current(),
             || check_remote(REPOSITORY),
-            install_release,
+            move |version| install_release(version, channel),
         )
     }
 
@@ -332,7 +389,9 @@ impl Updater {
                     ));
                     match shared.phase {
                         // The same version, already tried: keep what it said.
-                        Phase::Failed(v, _) | Phase::NeedsTerminal(v) | Phase::NotRestarted(v)
+                        Phase::Failed(v, _)
+                        | Phase::NeedsTerminal(v, _)
+                        | Phase::NotRestarted(v)
                             if v == latest =>
                         {
                             shared.phase.clone()
@@ -397,12 +456,11 @@ impl Updater {
                 ));
                 Phase::NotRestarted(version)
             }
-            Installed::NeedsTerminal => {
+            Installed::NeedsTerminal(command) => {
                 log::line(&format!(
-                    "update: {version} needs sudo; run in a terminal: {}",
-                    terminal_command(version)
+                    "update: {version} needs sudo; run in a terminal: {command}"
                 ));
-                Phase::NeedsTerminal(version)
+                Phase::NeedsTerminal(version, command)
             }
             Installed::Failed(reason) => {
                 log::line(&format!("update: installing {version} failed ({reason})"));
@@ -596,6 +654,45 @@ pub fn install_arguments(version: Version, log_path: &Path) -> Vec<String> {
     ]
 }
 
+/// The script that downloads the next Linux archive, checks it against the
+/// release's SHA256SUMS and runs its `install-whispy.sh`. Positional parameters: the
+/// version, the releases URL base, the log path, the architecture.
+pub const ARCHIVE_SCRIPT: &str = r#"set -u
+version="$1"; releases="$2"; log="$3"; arch="$4"
+mkdir -p "$(dirname "$log")"
+echo "=== Whispy update to v$version, $(date) ===" >>"$log"
+work="$(mktemp -d)" || exit 1
+trap 'rm -rf "$work"' EXIT
+cd "$work" || exit 1
+name="whispy2-$version-linux-$arch"
+for file in "$name.tar.gz" "SHA256SUMS-$arch"; do
+    if ! curl -fsSL "$releases/v$version/$file" -o "$file" >>"$log" 2>&1; then
+        echo "could not download $file" >>"$log"; exit 1
+    fi
+done
+if ! grep -F "  $name.tar.gz" "SHA256SUMS-$arch" | sha256sum --check --strict - >>"$log" 2>&1; then
+    echo "[FAIL] $name.tar.gz does not match its checksum" >>"$log"; exit 1
+fi
+tar -xzf "$name.tar.gz" >>"$log" 2>&1 || { echo "[FAIL] $name.tar.gz cannot be unpacked" >>"$log"; exit 1; }
+"$name/install-whispy.sh" </dev/null >>"$log" 2>&1
+code=$?
+echo "=== exit $code ===" >>"$log"
+exit "$code"
+"#;
+
+/// The arguments of `/bin/sh` that install the archive of `version`.
+pub fn archive_arguments(version: Version, arch: &str, log_path: &Path) -> Vec<String> {
+    vec![
+        "-c".to_string(),
+        ARCHIVE_SCRIPT.to_string(),
+        "whispy2-update".to_string(),
+        version.to_string(),
+        RELEASES.to_string(),
+        log_path.display().to_string(),
+        arch.to_string(),
+    ]
+}
+
 /// What runs the install script: directly (macOS, or Linux without a
 /// systemd user session), or as a transient `systemd --user` unit that
 /// `--wait`s, so the exit code still comes back when the app survives.
@@ -636,9 +733,18 @@ fn has_user_systemd() -> bool {
             .is_ok_and(|status| status.success())
 }
 
-/// Runs the tag's `bootstrap.sh` and waits for it. On success the script
+/// Runs the update script of this channel and waits for it. On success the script
 /// restarts Whispy, usually before this returns.
-fn install_release(version: Version) -> Installed {
+fn install_release(version: Version, channel: Channel) -> Installed {
+    let arch = std::env::consts::ARCH;
+    if let Some(command) = package_command(channel, version, arch) {
+        return Installed::NeedsTerminal(command);
+    }
+    let arguments = if channel == Channel::Archive {
+        archive_arguments(version, arch, &update_log())
+    } else {
+        install_arguments(version, &update_log())
+    };
     let use_systemd_run = has_user_systemd();
     // A transient unit starts with the user manager's environment: hand it
     // what the script reads (the session kind picks the clipboard package).
@@ -662,7 +768,7 @@ fn install_release(version: Version) -> Installed {
     let mut process = Command::new(program);
     process
         .args(command)
-        .args(install_arguments(version, &update_log()))
+        .args(arguments)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
@@ -674,7 +780,9 @@ fn install_release(version: Version) -> Installed {
     }
     match process.status() {
         Ok(status) if status.success() => Installed::Done,
-        Ok(status) if status.code() == Some(NEEDS_TERMINAL_EXIT) => Installed::NeedsTerminal,
+        Ok(status) if status.code() == Some(NEEDS_TERMINAL_EXIT) => {
+            Installed::NeedsTerminal(terminal_command(version))
+        }
         Ok(status) => Installed::Failed(
             std::fs::read_to_string(update_log())
                 .ok()
@@ -896,7 +1004,10 @@ b91d9ff3\trefs/tags/v2.9.0
 
     #[test]
     fn criterion_4_an_install_that_needs_sudo_shows_the_command_to_run() {
-        let updater = updater(Checked::Latest(Version(2, 5, 0)), Installed::NeedsTerminal);
+        let updater = updater(
+            Checked::Latest(Version(2, 5, 0)),
+            Installed::NeedsTerminal(terminal_command(Version(2, 5, 0))),
+        );
         updater.check();
         wait_for(&updater, offered);
         updater.install();
@@ -909,6 +1020,84 @@ b91d9ff3\trefs/tags/v2.9.0
         updater.check();
         wait_checked(&updater);
         assert_eq!(updater.row(), row);
+    }
+
+    #[test]
+    fn the_channel_is_the_file_next_to_the_program() {
+        let prefix = std::env::temp_dir().join(format!("whispy2-channel-{}", std::process::id()));
+        let program = prefix.join("bin/whispy2");
+        assert_eq!(Channel::of(&program), Channel::Source);
+        std::fs::create_dir_all(prefix.join("share/whispy2")).unwrap();
+        for (name, channel) in [
+            ("archive\n", Channel::Archive),
+            ("deb\n", Channel::Deb),
+            ("aur\n", Channel::Aur),
+            ("something else\n", Channel::Source),
+        ] {
+            std::fs::write(prefix.join("share/whispy2/channel"), name).unwrap();
+            assert_eq!(Channel::of(&program), channel);
+        }
+        let _ = std::fs::remove_dir_all(&prefix);
+    }
+
+    #[test]
+    fn a_system_package_is_left_to_its_package_manager() {
+        let version = Version(2, 9, 0);
+        let deb = package_command(Channel::Deb, version, "x86_64").unwrap();
+        assert!(
+            deb.contains("/v2.9.0/whispy2_2.9.0_amd64.deb") && deb.contains("sudo apt install")
+        );
+        let arm = package_command(Channel::Deb, version, "aarch64").unwrap();
+        assert!(arm.contains("whispy2_2.9.0_arm64.deb"));
+        assert!(package_command(Channel::Aur, version, "x86_64")
+            .unwrap()
+            .contains("whispy2-bin"));
+        for own in [Channel::Source, Channel::Archive] {
+            assert_eq!(package_command(own, version, "x86_64"), None);
+        }
+        // Nothing runs: the row shows the command.
+        let Installed::NeedsTerminal(command) = install_release(version, Channel::Deb) else {
+            panic!("a package never updates itself");
+        };
+        assert!(command.contains("sudo apt install"));
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn the_archive_update_checks_the_hash_then_runs_its_installer() {
+        // A fake release: a file:// tree that curl reads like the real one.
+        let root = std::env::temp_dir().join(format!("whispy2-archive-{}", std::process::id()));
+        let release = root.join("v2.9.0");
+        std::fs::create_dir_all(&release).unwrap();
+        let build = "mkdir whispy2-2.9.0-linux-x86_64 && cd whispy2-2.9.0-linux-x86_64 && \
+            printf '#!/bin/sh\\necho installed; exit 0\\n' > install-whispy.sh && chmod +x install-whispy.sh && cd .. && \
+            tar -czf whispy2-2.9.0-linux-x86_64.tar.gz whispy2-2.9.0-linux-x86_64 && \
+            sha256sum whispy2-2.9.0-linux-x86_64.tar.gz > SHA256SUMS-x86_64";
+        let built = Command::new("sh")
+            .args(["-c", build])
+            .current_dir(&release)
+            .status();
+        assert!(built.unwrap().success());
+        let log_path = root.join("logs/update.log");
+        let run = || {
+            let mut args = archive_arguments(Version(2, 9, 0), "x86_64", &log_path);
+            args[4] = format!("file://{}", root.display());
+            let status = Command::new("/bin/sh").args(&args).status().unwrap();
+            (status.code(), std::fs::read_to_string(&log_path).unwrap())
+        };
+        let (code, text) = run();
+        assert_eq!(code, Some(0), "{text}");
+        assert!(text.contains("installed"), "{text}");
+
+        let tampered = release.join("whispy2-2.9.0-linux-x86_64.tar.gz");
+        std::fs::write(&tampered, "something else").unwrap();
+        let (code, text) = run();
+        assert_eq!(code, Some(1));
+        assert_eq!(
+            failure_reason(&text).as_deref(),
+            Some("whispy2-2.9.0-linux-x86_64.tar.gz does not match its checksum")
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

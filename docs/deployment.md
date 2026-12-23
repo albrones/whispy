@@ -89,7 +89,8 @@ commit it).
 - [`ci.yml`](../.github/workflows/ci.yml) — lint and test the Rust app (`v2/`) and the
   Python tooling on every pull request.
 - [`release.yml`](../.github/workflows/release.yml) — on every push to `main`,
-  runs `ci.yml`, then publishes the next version without any manual step:
+  runs `ci.yml`, builds and tries the Linux packages (`packages.yml`), then publishes
+  with them the next version without any manual step:
   `scripts/release.py` reads the conventional commits since the last `vX.Y.Z`
   tag (`fix` → patch, `feat` → minor, `!`/`BREAKING CHANGE` → major; `chore`,
   `docs`… alone → no release), stamps the version into the sources and the

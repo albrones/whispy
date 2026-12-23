@@ -43,6 +43,15 @@ _Tier: live — `v2/whispy2/linux-e2e/fresh.sh` (Ubuntu, Fedora, Arch; the succe
 
 _Tier: unit-mocked — `tests/test_install_scripts.py` (`test_bootstrap_on_an_outdated_arch_says_to_update_and_never_does`)._
 
+### Requirement: Prebuilt packages for x86_64 and arm64
+`packaging/linux/build_packages.sh` SHALL build, for the machine's architecture, `whispy2-X.Y.Z-linux-ARCH.tar.gz` (installed per user by its `install-whispy.sh`, without sudo or compiler), `whispy2_X.Y.Z_DEBARCH.deb` (`/usr/bin/whispy2`, the `systemd --user` unit enabled for every user) and `SHA256SUMS-ARCH`, and SHALL fail when the binary needs a glibc newer than Ubuntu 24.04's (2.39). Every release SHALL carry them for both architectures: they are built and installed before the version is published, and no version SHALL be published without them. The archive's installer SHALL name missing libraries, and end only when Whispy can dictate.
+
+#### Scenario: Fresh machines without a compiler
+- **WHEN** the `.deb` is installed on Debian 13 and Ubuntu, and the archive on Fedora and Arch
+- **THEN** `status` SHALL say `"models":"ready"`, and removing it SHALL leave the models and settings only
+
+_Tier: live — `v2/whispy2/linux-e2e/package.sh`, `.github/workflows/packages.yml`._
+
 ### Requirement: Another program named whispy is left alone
 The installer and the uninstaller SHALL only create, replace or remove `~/.local/bin/whispy` when it is absent, V2's own link or V1's wrapper. Any other file or link SHALL be kept, with a warning at install.
 

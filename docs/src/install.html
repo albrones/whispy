@@ -42,6 +42,16 @@ bindsym --release Control_R exec whispy2 send stop</code></pre></div></li>
 <div class="note"><p>On Linux the text is typed, one key at a time (XTest under X11, the virtual-keyboard protocol under Hyprland and sway), so it reaches terminals too. Under GNOME and KDE on Wayland it is copied instead. Under X11 the tray icon is optional: without a tray host in your panel, Whispy posts one notification and runs without it (see <a href="troubleshooting.html#tray-icon">troubleshooting</a>).</p></div>
 </div>
 
+<h2 data-os="linux" id="packages">Linux, without building</h2>
+<p data-os="linux">Each <a href="https://github.com/albrones/whispy/releases/latest">release</a> carries prebuilt packages for x86_64 and arm64. They need no compiler and about 1.3 GB of disk, models included, and run on Debian 13, Ubuntu 24.04 and any distribution with glibc 2.39 or newer. Use one way to install, not two: uninstall the built version first. Download the file for your machine, then:</p>
+<ul data-os="linux">
+  <li><strong>Debian, Ubuntu</strong> (<code>.deb</code>): <pre data-copy><code>sudo apt install ./whispy2_*.deb
+systemctl --user start whispy2   # it then starts with your session</code></pre></li>
+  <li><strong>Any other distribution</strong> (<code>.tar.gz</code>), for your user only, without sudo: <pre data-copy><code>tar -xzf whispy2-*-linux-*.tar.gz
+whispy2-*-linux-*/install-whispy.sh</code></pre></li>
+</ul>
+<p data-os="linux"><code>SHA256SUMS-x86_64</code> and <code>SHA256SUMS-aarch64</code> hold the hashes. To remove Whispy: <code>sudo apt remove whispy2</code>, or <code>~/.local/share/whispy2/install-whispy.sh --uninstall</code>.</p>
+
 <h2>First run: the models</h2>
 <p>Whispy transcribes with <code>nvidia/parakeet-tdt-0.6b-v3</code>, run on your CPU, and retries a dictation Parakeet heard nothing in with whisper small. Both are downloaded once at first launch from pinned revisions, each checked against its SHA-256: about <strong>1.2 GB</strong> together, in <code>~/.whispy/models</code>. Parakeet uses about 1.4 GB of memory while loaded.</p>
 <p>It transcribes 25 languages and detects the language automatically: Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Slovak, Slovenian, Spanish, Swedish, Russian and Ukrainian. Other languages will not transcribe.</p>

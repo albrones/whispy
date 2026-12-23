@@ -9,6 +9,10 @@
 #
 # Usage (from anywhere):  ./packaging/linux/reinstall.sh
 #         ./packaging/linux/reinstall.sh --uninstall
+#         ./packaging/linux/reinstall.sh --prebuilt <whispy2>
+# --prebuilt installs an existing binary instead of building: the archive's
+# install-whispy.sh (packaging/linux/archive-install.sh) runs it from its own copy of
+# this folder.
 set -euo pipefail
 
 YELLOW='\033[1;33m'; GREEN='\033[0;32m'; RED='\033[0;31m'; NC='\033[0m'
@@ -23,6 +27,9 @@ UNIT="whispy2.service"
 UNIT_PATH="$UNIT_DIR/$UNIT"
 V1_UNIT="whispy.service"
 PLUGIN_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins"
+# How Whispy was installed, for its update (v2/whispy2/src/update.rs): the
+# archive leaves `channel` there, a build on this machine leaves nothing.
+ARCHIVE_HOME="$HOME/.local/share/whispy2"
 SOCK="${WHISPY_V2_SOCKET:-$HOME/.whispy/v2/control.sock}"
 LOG="$HOME/.whispy/v2/whispy2.log"
 
@@ -102,6 +109,17 @@ fi
 
 [ "$(uname -s)" = "Linux" ] || die "Linux only (macOS: packaging/macos-v2/reinstall.sh)."
 
+# A package (.deb, AUR) already runs whispy2.service: a second copy in ~/.local
+# would hide it and update apart from it.
+if [ -e "${WHISPY_SYSTEM_SHARE:-/usr/share/whispy2}/channel" ]; then
+    die "Whispy is already installed as a system package. Update it with your package manager, or remove it first."
+fi
+
+if [ "${1:-}" = "--prebuilt" ]; then
+info "=== 1/6 Checking the prebuilt whispy2 ==="
+BUILT="${2:?usage: reinstall.sh --prebuilt <whispy2>}"
+[ -x "$BUILT" ] || die "$BUILT is missing."
+else
 # --- 1. Build first: a failed build leaves the installed Whispy alone ------
 info "=== 1/6 Building whispy2 (the first build takes several minutes) ==="
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
@@ -113,6 +131,7 @@ TARGET_DIR="${CARGO_TARGET_DIR:-$REPO_ROOT/v2/target}"
 BUILT="$TARGET_DIR/release/whispy2"
 [ -x "$BUILT" ] || die "Build reported success but $BUILT is missing."
 ok "Built $BUILT"
+fi
 
 # --- 2. Retire Whispy V1 -----------------------------------------------------
 info "=== 2/6 Replacing Whispy V1, if present ==="
@@ -134,27 +153,9 @@ fi
 ok "whispy2 installed: $BIN"
 case ":$PATH:" in *":$BIN_DIR:"*) ;; *) warn "$BIN_DIR is not on your PATH yet, so the whispy2 command is not found: log out and in, or add that folder to your PATH." ;; esac
 
-if command -v omarchy-dictation >/dev/null 2>&1; then
-    # Symlinks, so they follow this checkout on every update.
-    ln -sfn "$REPO_ROOT/packaging/omarchy/omarchy-dictation-whispy" "$BIN_DIR/omarchy-dictation-whispy"
-    ok "Omarchy dictation backend linked: $BIN_DIR/omarchy-dictation-whispy"
-    if [ -d "$(dirname "$PLUGIN_DIR")" ]; then
-        mkdir -p "$PLUGIN_DIR"
-        ln -sfn "$REPO_ROOT/packaging/omarchy/whispy-panel" "$PLUGIN_DIR/whispy-panel"
-        if command -v omarchy-bar >/dev/null 2>&1 && ! grep -q '"whispy.panel"' "$(dirname "$PLUGIN_DIR")/shell.json" 2>/dev/null; then
-            omarchy-bar put whispy.panel --section right --index 1 >/dev/null 2>&1 || true
-        fi
-        ok "Omarchy bar widget linked: $PLUGIN_DIR/whispy-panel (pick the dictation key there)"
-    fi
-    # The key file Omarchy loads while Whispy is the backend, for the saved
-    # preset; rewritten so an update restores it.
-    KEY=$("$REPO_ROOT/packaging/omarchy/omarchy-dictation-whispy" shortcuts) \
-        && ok "Dictation key ($KEY) written to ~/.config/whispy/shortcuts.lua"
-    if [ "$(omarchy-default-dictation 2>/dev/null || true)" != "whispy" ]; then
-        echo "    Select Whispy as the dictation backend once:"
-        echo "      omarchy-dictation-use whispy && hyprctl reload"
-    fi
-fi
+"$REPO_ROOT/packaging/omarchy/link.sh" --quiet
+# Built here over an archive install: from now on, updates build here too.
+[ "$REPO_ROOT" = "$ARCHIVE_HOME" ] || rm -rf "$ARCHIVE_HOME"
 
 # --- 4. The systemd --user unit ----------------------------------------------
 info "=== 4/6 Running it as the systemd --user unit $UNIT ==="

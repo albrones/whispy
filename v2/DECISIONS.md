@@ -99,8 +99,14 @@ Changing one of these is a bench run (`cargo run --release --bin banc`,
   `v2-linux-app`.
 - **Models are downloaded by the app, never by the core**, from pinned
   revisions, SHA-256 checked. Spec: `v2-transcription-core`.
-- **Updates rebuild on the machine** from the tag's `bootstrap.sh`; there is
-  no prebuilt binary. Spec: `v2-update`.
+- **An update follows the way Whispy was installed.** Built here, it rebuilds
+  from the tag's `bootstrap.sh`; from the Linux archive, it takes the next
+  archive; from a system package, it only shows the command: a rebuild would put
+  a second Whispy in `~/.local`, hiding the package's. Spec: `v2-update`.
+- **Linux packages are built on Ubuntu 24.04**: a binary runs on systems with
+  the same glibc or a newer one, so the oldest supported one builds. ONNX
+  Runtime 1.31 does not link on Debian 12 or Ubuntu 22.04. Spec:
+  `v2-linux-install`.
 
 ## macOS pitfalls
 
