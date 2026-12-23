@@ -32,7 +32,7 @@ The `v2` job SHALL build `whispy2` for `x86_64-apple-darwin` through `packaging/
 _Tier: script — `.github/workflows/ci.yml`, step « Intel build »._
 
 ### Requirement: Every feat or fix merged to main publishes a version
-The release workflow (`.github/workflows/release.yml`) SHALL run on every push to `main`, run the full CI suite on the pushed commit within the same run, and only then publish the next semantic version computed by `scripts/release.py` from the conventional commits since the last `vX.Y.Z` tag.
+The release workflow (`.github/workflows/release.yml`) SHALL run on every push to `main`, run the CI suite on the pushed commit within the same run (whole, but for the macOS job when the next requirement lets it be skipped), and only then publish the next semantic version computed by `scripts/release.py` from the conventional commits since the last `vX.Y.Z` tag.
 
 #### Scenario: A fix publishes a patch, a feat a minor
 - **WHEN** a push to `main` brings a `fix(...)` commit since the last tag
@@ -58,6 +58,19 @@ _Tier: script — `.github/workflows/release.yml` (`needs: [ci, packages]`)._
 - **THEN** they SHALL all state the same version, and the app's menu header SHALL read « Whispy X.Y.Z · voice dictation » with it
 
 _Tier: unit — `tests/test_release.py` (`test_the_checkout_states_one_version`); `menu_model` (`the_header_names_the_version_of_the_last_release`)._
+
+### Requirement: A merge does not run again the macOS checks its pull request passed
+On a push to `main`, the release workflow SHALL skip the `v2` (macOS) job only when `scripts/macos_validated.py` establishes that the push is the merge of one pull request from a branch of this repository, that the branch's last commit has the same git tree as the pushed commit and contains the `main` it was merged into, and that every macOS job of the latest pull request run of each workflow on that commit succeeded, `v2` among them, at most 7 days before the merge. In any other case, an API error included, the job SHALL run. Pull requests SHALL always run it. Only the `release` job SHALL hold a write permission.
+
+#### Scenario: The same content was just checked
+- **WHEN** an up-to-date pull request with green macOS checks is merged
+- **THEN** the `v2` job SHALL be skipped, the Ubuntu jobs SHALL run, and the `release` job SHALL follow them
+
+#### Scenario: Any doubt runs the checks
+- **WHEN** the push is direct, comes from a fork, has another tree, or a macOS check is missing, cancelled, red or unreadable
+- **THEN** the `v2` job SHALL run, and a failure or cancellation SHALL block the release
+
+_Tier: unit — `tests/test_macos_validated.py`; script — `.github/workflows/release.yml`._
 
 ### Requirement: Supply-chain checks run on every pull request and weekly
 `.github/workflows/supply-chain.yml` SHALL check the Rust workspace with `cargo deny` (RustSec advisories apart from licenses, sources and bans, as configured in `v2/deny.toml`) and the Python tooling's hash-locked `requirements-dev.lock` with `pip-audit`, on every pull request, every Monday and by hand. A known vulnerability SHALL fail the advisories leg; unsound or unmaintained notices of transitive crates SHALL only warn.
