@@ -19,6 +19,14 @@ on:
   workflow_call:
   workflow_dispatch:
 
+# A new commit on a pull request cancels the checks of the one before. Any other
+# run (main, a release, the schedule, by hand) has a group of its own.
+# The name is written out: called by release.yml, github.workflow is "Release" and
+# the suites of one release would share a group and cancel each other.
+concurrency:
+  group: packages-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 

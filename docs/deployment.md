@@ -87,7 +87,8 @@ commit it).
 ## Related pipelines
 
 - [`ci.yml`](../.github/workflows/ci.yml) — lint and test the Rust app (`v2/`) and the
-  Python tooling on every pull request.
+  Python tooling on every pull request. A new commit cancels the checks of the one
+  before it, on pull requests only.
 - [`release.yml`](../.github/workflows/release.yml) — on every push to `main`,
   runs `ci.yml`, builds and tries the Linux packages (`packages.yml`), then publishes
   with them the next version without any manual step:
