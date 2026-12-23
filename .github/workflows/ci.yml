@@ -40,7 +40,7 @@ jobs:
 
       - name: Shell syntax
         run: |
-          for f in scripts/bootstrap.sh packaging/wait_for_models.sh packaging/linux/*.sh packaging/linux/deb/p* packaging/omarchy/link.sh packaging/macos-v2/*.sh packaging/omarchy/omarchy-dictation-whispy v2/whispy2/linux-e2e/fresh.sh v2/whispy2/linux-e2e/package.sh; do
+          for f in scripts/bootstrap.sh packaging/wait_for_models.sh packaging/linux/*.sh packaging/linux/deb/p* packaging/omarchy/link.sh packaging/aur/make.sh packaging/macos-v2/*.sh packaging/omarchy/omarchy-dictation-whispy v2/whispy2/linux-e2e/fresh.sh v2/whispy2/linux-e2e/package.sh; do
             bash -n "$f"
           done
 

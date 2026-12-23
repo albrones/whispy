@@ -1,0 +1,15 @@
+post_install() {
+  echo "Start Whispy, now and at each login:"
+  echo "  systemctl --user enable --now whispy2"
+  echo "Its first start downloads the speech models (about 1.2 GB)."
+  echo "On Omarchy, link the dictation backend and the bar panel, once per user:"
+  echo "  /usr/share/whispy2/packaging/omarchy/link.sh"
+}
+
+post_upgrade() {
+  echo "To run the new version now: systemctl --user restart whispy2"
+}
+
+pre_remove() {
+  echo "Each user who enabled it can run: systemctl --user disable --now whispy2"
+}

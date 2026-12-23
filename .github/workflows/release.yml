@@ -101,7 +101,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           ls "$RUNNER_TEMP/packages/whispy2-$VERSION-linux-x86_64.tar.gz" "$RUNNER_TEMP/packages/whispy2-$VERSION-linux-aarch64.tar.gz" \
-            "$RUNNER_TEMP/packages/whispy2_${VERSION}_amd64.deb" "$RUNNER_TEMP/packages/whispy2_${VERSION}_arm64.deb"
+            "$RUNNER_TEMP/packages/whispy2_${VERSION}_amd64.deb" "$RUNNER_TEMP/packages/whispy2_${VERSION}_arm64.deb" "$RUNNER_TEMP/packages/whispy2-bin-aur.tar.gz"
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
           git commit --quiet --all --message "chore(release): v$VERSION"
