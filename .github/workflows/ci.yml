@@ -6,6 +6,13 @@ on:
   pull_request:
     branches: [main, master]
   workflow_call:
+    inputs:
+      # Set by release.yml only (scripts/macos_validated.py): the merged pull
+      # request passed its macOS checks on this very content. Empty on a pull
+      # request, where they always run.
+      macos_validated:
+        type: boolean
+        default: false
 
 jobs:
   # Repository tooling (scripts/release.py, scripts/build_docs.py) and the
@@ -56,6 +63,7 @@ jobs:
   # Whispy V2 (v2/, Rust): unit tests and lint. The engines' model files are
   # not needed here; the bench that uses them runs on a Mac with the models.
   v2:
+    if: ${{ !inputs.macos_validated }}
     runs-on: macos-latest
     defaults:
       run:
