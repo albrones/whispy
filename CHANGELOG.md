@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.12.0] — 2026-12-23
+
+### Features
+
+- **linux:** an AUR package, whispy2-bin, written for each release (#129)
+
 ## [2.11.0] — 2026-12-23
 
 ### Features
