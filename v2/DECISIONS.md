@@ -27,6 +27,13 @@ Changing one of these is a bench run (`cargo run --release --bin banc`,
 | 20 s per engine call | `split.rs` `MAX_PIECE_S` | Bounds memory and latency; the bench checks a 180 s dictation stays under 1.5 GB. | #31 |
 | whisper loaded on the first miss, freed after 30 s idle | `lazy.rs` `FALLBACK_IDLE` | A retry right after a miss finds it warm; an idle Mac gets the memory back. | #33 |
 
+### « émoji » heard again (`whispy-core/src/second_look.rs`)
+
+| Value | Constant | Why | Set by |
+|---|---|---|---|
+| « émoji <name> » taken up to 7 below the first reading (natural logarithm) | `MARGIN` | On 600 clips of macOS voices saying one, 274 found. On 600 trap clips (« et moi j'y crois », « et mon cœur bat »), one false emoji, at 5.6, on a clip whose sentence was already misheard; the next ones are at 8.7 and 8.8. | #131 |
+| only from a word with an « m » in its first 5 letters | `may_be_a_call` | Every mishearing seen keeps it; the other words cost nothing, and the reference clips take the same time. | #131 |
+
 ### Type while speaking (`whispy-core/src/stream.rs`)
 
 | Value | Constant | Why | Set by |
@@ -41,6 +48,7 @@ Changing one of these is a bench run (`cargo run --release --bin banc`,
 | after 3 s, the last pass is trusted alone | `PATIENCE_S` | Agreement can fail for many passes; whole sentences landed up to 10 s late. | #72, #74 |
 | a 1 s gap between heard words stops such a commit | `UNHEARD_GAP_S` | The gap may hold speech not transcribed yet. | #72, #74 |
 | at most 3 re-heard words dropped | `MAX_REHEARD_WORDS` | The last typed word was typed again after it. | #96 |
+| an emoji's name is over after 0.4 s of silence, 0.6 s of audio with a word after it, 1.2 s otherwise | `EMOJI_PAUSE_S`, `EMOJI_LOOKAHEAD_S`, `EMOJI_NOISY_S` | « cœur » may go on with « brisé ». Then the emoji is typed at once and later passes cannot take it back: the hearing changes from pass to pass. | #131 |
 
 ### The app (`whispy2`)
 
@@ -78,8 +86,9 @@ Changing one of these is a bench run (`cargo run --release --bin banc`,
   hesitation or a doubled word, no English one. Kept on purpose: « mardi, non
   mercredi » (no pause after « non »: also « and not mercredi »), « pas mardi,
   non, mercredi », « um » and « uh » (« um » is a German and Portuguese word),
-  « Smile et… » and « et moi j'ai… », which Parakeet writes for a « smiley »
-  or an « émoji » it misheard. Spec: `v2-transcription-core`.
+  « Smile et… », which Parakeet writes for a « smiley » it misheard, and « et
+  moi j'ai… », unless a name no sentence says there ends the clause
+  (`NEVER_AFTER_J_AI`): the sound decides, not the text. Spec: `v2-transcription-core`.
 - **The dictionary is filled by hand, and applied last** (#132). Nothing is
   learnt: V1's adaptive correction poisoned itself (#8). It has its own file,
   because the docs' configuration builder writes `config.json` whole, and V1's

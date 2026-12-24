@@ -8,7 +8,9 @@
 //!   French means (« nous nous », « très très ») are not in the list.
 //! - **A correction** between two days, months, hours or numbers keeps the
 //!   second: « mardi, non, mercredi » → « mercredi ».
-//! - **« smiley » or « émoji »** followed by a name of [`EMOJIS`] becomes the emoji.
+//! - **« smiley » or « émoji »** followed by a name of [`EMOJIS`] becomes the
+//!   emoji, also as Parakeet mishears it (« Et Mogi soleil », « Mojisoleil »,
+//!   see [`call_at`]).
 //!
 //! No language is passed in. « euh » is no English word; every other rule
 //! needs a French word that English does not have, or a French marker between
@@ -47,16 +49,16 @@ pub const EMOJIS: &[(&str, &[&str])] = &[
             "qui rit",
         ],
     ),
-    ("😢", &["triste", "trist"]),
-    ("😭", &["qui pleure", "en pleurs"]),
+    ("😢", &["triste", "trist", "tris"]),
+    ("😭", &["qui pleure", "en pleurs", "ki pleure"]),
     ("😡", &["en colère", "fâché"]),
     ("😍", &["amoureux", "yeux en cœur"]),
     ("😘", &["bisou", "bisous"]),
     ("😎", &["lunettes de soleil", "lunette de soleil"]),
     ("🤔", &["qui réfléchit", "pensif"]),
     ("😮", &["surpris", "étonné"]),
-    ("❤️", &["cœur", "cœur rouge"]),
-    ("💔", &["cœur brisé"]),
+    ("❤️", &["cœur", "cœur rouge", "kœur", "ker"]),
+    ("💔", &["cœur brisé", "kœur brisé"]),
     (
         "👍",
         &["pouce", "pouce en l'air", "pouce levé", "pousse en l'air"],
@@ -67,26 +69,96 @@ pub const EMOJIS: &[(&str, &[&str])] = &[
     ("💪", &["muscle", "biceps"]),
     ("🔥", &["feu", "flamme"]),
     ("🎉", &["fête", "confettis", "fett"]),
-    ("🚀", &["fusée", "fusé", "fuzée", "fuzé"]),
+    ("🚀", &["fusée", "fusé", "fuzée", "fuzé", "fuset"]),
     ("⭐", &["étoile"]),
     ("☀️", &["soleil"]),
     ("🎂", &["gâteau", "gâteau d'anniversaire", "gato"]),
-    ("✅", &["validé", "coche"]),
+    ("✅", &["validé", "coche", "validée"]),
     ("❌", &["croix", "croix rouge"]),
     ("👀", &["yeux"]),
     ("☕", &["café"]),
 ];
 
 /// « smiley » and « émoji » as Parakeet spells them (folded, see [`fold`]).
-/// Singular only: « des émojis » is talk about emojis.
-const EMOJI_CALLS: &[&str] = &["smiley", "smaili", "emoji", "emojie", "emodji"];
+/// The plural too (« Emojis soleil »): « des émojis » has its determiner.
+const EMOJI_CALLS: &[&str] = &[
+    "smiley", "smaili", "emoji", "emojis", "emojie", "emodji", "emogi",
+];
+
+/// What is left of « émoji » when Parakeet takes its start for « et » or drops
+/// it. No French word is written so.
+const BROKEN_CALLS: &[&str] = &["moji", "mojis", "mojie", "mogi", "mogis", "mogie", "moj"];
+
+/// Names no sentence says right after « et moi j'ai », which is how Parakeet
+/// often hears « émoji »; [`call_at`] also wants the clause to end on them.
+/// Left out for that: « et moi j'ai validé », « surpris », « café », « soleil »…
+const NEVER_AFTER_J_AI: &[&str] = &[
+    "clin d'œil",
+    "sourire",
+    "grand sourire",
+    "sourire en coin",
+    "mort de rire",
+    "triste",
+    "en colère",
+    "amoureux",
+    "bisou",
+    "bisous",
+    "cœur",
+    "cœur brisé",
+    "pouce",
+    "pouce en l'air",
+    "pouce levé",
+    "pouce en bas",
+    "applaudissement",
+    "applaudissements",
+    "étoile",
+    "fusée",
+];
 
 /// Before « smiley » or « émoji », these make it a thing talked about (« mets
 /// un émoji cœur »), not one to write.
 const DETERMINERS: &[&str] = &[
-    "un", "une", "le", "la", "les", "des", "du", "de", "ce", "cet", "cette", "ces", "mon", "ma",
-    "mes", "ton", "ta", "tes", "son", "sa", "ses", "notre", "votre", "leur", "leurs", "quel",
-    "quelle", "chaque", "aucun", "deux", "trois", "autre", "petit", "gros", "the", "a", "an",
+    "un",
+    "une",
+    "le",
+    "la",
+    "les",
+    "des",
+    "du",
+    "de",
+    "ce",
+    "cet",
+    "cette",
+    "ces",
+    "mon",
+    "ma",
+    "mes",
+    "ton",
+    "ta",
+    "tes",
+    "son",
+    "sa",
+    "ses",
+    "notre",
+    "votre",
+    "leur",
+    "leurs",
+    "quel",
+    "quelle",
+    "chaque",
+    "aucun",
+    "deux",
+    "trois",
+    "autre",
+    "petit",
+    "gros",
+    "plusieurs",
+    "quelques",
+    "nos",
+    "vos",
+    "the",
+    "a",
+    "an",
 ];
 
 /// After an emoji's name, these go on with it (« cœur bleu », « feu
@@ -755,7 +827,7 @@ fn correction(reader: &Reader, i: usize, out: &mut Vec<Token>) -> usize {
 // --- emojis ------------------------------------------------------------------
 
 /// A name without case, accents, hyphens or apostrophes.
-fn fold(text: &str) -> String {
+pub(crate) fn fold(text: &str) -> String {
     text.to_lowercase()
         .chars()
         .filter(|c| c.is_alphanumeric())
@@ -775,39 +847,187 @@ fn fold(text: &str) -> String {
         .collect()
 }
 
-/// The emoji said at `at` (« smiley clin d'œil »), and where its name ends.
-fn emoji_at(reader: &Reader, at: usize) -> Option<(&'static str, usize)> {
-    let call = reader.get(at)?;
-    let is_talked_about = at > 0 && reader.tokens[at - 1].is(DETERMINERS);
-    if is_talked_about || !EMOJI_CALLS.contains(&fold(&call.core).as_str()) {
-        return None;
+/// How « émoji » was heard.
+#[derive(Clone, Copy, PartialEq)]
+enum Heard {
+    /// As such, or as something no sentence says.
+    Clearly,
+    /// As words that also start a sentence.
+    AsJAi,
+}
+
+/// The ways « émoji » may be read at `at`: where the name goes on, and the
+/// start of the name when Parakeet stuck it to the call (« Mojisoleil »).
+///
+/// Everything but the word itself comes from what Parakeet wrote for macOS's
+/// voices (`banc --emojis`): « Et Mogi », « Et me j », « Et moi j'ai ».
+fn call_at(reader: &Reader, at: usize) -> Vec<(Heard, usize, String)> {
+    let mut found = Vec::new();
+    let mut add = |heard, next, stuck: &str| found.push((heard, next, stuck.to_string()));
+    let Some(first) = reader.get(at) else {
+        return found;
+    };
+    let word = fold(&first.core);
+    for call in EMOJI_CALLS {
+        if let Some(stuck) = word.strip_prefix(call) {
+            // « Émoji, cœur »: the speaker looked for the name.
+            let next = if stuck.is_empty() {
+                reader.past_pause(at + 1)
+            } else {
+                at + 1
+            };
+            add(Heard::Clearly, next, stuck);
+        }
     }
-    // The longest name wins: « cœur brisé » over « cœur ». Reading stops at the
-    // first word no name goes on with.
-    let mut said = String::new();
+    // « Et mogi »: this « et » is the start of « émoji ».
+    let has_et = first.is(&["et"]);
+    let k = at + usize::from(has_et);
+    let Some(token) = reader.get(k) else {
+        return found;
+    };
+    let word = fold(&token.core);
+    for call in BROKEN_CALLS {
+        if let Some(stuck) = word.strip_prefix(call) {
+            add(Heard::Clearly, k + 1, stuck);
+        }
+    }
+    if has_et && matches!(word.as_str(), "mej" | "meg") {
+        add(Heard::Clearly, k + 1, "");
+    }
+    if has_et && token.is(&["me", "mes"]) && reader.is(k + 1, &["j", "g"]) {
+        add(Heard::Clearly, k + 2, "");
+    }
+    // « moi j'ai » without « et » only where a clause starts.
+    let starts_a_clause = || at.checked_sub(1).is_none_or(|p| reader.tokens[p].is_mark());
+    if token.is(&["moi"]) && (has_et || starts_a_clause()) {
+        let next = reader.past_pause(k + 1);
+        if reader.is(next, &["j'ai", "j'y"]) {
+            add(Heard::AsJAi, next + 1, "");
+        }
+    }
+    found
+}
+
+/// « Moglin d'œil », « Mogique l'œil »: the call and « clin » heard as one word.
+fn wink_at(reader: &Reader, at: usize) -> Option<(&'static str, usize)> {
+    let k = at + usize::from(reader.is(at, &["et"]));
+    let word = fold(&reader.get(k)?.core);
+    let word = word.strip_prefix('e').unwrap_or(&word);
+    let is_call = word.starts_with("mog") || word.starts_with("moj");
+    (is_call && reader.is(k + 1, &["d'œil", "l'œil", "d'oeil", "l'oeil"])).then_some(("😉", k + 2))
+}
+
+/// The emoji whose name goes on from `stuck` at `k`, and where it ends. The
+/// longest name wins: « cœur brisé » over « cœur ». Reading stops at the
+/// first word no name goes on with.
+fn name_at(
+    reader: &Reader,
+    heard: Heard,
+    mut k: usize,
+    stuck: String,
+) -> Option<(&'static str, usize)> {
+    let mut said = stuck;
     let mut found = None;
-    let mut k = at + 1;
-    while let Some(word) = reader.get(k).filter(|token| !token.core.is_empty()) {
-        said.push_str(&fold(&word.core));
-        k += 1;
-        let mut may_go_on = false;
+    loop {
+        let mut may_go_on = said.is_empty();
         for (emoji, names) in EMOJIS {
-            for name in names.iter().map(|name| fold(name)) {
+            for name in *names {
+                if heard == Heard::AsJAi && !NEVER_AFTER_J_AI.contains(name) {
+                    continue;
+                }
+                let name = fold(name);
                 if name == said {
                     found = Some((*emoji, k));
                 }
                 may_go_on |= name.len() > said.len() && name.starts_with(&said);
             }
         }
-        if !may_go_on {
-            break;
+        let next = reader
+            .get(k)
+            .filter(|token| may_go_on && !token.core.is_empty());
+        let Some(word) = next else {
+            return found;
+        };
+        said.push_str(&fold(&word.core));
+        k += 1;
+    }
+}
+
+/// Whether `word`, just after an emoji's name, makes it another one than ours.
+fn goes_on(word: &Token) -> bool {
+    word.is(NAME_GOES_ON) || word.core.starts_with("d'")
+}
+
+/// The emoji said at `at` (« smiley clin d'œil »), and where its name ends.
+fn emoji_at(reader: &Reader, at: usize) -> Option<(&'static str, usize, Heard)> {
+    let is_talked_about = at > 0 && reader.tokens[at - 1].is(DETERMINERS);
+    if is_talked_about {
+        return None;
+    }
+    let mut best = wink_at(reader, at).map(|(emoji, end)| (emoji, end, Heard::Clearly));
+    for (heard, next, stuck) in call_at(reader, at) {
+        let found = name_at(reader, heard, next, stuck).filter(|&(_, end)| {
+            heard == Heard::Clearly || reader.get(end).is_none_or(Token::is_mark)
+        });
+        if let Some((emoji, end)) = found {
+            if best.is_none_or(|(_, longest, _)| end > longest) {
+                best = Some((emoji, end, heard));
+            }
         }
     }
-    let (emoji, end) = found?;
-    let goes_on = reader
-        .get(end)
-        .is_some_and(|next| next.is(NAME_GOES_ON) || next.core.starts_with("d'"));
-    (!goes_on).then_some((emoji, end))
+    best.filter(|&(_, end, _)| !reader.get(end).is_some_and(goes_on))
+}
+
+/// An emoji said in a text: its words, from the first to the last one's end
+/// (bytes, the punctuation after it left out).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SaidEmoji {
+    pub emoji: &'static str,
+    pub start: usize,
+    pub end: usize,
+    /// « émoji » was heard, not words that may also start a sentence.
+    pub is_clear: bool,
+}
+
+/// The emojis said in `text`, first to last.
+pub fn said_emojis(text: &str) -> Vec<SaidEmoji> {
+    let tokens = tokens(text);
+    let reader = Reader {
+        tokens: &tokens,
+        reach: Cell::new(0),
+    };
+    let mut found = Vec::new();
+    let mut at = 0;
+    while at < tokens.len() {
+        let Some((emoji, end, heard)) = emoji_at(&reader, at) else {
+            at += 1;
+            continue;
+        };
+        found.push(SaidEmoji {
+            emoji,
+            start: tokens[at].end - tokens[at].text.len(),
+            end: tokens[end - 1].end,
+            is_clear: heard == Heard::Clearly,
+        });
+        at = end;
+    }
+    found
+}
+
+/// Whether `word`, heard just after an emoji's name, goes on with it (« cœur
+/// *bleu* »).
+pub fn goes_on_with_a_name(word: &str) -> bool {
+    tokens(word).first().is_some_and(goes_on)
+}
+
+/// Whether `text` starts with an emoji of [`EMOJIS`].
+pub fn starts_with_emoji(text: &str) -> bool {
+    EMOJIS.iter().any(|(emoji, _)| text.starts_with(emoji))
+}
+
+/// Whether `text` ends with an emoji of [`EMOJIS`].
+pub fn ends_with_emoji(text: &str) -> bool {
+    EMOJIS.iter().any(|(emoji, _)| text.ends_with(emoji))
 }
 
 /// Writes the emoji, without the comma before it nor the period after it: the
@@ -815,7 +1035,7 @@ fn emoji_at(reader: &Reader, at: usize) -> Option<(&'static str, usize)> {
 fn emoji(reader: &Reader, i: usize, out: &mut Vec<Token>) -> usize {
     let token = &reader.tokens[i];
     let at = i + usize::from(token.text == ",");
-    let Some((emoji, end)) = emoji_at(reader, at) else {
+    let Some((emoji, end, _)) = emoji_at(reader, at) else {
         keep(token, out);
         return i + 1;
     };
@@ -1043,6 +1263,30 @@ mod tests {
             "émoji pouce en",
             "et moi j'ai soleil",
             "Thanks a lot, Emoji Heart, Smiley Wink.",
+        ]);
+    }
+
+    #[test]
+    fn emoji_is_read_through_the_ways_it_is_misheard() {
+        assert_cleaned(&[
+            ("Merci. Et Mogi soleil.", "Merci. ☀️"),
+            ("Merci, mojisoleil.", "Merci ☀️"),
+            ("Merci, émoji, soleil.", "Merci ☀️"),
+            ("Bravo et me j fusée.", "Bravo 🚀"),
+            ("Bravo. Et moi j'ai cœur brisé.", "Bravo. 💔"),
+            ("Bravo. Moglin d'œil.", "Bravo. 😉"),
+        ]);
+        // Real sentences with the same words.
+        assert_kept(&[
+            "Il a relu et moi j'ai validé.",
+            "Il a relu et moi j'ai validé le texte.",
+            "Et moi j'y crois.",
+            "Et moi, j'ai triste mine.",
+            "C'est à lui et moi j'ai cœur à le dire.",
+            "Et mon cœur bat.",
+            "Et manger au soleil.",
+            "Et moi j'ai café à dix heures.",
+            "Il a pris un mauvais café.",
         ]);
     }
 

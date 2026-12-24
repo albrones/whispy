@@ -93,7 +93,7 @@ scrolls while V2 records or transcribes. Then, in any app, with the trigger key
 - **Toggle mode**: one press starts a dictation, the next press stops it and
   inserts the text; releases are ignored.
 - **Numbers in digits**: French numbers are written in digits in every dictation (« quatorze heures trente » → « 14 h 30 », « dix pour cent » → « 10 % »), always on; « un » and « une » stay in letters, English is untouched. A number is never cut between two typed passages.
-- **Clean text** (`clean_text`, on by default): hesitations (« euh », « hum », « je je ») are dropped, a correction between two days, months, hours or numbers keeps the second (« mardi, non, mercredi » → « mercredi »), and « smiley » or « émoji » followed by a known name writes the emoji. Rules only (`whispy-core/src/clean.rs`), before the numbers; in doubt the text stays, English is untouched. Typed live, only the words that may still change wait.
+- **Clean text** (`clean_text`, on by default): hesitations (« euh », « hum », « je je ») are dropped, a correction between two days, months, hours or numbers keeps the second (« mardi, non, mercredi » → « mercredi »), and « smiley » or « émoji » followed by a known name writes the emoji. Parakeet seldom writes « émoji »: where it may have been said, `whispy-core/src/second_look.rs` asks the decoder again, for that word and a known name only, and keeps the emoji when the sound makes it nearly as likely. The names are in the menu, « Emojis to dictate ». Rules (`whispy-core/src/clean.rs`) run before the numbers; in doubt the text stays, English is untouched. Typed live, only the words that may still change wait.
 - **My dictionary** (macOS): the user's corrections, « cloud code » → « Claude Code », made last, after the numbers, on whole words and whatever the case (`whispy-core/src/dictionary.rs`); the longest one wins. « Correct this word… » in the menu adds one from the selected word and replaces it in place. The list is `~/.config/whispy/dictionary.json` (mode 0600), filled by hand only and never logged. Typed live, a word that may start a longer correction waits for the next one.
 - **Type while speaking** (toggle mode only, V1's `type_while_speaking`, on by
   default): while you dictate, the last seconds are re-transcribed about every
@@ -524,6 +524,18 @@ The reference clips hold no hesitation, correction or emoji, so any word
 `clean.rs` takes from their transcripts is a word lost. Prints that count and
 the longest cleaning, exits 1 when a word is lost or one takes 10 ms. Your
 labelled clips, when they are on this machine, give counts only.
+
+### Emojis said aloud (macOS)
+
+```bash
+cargo run --release --bin banc -- --emojis [--all] [émoji|smiley]
+```
+
+macOS's French voices say the emojis at the end and in the middle of a
+sentence, streamed at real-time pace. Prints how many are written, how many go
+back to words in the caption, and how long after its last sound an emoji shows,
+then is typed. One emoji in five per voice (about a minute), or all of them.
+Exits 1 when one goes back. Synthetic voices: a person's may do better or worse.
 
 ### Criterion 3 on your own labelled clips
 

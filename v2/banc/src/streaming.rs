@@ -56,7 +56,7 @@ const PAUSE_S: f32 = 1.0;
 const BACK_TO_BACK_S: f32 = 0.2;
 const THINKING_PAUSE_S: f32 = 1.0;
 /// 50 ms at 16 kHz: the beat at which the app drains the microphone.
-const BLOCK: usize = 800;
+pub const BLOCK: usize = 800;
 const DICTATION_SECONDS: f32 = 180.0;
 const MEMORY_TARGET_BYTES: u64 = 1_500_000_000;
 const LABELLED_MIN_S: f32 = 8.0;
@@ -90,7 +90,7 @@ fn extra_sentence_ends(text: &str, block: &str) -> usize {
 }
 
 /// Nearest-rank percentile (`p` in 0..=100) of `values`; `None` when empty.
-fn percentile(values: &[f64], p: f64) -> Option<f64> {
+pub fn percentile(values: &[f64], p: f64) -> Option<f64> {
     if values.is_empty() {
         return None;
     }
@@ -415,7 +415,7 @@ fn pct(value: f64) -> String {
     format!("{:5.1}", value * 100.0)
 }
 
-fn opt(value: Option<f64>) -> String {
+pub fn opt(value: Option<f64>) -> String {
     value.map_or("-".to_string(), |v| format!("{v:.2}"))
 }
 
