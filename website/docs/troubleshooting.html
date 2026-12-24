@@ -91,7 +91,7 @@ journalctl --user -u whispy2 -e</code></pre>
 </details>
 <details class="cause" data-os="linux">
 <summary>GNOME or KDE under Wayland: the text is copied, not typed</summary>
-<div class="fix" data-os="linux"><p>These desktops let no program type; Hyprland and sway do. Whispy puts the text on the clipboard and a notification says so: paste it with <kbd>Ctrl</kbd>+<kbd>V</kbd> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> in a terminal). If the notification says the text was not copied either, install <code>wl-clipboard</code>; <code>whispy2 send last</code> shows the last text. An X11 session, where your desktop still has one, types.</p></div>
+<div class="fix" data-os="linux"><p>Whispy cannot type on these desktops yet, as it does on Hyprland and sway. It puts the text on the clipboard and a notification says so: paste it with <kbd>Ctrl</kbd>+<kbd>V</kbd> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> in a terminal). If the notification says the text was not copied either, install <code>wl-clipboard</code>; <code>whispy2 send last</code> shows the last text. An X11 session, where your desktop still has one, types.</p></div>
 </details>
 <div class="cause-text"><p><strong>The clip was discarded.</strong> A press under 0.3 s, a near-silent clip, or one with under 0.20 s of detected voice is ignored on purpose. <code>~/.whispy/v2/whispy2.log</code> has one line per dictation with its outcome. See <a href="usage.html#model">why short clips are ignored</a>.</p></div>
 </details>
@@ -159,12 +159,13 @@ journalctl --user -u whispy2 -e</code></pre>
 </details>
 </div>
 
-<p>Still stuck? Read <code>~/.whispy/v2/whispy2.log</code>, or <a href="https://github.com/albrones/whispy/issues">open an issue</a>.</p>
+<p>Still stuck? Read <code>~/.whispy/v2/whispy2.log</code>, then <a href="https://github.com/albrones/whispy/issues/new/choose">report the problem on GitHub</a>, in English or French. You need a free account.</p>
 
     </main>
   </div>
   <footer class="docs-footer">
     <a href="https://github.com/albrones/whispy">github.com/albrones/whispy</a>
+    <a href="https://github.com/albrones/whispy/issues/new/choose">Report a problem, say it works, share an idea</a>
     <span>Whispy is released under the <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPLv3</a> licence.</span>
   </footer>
 </body>

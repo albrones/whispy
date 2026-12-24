@@ -65,7 +65,7 @@
         {
           "title": "GNOME or KDE under Wayland: the text is copied, not typed",
           "fix": {
-            "linux": "<p>These desktops let no program type; Hyprland and sway do. Whispy puts the text on the clipboard and a notification says so: paste it with <kbd>Ctrl</kbd>+<kbd>V</kbd> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> in a terminal). If the notification says the text was not copied either, install <code>wl-clipboard</code>; <code>whispy2 send last</code> shows the last text. An X11 session, where your desktop still has one, types.</p>"
+            "linux": "<p>Whispy cannot type on these desktops yet, as it does on Hyprland and sway. It puts the text on the clipboard and a notification says so: paste it with <kbd>Ctrl</kbd>+<kbd>V</kbd> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> in a terminal). If the notification says the text was not copied either, install <code>wl-clipboard</code>; <code>whispy2 send last</code> shows the last text. An X11 session, where your desktop still has one, types.</p>"
           }
         },
         {

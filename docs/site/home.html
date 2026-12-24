@@ -150,6 +150,7 @@ ${structured_data}
   <div class="panel" role="tabpanel" id="p-deb" aria-labelledby="o-deb">
     <h3 class="panel-name">${tab_debian}</h3>
     <p>${deb_need}</p>
+    <p>${linux_tested}</p>
     <ol class="steps">
       <li><div><h3>${deb_download}</h3><div class="files">
         <a href="${download}whispy2_${version}_amd64.deb"><b>${pc_x86}</b><span>${deb_file_note}</span></a>
@@ -167,6 +168,7 @@ systemctl --user start whispy2</code><button class="copy" type="button">${copy}<
   <div class="panel" role="tabpanel" id="p-omarchy" aria-labelledby="o-omarchy">
     <h3 class="panel-name">Omarchy</h3>
     <p>${omarchy_need}</p>
+    <p>${linux_tested}</p>
     <ol class="steps">
       <li><div><h3>${omarchy_command}</h3><div class="command"><code>curl -fsSL https://raw.githubusercontent.com/albrones/whispy/main/scripts/bootstrap.sh | bash</code><button class="copy" type="button">${copy}</button></div><p>${omarchy_command_note}</p></div></li>
       <li><div><h3>${omarchy_choose}</h3><div class="command"><code>omarchy-dictation-use whispy &amp;&amp; hyprctl reload</code><button class="copy" type="button">${copy}</button></div><p>${omarchy_choose_note}</p></div></li>
@@ -177,6 +179,7 @@ systemctl --user start whispy2</code><button class="copy" type="button">${copy}<
   <div class="panel" role="tabpanel" id="p-other" aria-labelledby="o-other">
     <h3 class="panel-name">${tab_other}</h3>
     <p>${other_need}</p>
+    <p>${linux_tested}</p>
     <ol class="steps">
       <li><div><h3>${other_download}</h3><div class="files">
         <a href="${download}whispy2-${version}-linux-x86_64.tar.gz"><b>${pc_x86}</b><span>${archive_file_note}</span></a>
@@ -192,6 +195,7 @@ whispy2-*-linux-*/install-whispy.sh</code><button class="copy" type="button">${c
     </ol>
   </div>
   <p class="note">${install_help}</p>
+  <p class="note">${feedback}</p>
 </div></section>
 
 <section class="green" id="privacy"><div class="wrap">
@@ -231,7 +235,7 @@ whispy2-*-linux-*/install-whispy.sh</code><button class="copy" type="button">${c
 </main>
 <footer class="foot"><div class="wrap">
   <p>${footer}</p>
-  <nav aria-label="${footer_nav_label}"><a href="${docs}" hreflang="en">${nav_help}</a><a href="https://github.com/albrones/whispy">GitHub</a><a href="https://github.com/albrones/whispy/releases">${nav_releases}</a></nav>
+  <nav aria-label="${footer_nav_label}"><a href="${docs}" hreflang="en">${nav_help}</a><a href="https://github.com/albrones/whispy">GitHub</a><a href="https://github.com/albrones/whispy/releases">${nav_releases}</a><a href="https://github.com/albrones/whispy/issues/new/choose">${nav_feedback}</a></nav>
 </div></footer>
 <script type="application/json" id="page-data">
 ${page_data}

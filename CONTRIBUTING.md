@@ -57,6 +57,7 @@ around it:
 | `tests/test_docs.py` | README, CHANGELOG and docs facts that must not drift |
 | `tests/test_docs_site.py` | generated docs freshness, determinism, troubleshooting and config reference |
 | `tests/test_docs_widgets.py` | the config builder's logic (through node when available) |
+| `tests/test_issue_forms.py` | the GitHub issue forms (`.github/ISSUE_TEMPLATE/`) follow GitHub's syntax |
 | `tests/test_python_lock.py` | `requirements-dev.lock`: in sync with `requirements-dev.txt`, every pin hashed, no DevGating package |
 
 ## Regenerating the docs
@@ -100,5 +101,5 @@ GPLv3 license (see [LICENSE](LICENSE)).
 
 ## Reporting bugs and requesting features
 
-Use the GitHub issue templates. For bugs, include your OS (macOS version, or Linux
-distro + X11/Wayland) and the relevant lines from `~/.whispy/v2/whispy2.log`.
+Use one of the [three forms](https://github.com/albrones/whispy/issues/new/choose): a problem, « it works for me »,
+or an idea. They ask for what is needed, in English and French.

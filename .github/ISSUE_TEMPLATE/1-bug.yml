@@ -1,0 +1,65 @@
+name: Something doesn't work / Un problème
+description: Whispy does not install, listen or write. / Whispy ne s'installe pas, n'écoute pas ou n'écrit pas.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        In English or French, as you like. The [troubleshooting page](https://whispy-dun.vercel.app/docs/troubleshooting.html) covers the common cases.
+        En français ou en anglais, comme vous voulez. La [page de dépannage](https://whispy-dun.vercel.app/docs/troubleshooting.html) (en anglais) couvre les cas courants.
+  - type: input
+    id: system
+    attributes:
+      label: System and version / Système et version
+      placeholder: "Ubuntu 24.04, Fedora 43, Omarchy, macOS 15 (Apple silicon)..."
+    validations:
+      required: true
+  - type: dropdown
+    id: desktop
+    attributes:
+      label: Desktop, on Linux / Bureau, sous Linux
+      description: "`echo $XDG_CURRENT_DESKTOP $XDG_SESSION_TYPE` shows it. / Cette commande l'affiche."
+      options:
+        - Not on Linux / Pas sous Linux
+        - GNOME, Wayland
+        - GNOME, X11
+        - KDE, Wayland
+        - KDE, X11
+        - Hyprland, Omarchy
+        - sway
+        - Other / Autre
+        - I don't know / Je ne sais pas
+    validations:
+      required: true
+  - type: input
+    id: whispy
+    attributes:
+      label: Whispy version / Version de Whispy
+      description: "In its menu or panel; with the .deb, `dpkg -s whispy2`. / Dans son menu ou son panneau ; avec le .deb, `dpkg -s whispy2`."
+  - type: dropdown
+    id: step
+    attributes:
+      label: Where does it stop? / Où est-ce que ça bloque ?
+      options:
+        - Installing / À l'installation
+        - Downloading the speech models / Au téléchargement des modèles
+        - The key does nothing / La touche ne fait rien
+        - It listens but writes nothing / Il écoute mais n'écrit rien
+        - It writes the wrong words / Il écrit de mauvais mots
+        - Something else / Autre chose
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? / Que s'est-il passé ?
+      description: "For wrong words: the language, what you said, what was written. / Pour de mauvais mots : la langue, ce que vous avez dit, ce qui a été écrit."
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log, if you can / Journal, si possible
+      description: "The last lines of `~/.whispy/v2/whispy2.log`. Your dictated text is not in it, but read it first: this page is public. / Ses dernières lignes. Le texte dicté n'y est pas, mais relisez-les : cette page est publique."
+      render: shell

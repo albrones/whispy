@@ -1,0 +1,31 @@
+name: It works for me / Ça marche chez moi
+description: Say on which system, it helps the next person. / Dites sur quel système, cela aide les suivants.
+title: "[Works] "
+labels: ["works for me"]
+body:
+  - type: input
+    id: system
+    attributes:
+      label: System and version / Système et version
+      placeholder: "Ubuntu 24.04, Fedora 43, Omarchy, macOS 15..."
+    validations:
+      required: true
+  - type: input
+    id: desktop
+    attributes:
+      label: Desktop, on Linux / Bureau, sous Linux
+      placeholder: "GNOME Wayland, KDE X11, Hyprland..."
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install it? / Comment l'avez-vous installé ?
+      options:
+        - Install command / Commande d'installation
+        - .deb
+        - .tar.gz
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Which language? Any surprise? / Quelle langue ? Une surprise ?
