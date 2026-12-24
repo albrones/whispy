@@ -100,7 +100,7 @@ _Tier: unit-mocked — `tests/test_install_scripts.py` (`test_bootstrap_has_no_b
 _Tier: script — `.github/workflows/install.yml`, `v2/whispy2/linux-e2e/fresh.sh`._
 
 ### Requirement: The pinned speech models are checked every day
-`.github/workflows/models.yml` SHALL run `scripts/check_models.py` daily, on the pull requests that touch the pins, and by hand. It SHALL compare the size and SHA-256 the server gives for each file of `v2/whispy-core/src/models.rs` with the pinned ones, without downloading the large files, and fail when a file is gone or differs.
+`.github/workflows/models.yml` SHALL run `scripts/check_models.py` daily, on the pull requests that touch the pins, and by hand. It SHALL compare the size and SHA-256 the server gives for each file of `v2/whispy-core/src/models.rs` with the pinned ones, without downloading the large files, and fail when a file is gone or differs. Once the `models-1` release exists, it SHALL compare its files too.
 
 #### Scenario: The history of the models' repository is rewritten
 - **WHEN** a pinned revision answers 404
