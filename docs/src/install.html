@@ -53,7 +53,7 @@ whispy2-*-linux-*/install-whispy.sh</code></pre></li>
 <p data-os="linux"><code>SHA256SUMS-x86_64</code> and <code>SHA256SUMS-aarch64</code> hold the hashes. To remove Whispy: <code>sudo apt remove whispy2</code>, or <code>~/.local/share/whispy2/install-whispy.sh --uninstall</code>.</p>
 
 <h2>First run: the models</h2>
-<p>Whispy transcribes with <code>nvidia/parakeet-tdt-0.6b-v3</code>, run on your CPU, and retries a dictation Parakeet heard nothing in with whisper small. Both are downloaded once at first launch from pinned revisions, each checked against its SHA-256: about <strong>1.2 GB</strong> together, in <code>~/.whispy/models</code>. Parakeet uses about 1.4 GB of memory while loaded.</p>
+<p>Whispy transcribes with <code>nvidia/parakeet-tdt-0.6b-v3</code>, run on your CPU, and retries a dictation Parakeet heard nothing in with whisper small. Both are downloaded once at first launch from pinned revisions on Hugging Face, or from Whispy's own copy if a file is gone from there, each checked against its SHA-256: about <strong>1.2 GB</strong> together, in <code>~/.whispy/models</code>. Parakeet uses about 1.4 GB of memory while loaded.</p>
 <p>It transcribes 25 languages and detects the language automatically: Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Slovak, Slovenian, Spanish, Swedish, Russian and Ukrainian. Other languages will not transcribe.</p>
 <p>Not working? Read <code>~/.whispy/v2/whispy2.log</code><span data-os="linux"> and <code>journalctl --user -u whispy2</code></span>, or see <a href="troubleshooting.html">Troubleshooting</a>.</p>
 

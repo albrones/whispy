@@ -38,6 +38,34 @@ def test_a_stored_file_is_checked_by_its_headers():
     assert "no longer gives its hash" in check_models.problem(BIG, head=lambda _: {})
 
 
+def test_the_mirror_is_compared_with_the_pins():
+    source = check_models.MODELS_RS.read_text(encoding="utf-8")
+    assert check_models.mirror_release(source).endswith("/repos/albrones/whispy/releases/tags/models-1")
+    asset = {"name": "model.onnx", "digest": f"sha256:{BIG.sha256}", "size": BIG.size}
+    assert check_models.mirror_problems([BIG], {"assets": [asset]}) == []
+    assert check_models.mirror_problems([BIG], {"assets": []}) == ["model.onnx: missing"]
+    assert check_models.mirror_problems([BIG], {"assets": [{**asset, "digest": "sha256:0"}]})
+
+
+def test_the_mirror_is_prepared_and_never_published(tmp_path, monkeypatch, capsys):
+    spec = importlib.util.spec_from_file_location("mirror_models", ROOT / "scripts" / "mirror_models.py")
+    mirror_models = importlib.util.module_from_spec(spec)
+    monkeypatch.syspath_prepend(str(ROOT / "scripts"))
+    spec.loader.exec_module(mirror_models)
+    source = tmp_path / "model.onnx"
+    source.write_bytes(b"hello\n")
+    model = Model(source.as_uri(), hashlib.sha256(b"hello\n").hexdigest(), 6)
+    folder = tmp_path / "out"
+    mirror_models.prepare([model], folder)
+    assert sorted(f.name for f in folder.iterdir()) == ["ATTRIBUTION.md", "SHA256SUMS", "model.onnx"]
+    text = (folder / "ATTRIBUTION.md").read_text(encoding="utf-8")
+    assert "CC-BY-4.0" in text and "NVIDIA" in text and "OpenAI" in text and "MIT" in text
+    # Every pinned revision is the one the attribution names.
+    models_rs = check_models.MODELS_RS.read_text(encoding="utf-8")
+    assert all(revision in text for revision in re.findall(r"/resolve/([0-9a-f]{40})", models_rs))
+    assert "subprocess" not in (ROOT / "scripts" / "mirror_models.py").read_text(encoding="utf-8")
+
+
 def test_a_small_file_is_downloaded_and_hashed():
     small = Model("https://example.org/a/vocab.txt", hashlib.sha256(b"hello\n").hexdigest(), 6)
     git_id = {"x-linked-etag": '"' + "c" * 40 + '"', "x-linked-size": "6"}
