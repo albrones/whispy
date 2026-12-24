@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.13.0] — 2026-12-24
+
+### Features
+
+- **v2:** the speech models have a second source, a copy in this repository (#128)
+
 ## [2.12.0] — 2026-12-23
 
 ### Features
