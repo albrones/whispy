@@ -436,6 +436,13 @@ def test_the_light_model_does_not_write_a_loop(browser, chain, said):
     assert text == said
 
 
+LONG = (
+    "Les voyageurs qui prennent le dernier train du soir arrivent souvent fatigués, mais ils gardent un beau souvenir "
+    "du trajet, des collines sombres et du fleuve qui brille sous la lune. Quelques photographes montent exprès dans "
+    "la première voiture pour saisir ce paysage, puis redescendent aussitôt vers la capitale avec leur matériel."
+)
+
+
 def test_a_loop_that_nothing_ended_is_written_once(browser):
     http = server(fake=False)
     threading.Thread(target=http.serve_forever, daemon=True).start()
@@ -443,6 +450,8 @@ def test_a_loop_that_nothing_ended_is_written_once(browser):
     said = {
         "Je fus" + " de la fin" * 12 + " de la": "Je fus de la fin de la",
         "Un, " * 30 + "un.": "Un, un.",
+        # At the end of a long text, where the whole still compresses little.
+        LONG + " de la suite" * 11: LONG + " de la suite",
         # A long sentence, three times.
         "Il a été ajouté à la liste des villes où les trains de nuit s'arrêtent encore chaque dimanche matin. " * 3: (
             "Il a été ajouté à la liste des villes où les trains de nuit s'arrêtent encore chaque dimanche matin. "

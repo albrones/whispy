@@ -2,7 +2,7 @@
 // model says which of the two it hears, nobody has to choose. The likeliest word each time,
 // and when that gets the model stuck on the same few words, again with some chance in the
 // choice, as openai/whisper does (transcribe.py, decode_with_fallback).
-import { isLoop } from "./loops.js";
+import { isLoop, WINDOW } from "./loops.js";
 import { whisperMel } from "./mel.js";
 import { highest } from "./parakeet.js";
 
@@ -77,7 +77,7 @@ export function whisper({ Tensor }, { encoder, decoder }, vocabularyFile) {
         const token = temperature ? drawn(words, temperature) : highest(words);
         if (token === END) break;
         for (const character of pieces[token]) bytes.push(byteOf.get(character));
-        if (count % LOOK_EVERY === 0) isStuck = await isLoop(Uint8Array.from(bytes));
+        if (count % LOOK_EVERY === 0) isStuck = await isLoop(Uint8Array.from(bytes.slice(-WINDOW)));
         ({ scores, past } = await next([token], past));
       }
       const spoken = Uint8Array.from(bytes);
