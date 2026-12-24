@@ -52,6 +52,54 @@ $("share").onclick = (e) => {
   else copy(e.currentTarget, url);
 };
 
+/* The trial, under the demo: nothing of it is fetched before the first click. */
+let trial = null;
+let openings = 0; // closing, or opening again, takes the place of an opening that waits for its files
+// What ui.js imports, and itself.
+const TRIAL = ["ui", "engine", "files", "mic"].map((name) => new URL(`try/${name}.js`, document.currentScript.src));
+async function openTrial(again = false) {
+  const opening = ++openings;
+  $("try").hidden = false;
+  $("try-open").textContent = text.try.close;
+  $("try-open").setAttribute("aria-expanded", "true");
+  $("try-box").dataset.phase = "loading";
+  $("try-problem").hidden = true;
+  $("try-status").textContent = text.try.checking;
+  if (!again) {
+    $("try").focus({ preventScroll: true });
+    // At once: the microphone question of a phone stops a smooth scroll halfway.
+    $("try").scrollIntoView({ block: innerWidth > 940 ? "nearest" : "start", behavior: "instant" });
+  }
+  try {
+    // Safari never asks again for a module it failed to import: only import what can be had.
+    if (!trial) await Promise.all(TRIAL.map(async (file) => (await fetch(file)).ok || Promise.reject(new Error(`no ${file}`))));
+    trial ??= await import("./try/ui.js");
+  } catch (error) {
+    console.error(error);
+    if (opening !== openings) return;
+    $("try-status").textContent = "";
+    $("try-box").dataset.phase = "broken";
+    $("try-problem-text").textContent = navigator.onLine ? text.try.failed : text.try.cut;
+    $("try-problem").hidden = false;
+    $("try-again").onclick = () => openTrial(true);
+    return;
+  }
+  if (opening === openings) trial.open();
+}
+function closeTrial() {
+  openings++;
+  trial?.close();
+  $("try").hidden = true;
+  $("try-open").textContent = $("try-open").dataset.label;
+  $("try-open").setAttribute("aria-expanded", "false");
+}
+$("try-open").dataset.label = $("try-open").textContent;
+$("try-open").onclick = (e) => {
+  if (e.detail > 1) return; // the second half of a double click
+  if ($("try").hidden) openTrial();
+  else closeTrial();
+};
+
 /* The demo: two dictations, then the menu, for as long as it is on screen. */
 const WAVE = ["⠖⠉⠉⠑", "⡠⠖⠉⠉", "⣠⡠⠖⠉", "⣄⣠⡠⠖", "⠢⣄⣠⡠", "⠙⠢⣄⣠", "⠉⠙⠢⣄", "⠊⠉⠙⠢", "⠜⠊⠉⠙", "⡤⠜⠊⠉", "⣀⡤⠜⠊", "⢤⣀⡤⠜", "⠣⢤⣀⡤", "⠑⠣⢤⣀", "⠉⠑⠣⢤", "⠋⠉⠑⠣"];
 const REST = "⣀⣤⣶⣤";

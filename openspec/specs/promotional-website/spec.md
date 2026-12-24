@@ -16,6 +16,10 @@ The system SHALL provide a static, dependency-free promotional website under `we
 - **WHEN** the page loads with no network access
 - **THEN** core layout, branding, and logo render correctly because all required assets are local
 
+#### Scenario: The trial is the only exception
+- **WHEN** the visitor opens the trial (see « The visitor tries Whispy in the page »)
+- **THEN** its own files under `website/try/` MAY bring libraries, kept in the repository and still without a build step; the page SHALL NOT load any of them before that click
+
 ### Requirement: Value proposition and content sections
 The promotional page SHALL communicate Whispy's purpose as a cross-platform (macOS, and Linux under X11 and Wayland) local voice-dictation tool and route visitors to install and source. Where the page names the transcription engine, it SHALL name Parakeet, with whisper small as its fallback, never faster-whisper.
 
@@ -65,6 +69,7 @@ The promotional page SHALL use the Whispy brand identity and adapt to viewport s
 #### Scenario: Animation respects reduced-motion
 - **WHEN** the user has `prefers-reduced-motion` enabled
 - **THEN** the demo stands still on a finished dictation, and stops when the preference changes during the visit
+- **AND** the trial shows the level of the voice by lighting bars that do not move
 
 ### Requirement: Site states the correct license
 The promotional website SHALL state the project's actual license (GPLv3), consistent with `LICENSE` and the README.
@@ -91,9 +96,10 @@ _Tier: unit — `tests/test_website.py` (`test_the_demo_menu_shows_the_real_menu
 
 #### Scenario: No copy implies a choice of model size
 - **WHEN** feature cards and body copy are read
-- **THEN** none SHALL offer a choice between transcription models, model sizes, or quality tiers
+- **THEN** none SHALL offer a choice between transcription models, model sizes, or quality tiers, because the app has none
+- **AND** the only exception SHALL be the trial, inside its own area and its button: it runs in a browser, where the app's model is too heavy to impose, so it offers a light version first and the real model as an option
 
-_Tier: review — `docs/site/en.json`, `docs/site/fr.json`._
+_Tier: unit — `tests/test_website.py` (`test_site_offers_no_model_choice`)._
 
 ### Requirement: Site carries model attribution
 Because the transcription model is CC-BY-4.0, the page SHALL credit NVIDIA for `parakeet-tdt-0.6b-v3` alongside its existing licence statement.
@@ -119,3 +125,47 @@ The page SHALL load its font, styles, scripts and images from the site itself, t
 - **THEN** every request SHALL go to the site
 
 _Tier: unit — `tests/test_website.py` (`test_nothing_is_loaded_from_another_site`, `test_the_font_comes_with_its_licence`)._
+
+#### Scenario: The trial downloads its models
+- **WHEN** the visitor opens the trial, or asks for the real model
+- **THEN** the files of that model and of its runtime MAY come from the hosts that publish them, which see the address of the visitor as any host does; nothing the visitor says SHALL be sent there
+
+### Requirement: The visitor tries Whispy in the page
+Under the animated demo, which stays as it is, a button SHALL open a trial in the page, in both languages: the visitor speaks and reads their own words, before installing. Everything SHALL run in the browser, with no transcription server. The page is `website/try/ui.js` and `website/try/mic.js`; the engine is `website/try/engine.js`, whose first lines give its contract.
+
+#### Scenario: Nothing before the click
+- **WHEN** the page is read without opening the trial
+- **THEN** it SHALL fetch nothing of the trial and SHALL NOT ask for the microphone
+
+#### Scenario: Two gestures
+- **WHEN** the visitor holds the button or the key and speaks, then lets go
+- **THEN** the text SHALL be written in the trial, each dictation under the one before
+- **AND** with two presses, one SHALL start and the next SHALL stop and write
+- **AND** a click with neither a press nor a key, as a screen reader makes, SHALL always toggle
+
+#### Scenario: The key
+- **WHEN** the trial is open and on screen
+- **THEN** its key SHALL be Right Option on Apple computers and Right Ctrl elsewhere, since a site cannot read Fn; pressed with another key it is a shortcut, and SHALL write nothing
+
+#### Scenario: The light version is honest
+- **WHEN** the light version is in use
+- **THEN** its download SHALL be 100 MB at most, with its size and its progress on screen, once per device
+- **AND** a visible sentence SHALL say that it makes more mistakes than the app, with a link to install Whispy
+
+#### Scenario: The real model is an option
+- **WHEN** the visitor has not asked for it
+- **THEN** its size SHALL be on its button and nothing of it SHALL be downloaded
+- **AND** the light version SHALL keep working while it downloads, when it is cancelled, when the connection is cut and when the device cannot run it, which the page SHALL say
+- **AND** a phone or a tablet SHALL be told as soon as the trial opens, without being offered the real model first
+
+#### Scenario: Every state has its screen
+- **WHEN** the microphone is refused, absent or busy, nothing is heard, the network is cut, there is no room left, or the browser cannot run the trial
+- **THEN** the page SHALL say which, and offer to try again wherever trying again can help
+
+#### Scenario: The voice stays in the page
+- **WHEN** the visitor dictates
+- **THEN** no request SHALL carry the sound or the text, and no request SHALL be made for it
+- **AND** the microphone SHALL be closed after a minute without a dictation, when the page is hidden, and when the trial is closed, which also erases the text
+
+_Tier: unit — `tests/test_website_try.py`, in a headless Chrome against `tests/trial/fake-engine.js`, never published (`test_the_fake_engine_is_not_published`)._
+_Tier: manual — a sentence in French and one in English, with the real engine, on a computer and on a phone._

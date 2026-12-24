@@ -49,6 +49,30 @@ program apply to separate works: Whispy is a program that fetches and runs the
 models, not a derivative of them, and the two are never packaged together.
 
 
+WEBSITE TRIAL ("TRY IT YOURSELF")
+=================================
+
+The website can transcribe in the visitor's browser. Nothing below is part of the
+app. The models and the runtime binary are downloaded by the browser from where
+their authors publish them, only once the visitor asks for the trial
+(website/try/files.js); this repository contains only the runtime's script.
+
+ONNX Runtime Web 1.31.1
+    Copyright (c) Microsoft Corporation, under the MIT License:
+    website/try/vendor/LICENSE-onnxruntime.txt. The script,
+    website/try/vendor/ort.wasm.bundle.min.mjs, is the unmodified file of the npm
+    package onnxruntime-web; its WebAssembly half comes from the same package,
+    served by jsDelivr.
+
+Whisper base (light version)
+    Copyright (c) OpenAI, under the MIT License: https://github.com/openai/whisper
+    ONNX conversion, quantized, under the Apache License 2.0:
+    https://huggingface.co/onnx-community/whisper-base
+
+Parakeet TDT 0.6B v3 (real model)
+    The files the app runs, credited above.
+
+
 WEBSITE FONT
 ============
 

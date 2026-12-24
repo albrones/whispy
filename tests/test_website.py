@@ -221,6 +221,72 @@ def test_licences_and_model_credit(html: str):
     assert "MIT" not in html
 
 
+def _without_the_trial(html: str) -> str:
+    """The page and its texts, but for « Try it yourself »: its button, its area, its messages."""
+    before, _, rest = html.partition('<div class="try-call">')
+    trial, _, after = rest.partition('<section id="examples">')
+    assert 'id="try"' in trial and "<section" not in trial, "the trial is no longer where this test looks for it"
+    data = re.search(r'<script type="application/json" id="page-data">(.*?)</script>', after, re.DOTALL)
+    texts = json.loads(data[1])
+    texts.pop("try")
+    return before + after.replace(data[1], json.dumps(texts, ensure_ascii=False))
+
+
+def test_site_offers_no_model_choice(html: str):
+    """The app has one engine and no choice of it. Only the trial, in a browser, has a light version."""
+    claims = ("pick your model", "model size", "tunable models", "light version", "real model")
+    claims += ("choisissez votre modèle", "taille du modèle", "version légère", "vrai modèle")
+    page = _without_the_trial(html).lower()
+    assert [claim for claim in claims if claim in page] == []
+
+
+# --- The trial (its behaviour is in test_website_try.py) ----------------------
+
+
+def test_the_trial_is_right_under_the_demo_and_closed(html: str):
+    assert html.index('id="scene"') < html.index('id="try-open"') < html.index('id="try"') < html.index('id="examples"')
+    assert re.search(r'<div class="try wrap" id="try"[^>]* hidden>', html)
+
+
+def test_the_page_loads_nothing_of_the_trial(html: str):
+    """Only home.js names it, to fetch it at the click."""
+    assert not re.search(r"""(?:src|href)=["'][^"']*\btry/""", html)
+    script = (WEBSITE_DIR / "home.js").read_text(encoding="utf-8")
+    first, last = re.findall(r".*\btry/.*", script)
+    assert first.startswith("const TRIAL = [") and last == '    trial ??= await import("./try/ui.js");'
+    # Every file ui.js needs to start is fetched before it is imported: a missing one can be tried again.
+    needed, waiting = set(), ["ui.js"]
+    while waiting:
+        name = waiting.pop()
+        needed.add(name)
+        waiting += re.findall(r'^import .* from "\./([\w.]+)";$', (WEBSITE_DIR / "try" / name).read_text("utf-8"), re.M)
+    assert {f"{name}.js" for name in re.findall(r'"(\w+)"', first)} == needed
+
+
+def test_the_trial_says_it_makes_more_mistakes_and_how_to_install(lang: str, html: str):
+    about = html.split('id="try-about-light">', 1)[1].split("</p>", 1)[0]
+    assert {"en": "more mistakes than the app", "fr": "plus de fautes que l’app"}[lang] in about
+    assert 'href="#install"' in about
+
+
+def test_the_trial_has_the_same_messages_in_both_languages():
+    en, fr = (
+        json.loads((REPO / f"docs/site/{code}.json").read_text(encoding="utf-8"))["page_data"]["try"]
+        for code in ("en", "fr")
+    )
+    assert list(en) == list(fr)
+    holes = [{key: re.findall(r"{\w+}", value) for key, value in texts.items()} for texts in (en, fr)]
+    assert holes[0] == holes[1]
+    used = set(re.findall(r"\btext\.(\w+)", (WEBSITE_DIR / "try/ui.js").read_text(encoding="utf-8")))
+    assert used <= set(en)
+
+
+def test_the_fake_engine_is_not_published():
+    assert [p.name for p in WEBSITE_DIR.rglob("*") if "fake" in p.name.lower()] == []
+    published = [p for p in (WEBSITE_DIR / "try").glob("*.js") if "fakeEngine" in p.read_text(encoding="utf-8")]
+    assert published == []
+
+
 def test_no_claim_of_the_python_app_left(html: str):
     """Measured on the Python app, removed with it, or never true of the Rust one."""
     lowered = html.lower()
