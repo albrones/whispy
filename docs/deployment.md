@@ -46,7 +46,8 @@ instead of living in unversioned Vercel project settings:
 
 - **[`vercel.json`](../vercel.json)** — tells Vercel this is a static site
   with no build step, that the deployable output is the `website/`
-  directory, and that only production builds should run:
+  directory, and that only production builds should run (its `headers` are
+  described below):
 
   ```json
   {
@@ -58,6 +59,14 @@ instead of living in unversioned Vercel project settings:
     "ignoreCommand": "[ \"$VERCEL_ENV\" = \"preview\" ]"
   }
   ```
+
+  Its `headers` put the two home pages and `/try/` in
+  [cross-origin isolation](https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated),
+  which browsers require before they let the speech engine of `website/try/` use
+  several processor cores (about 0.6 s a sentence instead of 2.5 s on an Apple M5
+  Pro). An isolated page can only show files of another site that allow it, so
+  these pages keep loading everything from the site itself. The guides under
+  `/docs/` have no such headers. Without them the engine still works, on one core.
 
 - **[`.vercelignore`](../.vercelignore)** — restricts what gets uploaded to
   Vercel to the site itself (`website/**` and `vercel.json`), excluding the
