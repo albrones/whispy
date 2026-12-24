@@ -1997,7 +1997,7 @@ dependencies = [
 
 [[package]]
 name = "whispy2"
-version = "2.13.1"
+version = "2.13.2"
 dependencies = [
  "block2",
  "core-foundation",
