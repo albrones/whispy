@@ -56,9 +56,12 @@ The app itself, its architecture and its bench are described in
 
 Whispy runs on **macOS** (Apple Silicon and Intel) and **Linux**. It types the
 text under **X11** and, under **Wayland**, on Omarchy, Hyprland and sway.
-**GNOME** (Ubuntu, Fedora) and **KDE** let no program type under Wayland
+It cannot type yet under **GNOME** (Ubuntu, Fedora) and **KDE** with Wayland
 ([what it would take](docs/wayland-typing.md)): there the text is copied and a
 notification says to paste it with Ctrl+V.
+
+On Linux, installation and dictation with a synthetic voice are checked
+automatically. Whispy has not been tried there with a real microphone yet.
 
 **Wayland**: a Wayland client cannot
 listen to a global key, so your compositor's key binding drives Whispy's
@@ -96,8 +99,9 @@ it on macOS, then on Linux.
 
 ## Contributing
 
-Contributions and design input are welcome. Development setup, the tests
-and how to regenerate the docs are in [CONTRIBUTING.md](CONTRIBUTING.md).
+[Say what works, what doesn't, or share an idea](https://github.com/albrones/whispy/issues/new/choose).
+Development setup, the tests and how to regenerate the docs are in
+[CONTRIBUTING.md](CONTRIBUTING.md). The code is written with the help of an AI (Claude).
 
 ## License
 

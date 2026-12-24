@@ -163,7 +163,7 @@ pub fn parse_journal(text: &str, since: Option<i64>) -> (Vec<Entry>, usize) {
 /// chunk and V2 per dictation, so counts would not compare.
 fn lost_share(lost_seconds: f64, spoken_seconds: f64) -> Option<f64> {
     let total = lost_seconds + spoken_seconds;
-    (total > 0.0).then(|| 100.0 * lost_seconds / total)
+    (total > 0.0).then_some(100.0 * lost_seconds / total)
 }
 
 /// V2's share, computed like V1's: lost seconds over the seconds of speech

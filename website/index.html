@@ -177,6 +177,7 @@
   <div class="panel" role="tabpanel" id="p-deb" aria-labelledby="o-deb">
     <h3 class="panel-name">Ubuntu, Debian</h3>
     <p><strong>You need</strong> Ubuntu 24.04, Debian 13 or newer, and 1.3 GB free. Nothing to build.</p>
+    <p>On Linux, installation and dictation with a synthetic voice are checked automatically. Whispy has not been tried there with a real microphone yet.</p>
     <ol class="steps">
       <li><div><h3>Download the package</h3><div class="files">
         <a href="https://github.com/albrones/whispy/releases/download/v2.13.1/whispy2_2.13.1_amd64.deb"><b>Intel or AMD PC</b><span>.deb, about 10 MB, version 2.13.1</span></a>
@@ -185,7 +186,7 @@
 systemctl --user start whispy2</code><button class="copy" type="button">Copy</button></div><p>Run this in the download folder. Whispy then downloads its speech models: 1.2 GB, once. After that it starts with your session.</p></div></li>
       <li><div><h3>Set the key</h3><dl class="terms">
         <div><dt>X11 session</dt><dd>Nothing to do: hold Right Ctrl.</dd></div>
-        <div><dt>GNOME or KDE, Wayland</dt><dd>In the keyboard settings, add a shortcut that runs <code>whispy2 send toggle</code>: one press starts, the next stops. These desktops let no app type, so Whispy copies the text and you paste it with Ctrl+V.</dd></div>
+        <div><dt>GNOME or KDE, Wayland</dt><dd>In the keyboard settings, add a shortcut that runs <code>whispy2 send toggle</code>: one press starts, the next stops. Whispy can’t type on these desktops yet: it copies the text and you paste it with Ctrl+V.</dd></div>
       </dl></div></li>
       <li><div><h3>Say your first sentence</h3><p>Open a text editor, dictate, and watch what it writes.</p></div></li>
     </ol>
@@ -194,6 +195,7 @@ systemctl --user start whispy2</code><button class="copy" type="button">Copy</bu
   <div class="panel" role="tabpanel" id="p-omarchy" aria-labelledby="o-omarchy">
     <h3 class="panel-name">Omarchy</h3>
     <p><strong>You need</strong> an up-to-date system and 5 GB free: Whispy is built on your machine.</p>
+    <p>On Linux, installation and dictation with a synthetic voice are checked automatically. Whispy has not been tried there with a real microphone yet.</p>
     <ol class="steps">
       <li><div><h3>Run the installer</h3><div class="command"><code>curl -fsSL https://raw.githubusercontent.com/albrones/whispy/main/scripts/bootstrap.sh | bash</code><button class="copy" type="button">Copy</button></div><p>It asks for your password for missing packages, builds, then downloads the speech models (1.2 GB, once).</p></div></li>
       <li><div><h3>Choose Whispy for dictation</h3><div class="command"><code>omarchy-dictation-use whispy &amp;&amp; hyprctl reload</code><button class="copy" type="button">Copy</button></div><p>Whispy’s icon appears on the right of the bar. Its panel lets you change the key.</p></div></li>
@@ -204,6 +206,7 @@ systemctl --user start whispy2</code><button class="copy" type="button">Copy</bu
   <div class="panel" role="tabpanel" id="p-other" aria-labelledby="o-other">
     <h3 class="panel-name">Other Linux</h3>
     <p><strong>You need</strong> a recent distribution (glibc 2.39 or newer) and 1.3 GB free. Nothing to build, no sudo.</p>
+    <p>On Linux, installation and dictation with a synthetic voice are checked automatically. Whispy has not been tried there with a real microphone yet.</p>
     <ol class="steps">
       <li><div><h3>Download the archive</h3><div class="files">
         <a href="https://github.com/albrones/whispy/releases/download/v2.13.1/whispy2-2.13.1-linux-x86_64.tar.gz"><b>Intel or AMD PC</b><span>.tar.gz, about 12 MB, version 2.13.1</span></a>
@@ -219,6 +222,7 @@ whispy2-*-linux-*/install-whispy.sh</code><button class="copy" type="button">Cop
     </ol>
   </div>
   <p class="note">Stuck? The <a href="docs/install.html">step-by-step guide</a> details each step, and <a href="docs/troubleshooting.html">Troubleshooting</a> starts from what you see on screen.</p>
+  <p class="note">It works, it doesn’t, or you have an idea? <a href="https://github.com/albrones/whispy/issues/new/choose">Say so on GitHub</a>, in English or French. You need a free account.</p>
 </div></section>
 
 <section class="green" id="privacy"><div class="wrap">
@@ -258,7 +262,7 @@ whispy2-*-linux-*/install-whispy.sh</code><button class="copy" type="button">Cop
 </main>
 <footer class="foot"><div class="wrap">
   <p>Whispy is released under the GPLv3 licence. Speech recognition uses <a href="https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3">Parakeet TDT 0.6B v3</a>, © NVIDIA Corporation, licensed <a href="https://creativecommons.org/licenses/by/4.0/">CC-BY-4.0</a>. The model is downloaded to your machine and is not part of Whispy.</p>
-  <nav aria-label="Footer"><a href="docs/" hreflang="en">Help</a><a href="https://github.com/albrones/whispy">GitHub</a><a href="https://github.com/albrones/whispy/releases">Releases</a></nav>
+  <nav aria-label="Footer"><a href="docs/" hreflang="en">Help</a><a href="https://github.com/albrones/whispy">GitHub</a><a href="https://github.com/albrones/whispy/releases">Releases</a><a href="https://github.com/albrones/whispy/issues/new/choose">Feedback</a></nav>
 </div></footer>
 <script type="application/json" id="page-data">
 {
