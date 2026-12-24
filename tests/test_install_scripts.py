@@ -718,5 +718,5 @@ def test_website_install_section_says_what_each_os_gets():
     assert "Whispy V2.app" in install
     assert "apt" in install and "dnf" in install and "pacman" in install
     assert "whispy2" in install and "~/.local/bin" in install
-    # One command on each OS: no manual package pre-step.
-    assert "sudo apt install" not in install
+    # The .deb, or one command: no manual package pre-step.
+    assert "sudo apt install" not in install.replace("sudo apt install ./whispy2_*.deb", "")

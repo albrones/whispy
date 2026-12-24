@@ -4,7 +4,7 @@
     "kind": "bool",
     "default": true,
     "platforms": ["macos"],
-    "description": "macOS: paste the text through the clipboard (⌘V), where it stays; false types it key by key and leaves the clipboard alone. Linux always types the text."
+    "description": "macOS: paste the text through the clipboard (⌘V), where it stays; false types it key by key and leaves the clipboard alone. Linux types the text, or copies it under GNOME and KDE on Wayland, whatever this says."
   },
   "trigger_mode": {
     "group": "Trigger",
@@ -19,7 +19,7 @@
     "kind": "bool",
     "default": true,
     "platforms": ["macos", "linux"],
-    "description": "Toggle mode only: type the words while you speak, about two seconds behind your voice, instead of all at once at the stop."
+    "description": "Toggle mode only: type the words while you speak, about three seconds behind your voice, instead of all at once at the stop."
   },
   "clean_text": {
     "group": "Typing",

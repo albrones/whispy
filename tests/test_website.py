@@ -129,6 +129,12 @@ def test_crawler_files_present():
     assert CANONICAL_HOST in sitemap.read_text(encoding="utf-8"), "sitemap.xml must list the canonical host"
 
 
+def test_sitemap_lists_every_page():
+    listed = set(re.findall(r"<loc>([^<]+)</loc>", (WEBSITE_DIR / "sitemap.xml").read_text(encoding="utf-8")))
+    pages = {p.relative_to(WEBSITE_DIR).as_posix() for p in WEBSITE_DIR.rglob("*.html")}
+    assert listed == {f"https://{CANONICAL_HOST}/{re.sub(r'index[.]html$', '', page)}" for page in pages}
+
+
 def _missing_local_refs(page: Path) -> list[str]:
     """Relative href/src values in ``page`` that do not resolve against its directory."""
     refs = re.findall(r'(?:href|src)="([^"]+)"', page.read_text(encoding="utf-8"))
@@ -164,6 +170,17 @@ def test_header_nav_links_to_docs(html: str):
 def test_install_section_links_to_install_guide(html: str):
     section = html.split('id="install"', 1)[1].split("</section>", 1)[0]
     assert 'href="docs/install.html"' in section, "install section must link to docs/install.html"
+
+
+def test_no_claim_of_the_python_app_left(html: str):
+    """Measured on the Python app, or never true of the Rust one."""
+    for gone in ("75 ms", "75&nbsp;ms", "1.4 GB", "chime", "Zero data"):
+        assert gone not in html, gone
+
+
+def test_install_section_gives_the_package_before_building_on_linux(html: str):
+    section = html.split('id="install"', 1)[1].split("</section>", 1)[0]
+    assert section.index("sudo apt install ./whispy2_*.deb") < section.index("<h3>Other Linux</h3>")
 
 
 def test_no_adaptive_learning_claim(html: str):

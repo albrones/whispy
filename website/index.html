@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Whispy — Private voice dictation for macOS &amp; Linux</title>
-  <meta name="description" content="Whispy is a fast, fully local voice dictation utility for macOS and Linux (X11 and Wayland). Hold your push-to-talk key, speak, release — your words appear in any app. Nothing ever leaves your computer." />
+  <meta name="description" content="Whispy is a fast, fully local voice dictation utility for macOS and Linux (X11 and Wayland). Hold your push-to-talk key, speak, release — your words appear in any app. Your voice never leaves your computer." />
   <!-- swap this host when a custom domain is attached in Vercel -->
   <link rel="canonical" href="https://whispy-dun.vercel.app/" />
   <link rel="icon" type="image/svg+xml" href="assets/logo.svg" />
@@ -14,12 +14,12 @@
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://whispy-dun.vercel.app/" />
   <meta property="og:title" content="Whispy — Private voice dictation for macOS &amp; Linux" />
-  <meta property="og:description" content="Hold your key, speak, release. Local Parakeet transcription that types into any app. Zero data leaves your computer." />
+  <meta property="og:description" content="Hold your key, speak, release. Local Parakeet transcription that types into any app. Your voice never leaves your computer." />
   <meta property="og:image" content="https://whispy-dun.vercel.app/assets/og-image.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content="https://whispy-dun.vercel.app/assets/og-image.png" />
   <meta name="twitter:title" content="Whispy — Private voice dictation for macOS &amp; Linux" />
-  <meta name="twitter:description" content="Hold your key, speak, release. Local Parakeet transcription that types into any app." />
+  <meta name="twitter:description" content="Hold your key, speak, release. Local Parakeet transcription that types into any app. Your voice never leaves your computer." />
 
   <!-- Structured data for app discovery (Google rich results) -->
   <script type="application/ld+json">
@@ -30,7 +30,7 @@
     "applicationCategory": "UtilitiesApplication",
     "operatingSystem": "macOS, Linux",
     "url": "https://whispy-dun.vercel.app/",
-    "description": "Fast, fully local voice dictation for macOS and Linux (X11 and Wayland). Hold a key, speak, release — your words type into any app. Nothing leaves your computer.",
+    "description": "Fast, fully local voice dictation for macOS and Linux (X11 and Wayland). Hold a key, speak, release — your words type into any app. Your voice never leaves your computer.",
     "screenshot": "https://whispy-dun.vercel.app/assets/og-image.png",
     "license": "https://www.gnu.org/licenses/gpl-3.0.html",
     "offers": {
@@ -56,6 +56,7 @@
       <a href="#features">Features</a>
       <a href="#how">How it works</a>
       <a href="#privacy">Privacy</a>
+      <a class="nav-mobile" href="#install">Install</a>
       <a href="docs/">Docs</a>
       <a class="nav-cta" href="https://github.com/albrones/whispy">GitHub</a>
     </nav>
@@ -66,7 +67,7 @@
     <section class="hero">
       <div class="hero-copy">
         <p class="eyebrow"><span class="eyebrow-dots" data-braille-drift="wave">⠿⠶</span> Open source · Free · Local-first</p>
-        <h1>Speak. <span class="accent">It types.</span><br />Nothing leaves your computer.</h1>
+        <h1>Speak. <span class="accent">It types.</span><br />Your voice stays on your computer.</h1>
         <p class="lede">
           Whispy is a private voice-dictation utility for macOS and Linux. Hold
           your push-to-talk key, talk, and release — or flip on toggle mode and
@@ -217,7 +218,7 @@
         </article>
         <article class="card">
           <h3>macOS &amp; Linux</h3>
-          <p>One native app written in Rust, built on your machine by the installer: macOS (Apple Silicon and Intel) and Linux, under X11 and Wayland. It types into your apps, except under GNOME and KDE on Wayland, which let no program type: there it copies the text and tells you to paste it.</p>
+          <p>One native app written in Rust, for macOS (Apple Silicon and Intel) and Linux, under X11 and Wayland. On a Mac the installer builds it; Debian and Ubuntu have a ready-made package. It types into your apps, except under GNOME and KDE on Wayland, which let no program type: there it copies the text and tells you to paste it.</p>
         </article>
         <article class="card">
           <h3>Knows what you're speaking</h3>
@@ -225,11 +226,11 @@
         </article>
         <article class="card">
           <h3>Lives in the tray</h3>
-          <p>Runs quietly as a background daemon in the menu bar (macOS), the system tray (Linux X11) or the Omarchy bar, where a panel holds its settings and picks the dictation key, and a waveform pill shows while you speak. No window to manage — flip <em>Start at login</em> on macOS; on Linux the installer enables a user service, which the Omarchy panel can start, stop or keep from starting at login. Updates come from the menu too: a grey line shows the version and says <em>up to date</em>; Whispy checks for a new release daily and, when there is one, the line becomes <em>Update available (X.Y.Z)</em>: one click installs it and restarts. Under X11 the tray icon is optional: if your desktop has no working tray, Whispy runs without it. Menus, panel and notifications speak French when your system does and English otherwise; <em>Interface language</em> in the menu forces one, at once. It never changes the dictation, which detects the language by itself.</p>
+          <p>Runs quietly as a background daemon in the menu bar (macOS), the system tray (Linux X11) or the Omarchy bar, where a panel holds its settings and picks the dictation key, and a waveform pill shows while you speak. No window to manage — flip <em>Start at login</em> on macOS; on Linux it runs as a user service, which the Omarchy panel can start, stop or keep from starting at login. Updates come from the menu too: a grey line shows the version and says <em>up to date</em>; Whispy checks for a new release daily and, when there is one, the line becomes <em>Update available (X.Y.Z)</em>: one click installs it and restarts. Under X11 the tray icon is optional: if your desktop has no working tray, Whispy runs without it. Menus, panel and notifications speak French when your system does and English otherwise; <em>Interface language</em> in the menu forces one, at once. It never changes the dictation, which detects the language by itself.</p>
         </article>
         <article class="card">
           <h3>Fast enough to forget</h3>
-          <p>A two-second phrase transcribes in about 75&nbsp;ms on an M1 Pro. Text lands as you release the key. In toggle mode, text is typed while you're still speaking; on macOS the pill shows the words as they are heard.</p>
+          <p>On an M1 Pro, a dictation of 6 to 7 seconds lands about 0.3&nbsp;seconds after you release the key, with no graphics card involved. In toggle mode, text is typed while you're still speaking, about three seconds behind; on macOS the pill shows the words as they are heard.</p>
         </article>
         <article class="card">
           <h3>Quiet when you are</h3>
@@ -244,7 +245,7 @@
       <ol class="steps">
         <li>
           <span class="step-num">1</span>
-          <div><h3>Hold your key</h3><p><kbd>Fn</kbd> on macOS, where a soft chime confirms Whispy is recording; <kbd>Right Ctrl</kbd> under X11, or the key your Wayland compositor binds.</p></div>
+          <div><h3>Hold your key</h3><p><kbd>Fn</kbd> on macOS, <kbd>Right Ctrl</kbd> under X11, or the key your Wayland compositor binds.</p></div>
         </li>
         <li>
           <span class="step-num">2</span>
@@ -265,8 +266,10 @@
         <p>
           Whispy exists for one reason: dictation that never ships your voice to
           the cloud. No servers, no accounts, no subscriptions — just open tools
-          running on your own machine. <strong>Zero data leaves your computer</strong>
-          — by design, not by promise.
+          running on your own machine. <strong>Your voice and your text never leave
+          your computer.</strong> Whispy goes online for two things only: downloading
+          itself and its speech models, and asking GitHub, at launch then once a day,
+          whether a new version is out.
         </p>
         <div class="pillars">
           <article class="pillar">
@@ -282,7 +285,7 @@
           <article class="pillar">
             <span class="pillar-ico" data-braille-drift="shimmer">⣿</span>
             <h3>Runs on your machine</h3>
-            <p>Self-hosted by default on macOS or Linux — local inference, nothing to upload, nothing to trust. The only audio it keeps is a dictation it missed, readable by you only, 50 at most and none past 30 days.</p>
+            <p>Self-hosted by default on macOS or Linux — the speech models run there, and dictation works with the network off. The only audio it keeps is a dictation it missed, readable by you only, 50 at most and none past 30 days.</p>
           </article>
         </div>
       </div>
@@ -297,8 +300,8 @@
           <tbody>
             <tr><td>Model</td><td><code>nvidia/parakeet-tdt-0.6b-v3</code>, int8 ONNX, CPU</td></tr>
             <tr><td>Download</td><td>Automatic on first run: about 1.2 GB, Parakeet and whisper small, which retries a dictation Parakeet heard nothing in</td></tr>
-            <tr><td>Speed</td><td>~75 ms for a 2-second phrase (Apple M1 Pro)</td></tr>
-            <tr><td>Memory</td><td>~1.4 GB resident while loaded</td></tr>
+            <tr><td>Speed</td><td>About 0.3 s after you release the key, for 6 to 7 seconds of speech (Apple M1 Pro)</td></tr>
+            <tr><td>Memory</td><td>About 1.1 GB, and up to 1.8 GB for the moment whisper small is loaded too</td></tr>
             <tr><td>Languages</td><td>25, detected automatically — Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Slovak, Slovenian, Spanish, Swedish, Russian, Ukrainian</td></tr>
             <tr><td>Non-speech</td><td>Discarded before the model — needs both loudness and detected voice</td></tr>
           </tbody>
@@ -310,51 +313,64 @@
 
     <!-- Install -->
     <section id="install" class="section section-install">
-      <h2>Install in one line</h2>
-      <p class="section-lede">One command on macOS and on Linux (X11 and Wayland). After that,
-        Whispy offers each new release in its menu (<em>Update available</em>).</p>
+      <h2>Install Whispy</h2>
+      <p class="section-lede">A package on Debian and Ubuntu, one command everywhere else.
+        After that, Whispy says in its menu when a new release is out.</p>
 
+      <h3>macOS</h3>
       <div class="install-block">
         <pre class="codeblock" id="install-curl"><code>curl -fsSL https://raw.githubusercontent.com/albrones/whispy/main/scripts/bootstrap.sh | bash</code></pre>
-        <button class="btn btn-copy" type="button" data-copy-target="install-curl" aria-label="Copy install command">Copy</button>
+        <button class="btn btn-copy" type="button" data-copy-target="install-curl" aria-label="Copy the macOS install command">Copy</button>
       </div>
+      <p class="install-alt">You need macOS 13 or newer and about 5&nbsp;GB of free disk.
+        The command builds Whispy on your Mac, in a few minutes, and
+        installs <code>Whispy V2.app</code>. It needs the Xcode Command Line Tools (it
+        opens their installer if they are missing: let it finish, then run the command
+        again) and installs Rust and cmake when they are not there. The first launch
+        downloads the speech models (about 1.2&nbsp;GB).</p>
+      <p class="install-alt">Then, in System Settings: allow <strong>Whispy V2</strong> under
+        Microphone, Accessibility and Input Monitoring, and set
+        Keyboard → <em>Press 🌐 key to</em> to <em>Do Nothing</em>. Choose
+        <em>Restart</em> in Whispy's menu, open a note, hold <kbd>Fn</kbd> and speak.
+        <em>Start at login</em> is in the menu too.</p>
 
-      <p class="install-alt"><strong>You need</strong> macOS 13 or newer, or a recent Linux
-        (Ubuntu 24.04, Debian 13, a current Fedora or Arch), and about 5&nbsp;GB of free
-        disk. No <code>curl</code>, as on a fresh Ubuntu Desktop? Run
-        <code>wget -qO- https://raw.githubusercontent.com/albrones/whispy/main/scripts/bootstrap.sh | bash</code>.
-        The command ends once Whispy can dictate, or stops with the reason.</p>
+      <h3>Debian, Ubuntu</h3>
+      <div class="install-block">
+        <pre class="codeblock" id="install-deb"><code>sudo apt install ./whispy2_*.deb
+systemctl --user start whispy2</code></pre>
+        <button class="btn btn-copy" type="button" data-copy-target="install-deb" aria-label="Copy the Debian and Ubuntu install commands">Copy</button>
+      </div>
+      <p class="install-alt">Download the <code>.deb</code> of the
+        <a href="https://github.com/albrones/whispy/releases/latest">latest release</a>
+        first (<code>amd64</code> for an Intel or AMD PC, <code>arm64</code> for ARM), then run
+        these commands in the download folder. You need Ubuntu 24.04, Debian 13 or newer, and
+        about 1.3&nbsp;GB of free disk, speech models included. Nothing to build; Whispy then
+        starts with your session.</p>
 
-      <p class="install-alt"><strong>macOS</strong> — builds Whispy on your Mac and
-        installs <code>Whispy V2.app</code>. It needs the Xcode Command Line Tools (the
-        command opens their installer if they are missing) and installs Rust and cmake
-        when they are not there. The first build takes a few minutes; the first launch
-        downloads the speech models (about 1.2&nbsp;GB). Then grant Whispy V2
-        Microphone, Input Monitoring and Accessibility, and switch on
-        "Start at login" in its menu. An older <code>Whispy.app</code> goes
-        to the Trash: the new app replaces it.</p>
+      <h3>Other Linux</h3>
+      <div class="install-block">
+        <pre class="codeblock" id="install-linux"><code>curl -fsSL https://raw.githubusercontent.com/albrones/whispy/main/scripts/bootstrap.sh | bash</code></pre>
+        <button class="btn btn-copy" type="button" data-copy-target="install-linux" aria-label="Copy the Linux install command">Copy</button>
+      </div>
+      <p class="install-alt">For Omarchy, Arch, Fedora and the others. It installs the build
+        tools it needs with <code>apt</code>, <code>dnf</code> or <code>pacman</code> (sudo asks
+        for your password) and Rust when it is missing, builds Whispy (a few minutes the first
+        time, about 5&nbsp;GB of free disk), installs it to <code>~/.local/bin</code> and runs it
+        as the user service <code>whispy2</code>. No <code>curl</code>? Replace
+        <code>curl -fsSL</code> with <code>wget -qO-</code>. To build nothing, each
+        <a href="https://github.com/albrones/whispy/releases/latest">release</a> also carries an
+        archive for any distribution with glibc 2.39 or newer
+        (<a href="docs/install.html#packages">how to install it</a>).</p>
 
-      <p class="install-alt"><strong>Linux</strong> — installs the build tools
-        it needs with <code>apt</code>, <code>dnf</code> or <code>pacman</code> (sudo asks
-        for your password) and Rust when it is missing, builds Whispy (a few minutes
-        the first time), installs it to <code>~/.local/bin</code> and runs it as the
-        user service <code>whispy2</code>, started with your session. The first launch
-        downloads the speech models (about 1.2&nbsp;GB). Under X11, hold
-        <kbd>Right Ctrl</kbd>; under Wayland, bind a key of your compositor to
-        <code>whispy2 send start</code> and <code>whispy2 send stop</code>. Under GNOME
-        (Ubuntu, Fedora) and KDE on Wayland, bind one shortcut to
-        <code>whispy2 send toggle</code> and paste the text with <kbd>Ctrl</kbd>+<kbd>V</kbd>:
-        these desktops let no program type.
-        On Omarchy, run <code>omarchy-dictation-use whispy</code> and
-        <code>hyprctl reload</code>; the Whispy icon appears on the right of the bar,
-        where you pick the dictation key. An older Python install is stopped and
-        replaced.</p>
-
-      <p class="install-alt"><strong>Linux, without building</strong> — each
-        <a href="https://github.com/albrones/whispy/releases/latest">release</a> carries a
-        <code>.deb</code> for Debian and Ubuntu and an archive for the other
-        distributions, for x86_64 and arm64.
-        <a href="docs/install.html#packages">How to install them</a>.</p>
+      <h3>The key, on Linux</h3>
+      <p class="install-alt">Under X11, hold <kbd>Right Ctrl</kbd>. On Omarchy, run
+        <code>omarchy-dictation-use whispy &amp;&amp; hyprctl reload</code>, then hold
+        <kbd>Right Option</kbd>; the Whispy icon on the right of the bar opens a panel where you
+        pick another key. On Hyprland and sway, bind a key to <code>whispy2 send start</code> on
+        press and <code>whispy2 send stop</code> on release. Under GNOME and KDE on Wayland, add a
+        keyboard shortcut that runs <code>whispy2 send toggle</code> with the <code>.deb</code>,
+        or <code>sh -c '~/.local/bin/whispy2 send toggle'</code> otherwise, and paste the text with
+        <kbd>Ctrl</kbd>+<kbd>V</kbd>: these desktops let no program type.</p>
 
       <div class="hero-actions">
         <a class="btn btn-ghost" href="docs/install.html">Step-by-step install guide</a>

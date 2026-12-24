@@ -168,13 +168,13 @@
         {
           "title": "No compositor binding",
           "fix": {
-            "linux": "<p>Bind a key of your compositor to <code>whispy2 send start</code> on press and <code>whispy2 send stop</code> on release (or <code>whispy2 send toggle</code>). On Omarchy, run <code>omarchy-dictation-use whispy &amp;&amp; hyprctl reload</code> and pick the key in the Whispy bar panel. Under GNOME and KDE, add a custom shortcut in the keyboard settings that runs <code>sh -c '~/.local/bin/whispy2 send toggle'</code>. See <a href=\"install.html\">Install</a>.</p>"
+            "linux": "<p>Bind a key of your compositor to <code>whispy2 send start</code> on press and <code>whispy2 send stop</code> on release (or <code>whispy2 send toggle</code>). On Omarchy, run <code>omarchy-dictation-use whispy &amp;&amp; hyprctl reload</code> and pick the key in the Whispy bar panel. Under GNOME and KDE, add a custom shortcut in the keyboard settings that runs <code>whispy2 send toggle</code> if you installed the <code>.deb</code>, <code>sh -c '~/.local/bin/whispy2 send toggle'</code> otherwise. See <a href=\"install.html\">Install</a>.</p>"
           }
         },
         {
           "title": "whispy2 is not on the binding's PATH",
           "fix": {
-            "linux": "<p>The installer puts <code>whispy2</code> in <code>~/.local/bin</code>. If your compositor's PATH lacks it, write the full path: <code>~/.local/bin/whispy2 send start</code>.</p>"
+            "linux": "<p>The installer and the archive put <code>whispy2</code> in <code>~/.local/bin</code>. If your compositor's PATH lacks it, write the full path: <code>~/.local/bin/whispy2 send start</code>. The <code>.deb</code> puts it in <code>/usr/bin</code>, which is always on the PATH.</p>"
           }
         }
       ]
