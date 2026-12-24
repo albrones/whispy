@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [2.13.1] — 2026-12-24
+
+### Fixes
+
+- **v2:** a spoken emoji is recognised, shows sooner and stays (#135)
+- **v2:** « soixante et un », « neuf heures », a stuck toggle and a refused text (#141)
+
 ## [2.13.0] — 2026-12-24
 
 ### Features
