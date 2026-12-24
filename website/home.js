@@ -52,6 +52,49 @@ $("share").onclick = (e) => {
   else copy(e.currentTarget, url);
 };
 
+/* The trial, under the demo: nothing of it is fetched before the first click. */
+let trial = null;
+let failures = 0;
+async function openTrial(again = false) {
+  $("try").hidden = false;
+  $("try-open").textContent = text.try.close;
+  $("try-open").setAttribute("aria-expanded", "true");
+  $("try-box").dataset.phase = "loading";
+  $("try-problem").hidden = true;
+  $("try-status").textContent = text.try.checking;
+  if (!again) {
+    $("try").focus({ preventScroll: true });
+    // At once: the microphone question of a phone stops a smooth scroll halfway.
+    $("try").scrollIntoView({ block: innerWidth > 940 ? "nearest" : "start", behavior: "instant" });
+  }
+  try {
+    // A browser may remember a file it failed to fetch: another address asks for it again.
+    trial ??= await import(`./try/ui.js${failures ? `?${failures}` : ""}`);
+  } catch (error) {
+    console.error(error);
+    failures++;
+    $("try-status").textContent = "";
+    $("try-box").dataset.phase = "broken";
+    $("try-problem-text").textContent = navigator.onLine ? text.try.failed : text.try.cut;
+    $("try-problem").hidden = false;
+    $("try-again").onclick = () => openTrial(true);
+    return;
+  }
+  if (!$("try").hidden) trial.open();
+}
+function closeTrial() {
+  trial?.close();
+  $("try").hidden = true;
+  $("try-open").textContent = $("try-open").dataset.label;
+  $("try-open").setAttribute("aria-expanded", "false");
+}
+$("try-open").dataset.label = $("try-open").textContent;
+$("try-open").onclick = (e) => {
+  if (e.detail > 1) return; // the second half of a double click
+  if ($("try").hidden) openTrial();
+  else closeTrial();
+};
+
 /* The demo: two dictations, then the menu, for as long as it is on screen. */
 const WAVE = ["⠖⠉⠉⠑", "⡠⠖⠉⠉", "⣠⡠⠖⠉", "⣄⣠⡠⠖", "⠢⣄⣠⡠", "⠙⠢⣄⣠", "⠉⠙⠢⣄", "⠊⠉⠙⠢", "⠜⠊⠉⠙", "⡤⠜⠊⠉", "⣀⡤⠜⠊", "⢤⣀⡤⠜", "⠣⢤⣀⡤", "⠑⠣⢤⣀", "⠉⠑⠣⢤", "⠋⠉⠑⠣"];
 const REST = "⣀⣤⣶⣤";

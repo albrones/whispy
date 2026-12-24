@@ -99,8 +99,38 @@
       <div class="caption" id="caption"></div>
       <svg class="pointer" id="pointer" width="22" height="22" viewBox="0 0 24 24"><path d="M5 2.5V19l4.2-4 2.6 6 2.6-1.2-2.6-6 5.7-.2Z" fill="#fff" stroke="#0a1613" stroke-width="1.3"/></svg>
     </div>
+    <div class="try-call">
+      <button class="button" type="button" id="try-open" aria-expanded="false" aria-controls="try">Try it yourself</button>
+      <p class="small">Here in this page, with your microphone. One download, 100 MB at most.</p>
+    </div>
+  </div>
+</div>
+<div class="try wrap" id="try" role="region" aria-labelledby="try-title" tabindex="-1" hidden><div class="try-box" id="try-box" data-phase="loading" data-mode="hold">
+  <div class="try-top"><h2 id="try-title">Your turn to speak</h2><p>It all happens in this page: neither your voice nor your text is sent anywhere.</p></div>
+  <div class="try-sheet"><h3 id="try-text-title">Your text</h3><div id="try-text" role="log" aria-labelledby="try-text-title" tabindex="0"><p class="try-example">Your words will be written here. Say a sentence in French, then one in English.</p></div></div>
+  <div class="try-side">
+    <p class="try-status" id="try-status" role="status"></p>
+    <div class="try-load" id="try-load"><progress id="try-bar" aria-label="Download of the light version"></progress><p id="try-count"></p></div>
+    <div class="try-pill" id="try-pill" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    <div class="try-problem" id="try-problem" role="alert" hidden><p id="try-problem-text"></p><button type="button" id="try-again">Try again</button></div>
+    <button class="try-talk" type="button" id="try-talk"></button>
+    <p class="try-key" id="try-key"></p>
+    <fieldset class="try-mode" id="try-mode"><legend>How you dictate</legend>
+      <label><input type="radio" name="try-mode" value="hold" checked><span>Hold</span></label>
+      <label><input type="radio" name="try-mode" value="toggle"><span>Two presses</span></label>
+    </fieldset>
+  </div>
+  <div class="try-foot">
+    <p id="try-about-light">This light version makes more mistakes than the app, and doesn’t tidy your words. For clean text in any app, <a href="#install">install Whispy</a>.</p>
+    <p id="try-about-real" hidden>You are now using the real model, without the app’s tidying. To dictate into any app, <a href="#install">install Whispy</a>.</p>
+    <div class="try-real" id="try-real">
+      <button type="button" id="try-real-start" aria-describedby="try-real-note"></button>
+      <div class="try-load" id="try-real-load" hidden><progress id="try-real-bar" aria-label="Download of the real model"></progress><p id="try-real-count"></p><button type="button" id="try-real-cancel">Cancel</button></div>
+      <p id="try-real-note" role="status"></p>
+    </div>
   </div>
 </div></div>
+</div>
 
 <section id="examples"><div class="wrap">
   <h2>French dictation, tidied as it lands.</h2>
@@ -248,7 +278,51 @@ whispy2-*-linux-*/install-whispy.sh</code><button class="copy" type="button">Cop
       "Bravo à toute l’équipe, émoji applaudissements.",
       "Bravo à toute l’équipe 👏"
     ]
-  ]
+  ],
+  "try": {
+    "ready": "Ready",
+    "checking": "Getting ready…",
+    "downloading": "Downloading the light version",
+    "opening": "Already on this device, opening it…",
+    "starting": "Downloaded, starting it…",
+    "count": "{loaded} of {total}",
+    "asking": "Allow the microphone in your browser",
+    "mic_ready": "The microphone is on. Go ahead.",
+    "listening": "Listening…",
+    "working": "Transcribing…",
+    "written": "Written in {time}",
+    "written_limit": "Written. The trial stops listening at 30 seconds.",
+    "nothing": "Nothing heard. Speak louder, or check your microphone.",
+    "short": "That was short. Hold for as long as you speak.",
+    "text_failed": "That sentence could not be transcribed. Say it again.",
+    "talk_hold": "Hold and speak",
+    "talk_release": "Release to write",
+    "talk_press": "Press and speak",
+    "talk_stop": "Press to write",
+    "key_hold": "or hold the {key} key",
+    "key_toggle": "or press the {key} key",
+    "right_option": "Right Option",
+    "right_ctrl": "Right Ctrl",
+    "mic_refused": "The microphone is blocked. Allow it for this site, from the address bar or your system settings, then try again.",
+    "mic_missing": "No microphone found. Plug one in, then try again.",
+    "mic_busy": "The microphone does not answer. Another app may be using it: close it, then try again.",
+    "cut": "The download stopped: the connection was cut. Check it, then try again.",
+    "full": "There is not enough room left on this device for the light version.",
+    "failed": "The trial could not start.",
+    "unsupported": "This browser cannot run the trial. Try a recent browser, or install Whispy: the app needs no browser.",
+    "close": "Close the trial",
+    "real": "Try the real model ({size})",
+    "real_cached": "Use the real model (already on this device)",
+    "real_note": "The one the app uses. A long download, once.",
+    "real_loading": "The light version still works meanwhile.",
+    "real_on": "The real model is ready.",
+    "light_works": "The light version still works.",
+    "real_impossible": "The real model cannot run on this device, in this browser.",
+    "real_mobile": "The real model is too heavy for a phone or a tablet: it needs a computer.",
+    "real_memory": "The real model needs a computer with 8 GB of memory.",
+    "real_full": "There is not enough room left on this device for the real model.",
+    "real_cut": "The download stopped: the connection was cut."
+  }
 }
 </script>
 <script src="home.js"></script>

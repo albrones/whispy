@@ -72,8 +72,38 @@ ${structured_data}
       <div class="caption" id="caption"></div>
       <svg class="pointer" id="pointer" width="22" height="22" viewBox="0 0 24 24"><path d="M5 2.5V19l4.2-4 2.6 6 2.6-1.2-2.6-6 5.7-.2Z" fill="#fff" stroke="#0a1613" stroke-width="1.3"/></svg>
     </div>
+    <div class="try-call">
+      <button class="button" type="button" id="try-open" aria-expanded="false" aria-controls="try">${try_open}</button>
+      <p class="small">${try_open_note}</p>
+    </div>
+  </div>
+</div>
+<div class="try wrap" id="try" role="region" aria-labelledby="try-title" tabindex="-1" hidden><div class="try-box" id="try-box" data-phase="loading" data-mode="hold">
+  <div class="try-top"><h2 id="try-title">${try_title}</h2><p>${try_privacy}</p></div>
+  <div class="try-sheet"><h3 id="try-text-title">${try_text_title}</h3><div id="try-text" role="log" aria-labelledby="try-text-title" tabindex="0"><p class="try-example">${try_example}</p></div></div>
+  <div class="try-side">
+    <p class="try-status" id="try-status" role="status"></p>
+    <div class="try-load" id="try-load"><progress id="try-bar" aria-label="${try_bar_label}"></progress><p id="try-count"></p></div>
+    <div class="try-pill" id="try-pill" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+    <div class="try-problem" id="try-problem" role="alert" hidden><p id="try-problem-text"></p><button type="button" id="try-again">${try_again}</button></div>
+    <button class="try-talk" type="button" id="try-talk"></button>
+    <p class="try-key" id="try-key"></p>
+    <fieldset class="try-mode" id="try-mode"><legend>${try_mode}</legend>
+      <label><input type="radio" name="try-mode" value="hold" checked><span>${try_mode_hold}</span></label>
+      <label><input type="radio" name="try-mode" value="toggle"><span>${try_mode_toggle}</span></label>
+    </fieldset>
+  </div>
+  <div class="try-foot">
+    <p id="try-about-light">${try_about_light}</p>
+    <p id="try-about-real" hidden>${try_about_real}</p>
+    <div class="try-real" id="try-real">
+      <button type="button" id="try-real-start" aria-describedby="try-real-note"></button>
+      <div class="try-load" id="try-real-load" hidden><progress id="try-real-bar" aria-label="${try_real_bar_label}"></progress><p id="try-real-count"></p><button type="button" id="try-real-cancel">${try_real_cancel}</button></div>
+      <p id="try-real-note" role="status"></p>
+    </div>
   </div>
 </div></div>
+</div>
 
 <section id="examples"><div class="wrap">
   <h2>${examples_title}</h2>
