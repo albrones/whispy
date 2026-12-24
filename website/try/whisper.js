@@ -98,7 +98,7 @@ export function whisper({ Tensor }, { encoder, decoder }, vocabularyFile) {
       doubtful.push({ said, text: last.text });
     }
     // Nothing better: a whole reading, the least random one, rather than one given up on the way.
-    return doubtful.length ? saidOnce(doubtful[0].text) : last.text;
+    return saidOnce(doubtful[0]?.text ?? last.text);
   };
 }
 

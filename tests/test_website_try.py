@@ -399,6 +399,8 @@ def test_without_the_real_model_the_light_one_still_works(visit, fake, says):
     [
         # Each word, then what follows it with its score: the likeliest makes a loop, the next one ends it.
         ({"": [["la", 9]], "la": [["Ġsuite", 9]], "Ġsuite": [["Ġla", 9], ["", 7]], "Ġla": [["Ġsuite", 9]]}, "la suite"),
+        # Nothing ends it, at any temperature.
+        ({"": [["la", 9]], "la": [["Ġsuite", 9]], "Ġsuite": [["Ġla", 9]], "Ġla": [["Ġsuite", 9]]}, "la suite"),
         # Said for real.
         (
             {
