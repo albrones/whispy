@@ -5,6 +5,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Configuration — Whispy docs</title>
+  <meta name="description" content="Every Whispy setting, its default and the values it accepts, with a builder that writes config.json for you.">
+  <link rel="canonical" href="https://whispy-dun.vercel.app/docs/config.html">
   <link rel="icon" type="image/png" href="../assets/favicon.png">
   <script>
     (function () {
@@ -60,13 +62,13 @@
 <thead><tr><th>Key</th><th>Default</th><th>Accepted values</th><th>Platforms</th><th>Description</th></tr></thead>
 <tbody>
 <tr class="group-row"><th colspan="5" scope="colgroup">Typing</th></tr>
-<tr id="cfg-copy_to_clipboard"><td><code>copy_to_clipboard</code></td><td><code>true</code></td><td>true / false</td><td>macOS</td><td>macOS: paste the text through the clipboard (⌘V), where it stays; false types it key by key and leaves the clipboard alone. Linux always types the text.</td></tr>
+<tr id="cfg-copy_to_clipboard"><td><code>copy_to_clipboard</code></td><td><code>true</code></td><td>true / false</td><td>macOS</td><td>macOS: paste the text through the clipboard (⌘V), where it stays; false types it key by key and leaves the clipboard alone. Linux types the text, or copies it under GNOME and KDE on Wayland, whatever this says.</td></tr>
 <tr id="cfg-clean_text"><td><code>clean_text</code></td><td><code>true</code></td><td>true / false</td><td>macOS, Linux</td><td>Clean what you dictate in French: drop hesitations (euh, hum, a short word said twice), keep the second value of a correction (mardi, non, mercredi), write the emojis said by name (émoji cœur). In doubt, the text stays as it is. Also in the menu: Clean up the text.</td></tr>
 </tbody>
 <tbody>
 <tr class="group-row"><th colspan="5" scope="colgroup">Trigger</th></tr>
 <tr id="cfg-trigger_mode"><td><code>trigger_mode</code></td><td><code>&quot;hold&quot;</code></td><td>hold or toggle</td><td>macOS, Linux</td><td>hold: record while the key is held. toggle: one press starts, the next press stops.</td></tr>
-<tr id="cfg-type_while_speaking"><td><code>type_while_speaking</code></td><td><code>true</code></td><td>true / false</td><td>macOS, Linux</td><td>Toggle mode only: type the words while you speak, about two seconds behind your voice, instead of all at once at the stop.</td></tr>
+<tr id="cfg-type_while_speaking"><td><code>type_while_speaking</code></td><td><code>true</code></td><td>true / false</td><td>macOS, Linux</td><td>Toggle mode only: type the words while you speak, about three seconds behind your voice, instead of all at once at the stop.</td></tr>
 <tr id="cfg-trigger"><td><code>trigger</code></td><td><code>null</code></td><td>null (Fn) or a keycode</td><td>macOS</td><td>macOS: the trigger key. Empty for Fn, or a keycode: 54 Right Command, 61 Right Option, 105 F13 (all in the menu). Linux under X11 always uses Right Ctrl; under Wayland your compositor binds the key.</td></tr>
 </tbody>
 <tbody>
@@ -95,7 +97,7 @@
     "platforms": [
       "macos"
     ],
-    "description": "macOS: paste the text through the clipboard (⌘V), where it stays; false types it key by key and leaves the clipboard alone. Linux always types the text."
+    "description": "macOS: paste the text through the clipboard (⌘V), where it stays; false types it key by key and leaves the clipboard alone. Linux types the text, or copies it under GNOME and KDE on Wayland, whatever this says."
   },
   "trigger_mode": {
     "group": "Trigger",
@@ -119,7 +121,7 @@
       "macos",
       "linux"
     ],
-    "description": "Toggle mode only: type the words while you speak, about two seconds behind your voice, instead of all at once at the stop."
+    "description": "Toggle mode only: type the words while you speak, about three seconds behind your voice, instead of all at once at the stop."
   },
   "clean_text": {
     "group": "Typing",

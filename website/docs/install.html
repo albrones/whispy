@@ -5,6 +5,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Install — Whispy docs</title>
+  <meta name="description" content="Install Whispy step by step on macOS, Ubuntu, Debian, Omarchy and other Linux systems: package or command, permissions, dictation key.">
+  <link rel="canonical" href="https://whispy-dun.vercel.app/docs/install.html">
   <link rel="icon" type="image/png" href="../assets/favicon.png">
   <script>
     (function () {
@@ -44,9 +46,20 @@
     </nav>
     <main id="content" class="docs-main">
 <h1>Install</h1>
-<p class="lede">One command installs Whispy on macOS and Linux. Tick the steps as you go; your progress is remembered in this browser.</p>
+<p class="lede">A package on Debian and Ubuntu, one command on macOS and the other Linux systems. Tick the steps as you go; your progress is remembered in this browser.</p>
+
+<h2 data-os="linux" id="packages">Debian, Ubuntu: a package, nothing to build</h2>
+<p data-os="linux">Each <a href="https://github.com/albrones/whispy/releases/latest">release</a> carries prebuilt packages for x86_64 and arm64. They need no compiler and about 1.3 GB of disk, models included, and run on Debian 13, Ubuntu 24.04 and any distribution with glibc 2.39 or newer. Download the file for your machine, then, in the download folder:</p>
+<ul data-os="linux">
+  <li><strong>Debian, Ubuntu</strong> (<code>.deb</code>): <pre data-copy><code>sudo apt install ./whispy2_*.deb
+systemctl --user start whispy2   # it then starts with your session</code></pre></li>
+  <li><strong>Any other distribution</strong> (<code>.tar.gz</code>), for your user only, without sudo: <pre data-copy><code>tar -xzf whispy2-*-linux-*.tar.gz
+whispy2-*-linux-*/install-whispy.sh</code></pre></li>
+</ul>
+<p data-os="linux"><code>SHA256SUMS-x86_64</code> and <code>SHA256SUMS-aarch64</code> hold the hashes. Use one way to install, not two: before you change, uninstall the other one. To remove Whispy: <code>sudo apt remove whispy2</code>, or <code>~/.local/share/whispy2/install-whispy.sh --uninstall</code>.</p>
 
 <h2>One-line installer</h2>
+<p data-os="linux">For Omarchy, Arch, Fedora and the others, or to build Whispy yourself.</p>
 <pre data-copy id="bootstrap-cmd"><code>curl -fsSL https://raw.githubusercontent.com/albrones/whispy/main/scripts/bootstrap.sh | bash</code></pre>
 <p data-os="linux">A fresh Ubuntu Desktop has no <code>curl</code>. Use <code>wget</code> instead:</p>
 <pre data-os="linux" data-copy><code>wget -qO- https://raw.githubusercontent.com/albrones/whispy/main/scripts/bootstrap.sh | bash</code></pre>
@@ -74,35 +87,26 @@ cd whispy &amp;&amp; make reinstall   # builds, signs, installs and launches Whi
 <div data-os="linux">
 <ol class="checklist">
   <li><input type="checkbox" id="step-lin-session" data-step="lin-session" aria-labelledby="lbl-lin-session"><div class="step-body" id="lbl-lin-session">Know your session. <strong>X11</strong>: Whispy listens to <kbd>Right Ctrl</kbd> itself and shows a tray icon. <strong>Wayland</strong>: no app may listen to a global key, so a key binding of your compositor drives Whispy (<code>whispy2 send start</code> on press, <code>whispy2 send stop</code> on release); there is no tray icon and alerts arrive as notifications.</div></li>
-  <li><input type="checkbox" id="step-lin-install" data-step="lin-install" aria-labelledby="lbl-lin-install"><div class="step-body" id="lbl-lin-install">Run the one-line installer above. The first build takes several minutes. On Arch, update the system first (<code>sudo pacman -Syu</code>): the installer never does it for you, and its packages cannot be downloaded on an outdated system. Without <code>apt</code>, <code>dnf</code> or <code>pacman</code>, or to install the packages yourself (then set <code>WHISPY_SKIP_SYSTEM_PACKAGES=1</code>): <pre data-copy><code>sudo apt install git curl build-essential cmake clang libclang-dev pkg-config libasound2-dev libxkbcommon-dev libssl-dev libnotify-bin xclip   # Debian/Ubuntu
+  <li><input type="checkbox" id="step-lin-install" data-step="lin-install" aria-labelledby="lbl-lin-install"><div class="step-body" id="lbl-lin-install">Install the package, or run the one-line installer above. With the package, go to the next step. With the installer, the first build takes several minutes. On Arch, update the system first (<code>sudo pacman -Syu</code>): the installer never does it for you, and its packages cannot be downloaded on an outdated system. Without <code>apt</code>, <code>dnf</code> or <code>pacman</code>, or to install the packages yourself (then set <code>WHISPY_SKIP_SYSTEM_PACKAGES=1</code>): <pre data-copy><code>sudo apt install git curl build-essential cmake clang libclang-dev pkg-config libasound2-dev libxkbcommon-dev libssl-dev libnotify-bin xclip   # Debian/Ubuntu
 sudo dnf install git curl gcc gcc-c++ make cmake clang clang-devel pkgconf-pkg-config alsa-lib-devel libxkbcommon-devel openssl-devel libnotify xclip   # Fedora
 sudo pacman -S --needed git curl base-devel cmake clang pkgconf alsa-lib libxkbcommon openssl libnotify wl-clipboard   # Arch / Omarchy</code></pre>Under Wayland, take <code>wl-clipboard</code> instead of <code>xclip</code>.</div></li>
-  <li><input type="checkbox" id="step-lin-models" data-step="lin-models" aria-labelledby="lbl-lin-models"><div class="step-body" id="lbl-lin-models"><strong>Models.</strong> On first launch Whispy downloads its speech models, about 1.2 GB, into <code>~/.whispy/models</code>; the installer shows the progress and waits for them. Check that it runs and is ready: <pre data-copy><code>systemctl --user status whispy2
+  <li><input type="checkbox" id="step-lin-models" data-step="lin-models" aria-labelledby="lbl-lin-models"><div class="step-body" id="lbl-lin-models"><strong>Models.</strong> On first launch Whispy downloads its speech models, about 1.2 GB, into <code>~/.whispy/models</code>; the one-line installer shows the progress and waits for them. Check that it runs and is ready: <pre data-copy><code>systemctl --user status whispy2
 whispy2 send status   # "models_loaded":true when you can dictate</code></pre></div></li>
   <li><input type="checkbox" id="step-lin-wayland" data-step="lin-wayland" aria-labelledby="lbl-lin-wayland"><div class="step-body" id="lbl-lin-wayland"><strong>Wayland, outside Omarchy:</strong> bind a key of your compositor to <code>whispy2 send start</code> (press) and <code>whispy2 send stop</code> (release), or one key to <code>whispy2 send toggle</code>. For sway: <pre data-copy><code>bindsym --no-repeat Control_R exec whispy2 send start
 bindsym --release Control_R exec whispy2 send stop</code></pre></div></li>
-  <li><input type="checkbox" id="step-lin-gnome-kde" data-step="lin-gnome-kde" aria-labelledby="lbl-lin-gnome-kde"><div class="step-body" id="lbl-lin-gnome-kde"><strong>GNOME (Ubuntu, Fedora) or KDE under Wayland:</strong> add a custom shortcut in the keyboard settings that runs the command below: one press starts, the next stops. These desktops let no program type, so Whispy copies the text and a notification tells you to paste it with <kbd>Ctrl</kbd>+<kbd>V</kbd>. <pre data-copy><code>sh -c '~/.local/bin/whispy2 send toggle'</code></pre></div></li>
+  <li><input type="checkbox" id="step-lin-gnome-kde" data-step="lin-gnome-kde" aria-labelledby="lbl-lin-gnome-kde"><div class="step-body" id="lbl-lin-gnome-kde"><strong>GNOME (Ubuntu, Fedora) or KDE under Wayland:</strong> add a custom shortcut in the keyboard settings that runs one of the commands below: one press starts, the next stops. These desktops let no program type, so Whispy copies the text and a notification tells you to paste it with <kbd>Ctrl</kbd>+<kbd>V</kbd>. With the <code>.deb</code>: <pre data-copy><code>whispy2 send toggle</code></pre>With the installer or the archive: <pre data-copy><code>sh -c '~/.local/bin/whispy2 send toggle'</code></pre></div></li>
   <li><input type="checkbox" id="step-lin-omarchy" data-step="lin-omarchy" aria-labelledby="lbl-lin-omarchy"><div class="step-body" id="lbl-lin-omarchy">On <strong>Omarchy</strong> (Hyprland): the installer links the <code>omarchy-dictation-whispy</code> backend into <code>~/.local/bin</code> and the Whispy bar widget into <code>~/.config/omarchy/plugins</code>, and puts its icon on the right of the bar. Select the backend once, then hold the dictation key (Right Option by default; pick another in the Whispy panel). If Whispy is not running, the key shows « Whispy is not answering ». <pre data-copy><code>omarchy-dictation-use whispy &amp;&amp; hyprctl reload</code></pre></div></li>
 </ol>
 <div class="note"><p>On Linux the text is typed, one key at a time (XTest under X11, the virtual-keyboard protocol under Hyprland and sway), so it reaches terminals too. Under GNOME and KDE on Wayland it is copied instead. Under X11 the tray icon is optional: without a tray host in your panel, Whispy posts one notification and runs without it (see <a href="troubleshooting.html#tray-icon">troubleshooting</a>).</p></div>
 </div>
 
-<h2 data-os="linux" id="packages">Linux, without building</h2>
-<p data-os="linux">Each <a href="https://github.com/albrones/whispy/releases/latest">release</a> carries prebuilt packages for x86_64 and arm64. They need no compiler and about 1.3 GB of disk, models included, and run on Debian 13, Ubuntu 24.04 and any distribution with glibc 2.39 or newer. Use one way to install, not two: uninstall the built version first. Download the file for your machine, then:</p>
-<ul data-os="linux">
-  <li><strong>Debian, Ubuntu</strong> (<code>.deb</code>): <pre data-copy><code>sudo apt install ./whispy2_*.deb
-systemctl --user start whispy2   # it then starts with your session</code></pre></li>
-  <li><strong>Any other distribution</strong> (<code>.tar.gz</code>), for your user only, without sudo: <pre data-copy><code>tar -xzf whispy2-*-linux-*.tar.gz
-whispy2-*-linux-*/install-whispy.sh</code></pre></li>
-</ul>
-<p data-os="linux"><code>SHA256SUMS-x86_64</code> and <code>SHA256SUMS-aarch64</code> hold the hashes. To remove Whispy: <code>sudo apt remove whispy2</code>, or <code>~/.local/share/whispy2/install-whispy.sh --uninstall</code>.</p>
-
-<h2>First run: the models</h2>
-<p>Whispy transcribes with <code>nvidia/parakeet-tdt-0.6b-v3</code>, run on your CPU, and retries a dictation Parakeet heard nothing in with whisper small. Both are downloaded once at first launch from pinned revisions on Hugging Face, or from Whispy's own copy if a file is gone from there, each checked against its SHA-256: about <strong>1.2 GB</strong> together, in <code>~/.whispy/models</code>. Parakeet uses about 1.4 GB of memory while loaded.</p>
+<h2 id="first-run-the-models">First run: the models</h2>
+<p>Whispy transcribes with <code>nvidia/parakeet-tdt-0.6b-v3</code>, run on your CPU, and retries a dictation Parakeet heard nothing in with whisper small. Both are downloaded once at first launch from pinned revisions on Hugging Face, or from Whispy's own copy if a file is gone from there, each checked against its SHA-256: about <strong>1.2 GB</strong> together, in <code>~/.whispy/models</code>. Parakeet uses about 1.1 GB of memory while loaded.</p>
 <p>It transcribes 25 languages and detects the language automatically: Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Slovak, Slovenian, Spanish, Swedish, Russian and Ukrainian. Other languages will not transcribe.</p>
 <p>Not working? Read <code>~/.whispy/v2/whispy2.log</code><span data-os="linux"> and <code>journalctl --user -u whispy2</code></span>, or see <a href="troubleshooting.html">Troubleshooting</a>.</p>
 
 <h2>Uninstall</h2>
+<p data-os="linux">Installed with the <code>.deb</code>: <code>sudo apt remove whispy2</code>. With the one-line installer:</p>
 <pre data-copy><code>curl -fsSL https://raw.githubusercontent.com/albrones/whispy/main/scripts/bootstrap.sh | bash -s -- --uninstall</code></pre>
 <p>See <a href="usage.html#uninstall">Usage</a> for the manual steps.</p>
 

@@ -72,6 +72,7 @@ code { font-family: var(--mono); color: var(--green); }
   padding: 6px 14px;
   border-radius: 999px;
 }
+.nav a.nav-mobile { display: none; }
 .nav-cta:hover { background: rgba(36, 191, 158, 0.1); }
 
 /* Hero */
@@ -572,7 +573,10 @@ code { font-family: var(--mono); color: var(--green); }
 }
 .btn-copy:hover { border-color: var(--green); }
 .btn-copy.copied { color: #06120f; background: var(--green); border-color: var(--green); }
-.install-alt { color: var(--muted); font-size: 0.9rem; margin: 22px 0 10px; }
+.section-install h3 { margin: 44px 0 14px; font-size: 1.25rem; }
+.install-alt { color: var(--muted); font-size: 0.95rem; max-width: 72ch; margin: 16px auto 10px; }
+/* A long command in a sentence breaks rather than widening the page. */
+.install-alt code { overflow-wrap: anywhere; }
 
 /* Footer */
 .site-footer {
@@ -594,8 +598,10 @@ code { font-family: var(--mono); color: var(--green); }
   .grid { grid-template-columns: 1fr 1fr; }
   .steps { grid-template-columns: 1fr; }
 }
-@media (max-width: 560px) {
-  .nav a:not(.nav-cta) { display: none; }
+@media (max-width: 640px) {
+  .nav { gap: 14px; }
+  .nav a:not(.nav-cta, [href="docs/"]) { display: none; }
+  .nav a.nav-mobile { display: inline; }
   .grid { grid-template-columns: 1fr; }
   .lede { max-width: none; }
 }

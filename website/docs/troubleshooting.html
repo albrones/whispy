@@ -5,6 +5,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Troubleshooting — Whispy docs</title>
+  <meta name="description" content="Whispy does not record or type? Start from what you see on screen and find the cause, on macOS and Linux (X11 and Wayland).">
+  <link rel="canonical" href="https://whispy-dun.vercel.app/docs/troubleshooting.html">
   <link rel="icon" type="image/png" href="../assets/favicon.png">
   <script>
     (function () {
@@ -140,11 +142,11 @@ journalctl --user -u whispy2 -e</code></pre>
 <p>Under Wayland no app may listen to a global key.</p>
 <details class="cause" data-os="linux">
 <summary>No compositor binding</summary>
-<div class="fix" data-os="linux"><p>Bind a key of your compositor to <code>whispy2 send start</code> on press and <code>whispy2 send stop</code> on release (or <code>whispy2 send toggle</code>). On Omarchy, run <code>omarchy-dictation-use whispy &amp;&amp; hyprctl reload</code> and pick the key in the Whispy bar panel. Under GNOME and KDE, add a custom shortcut in the keyboard settings that runs <code>sh -c '~/.local/bin/whispy2 send toggle'</code>. See <a href="install.html">Install</a>.</p></div>
+<div class="fix" data-os="linux"><p>Bind a key of your compositor to <code>whispy2 send start</code> on press and <code>whispy2 send stop</code> on release (or <code>whispy2 send toggle</code>). On Omarchy, run <code>omarchy-dictation-use whispy &amp;&amp; hyprctl reload</code> and pick the key in the Whispy bar panel. Under GNOME and KDE, add a custom shortcut in the keyboard settings that runs <code>whispy2 send toggle</code> if you installed the <code>.deb</code>, <code>sh -c '~/.local/bin/whispy2 send toggle'</code> otherwise. See <a href="install.html">Install</a>.</p></div>
 </details>
 <details class="cause" data-os="linux">
 <summary>whispy2 is not on the binding&#x27;s PATH</summary>
-<div class="fix" data-os="linux"><p>The installer puts <code>whispy2</code> in <code>~/.local/bin</code>. If your compositor's PATH lacks it, write the full path: <code>~/.local/bin/whispy2 send start</code>.</p></div>
+<div class="fix" data-os="linux"><p>The installer and the archive put <code>whispy2</code> in <code>~/.local/bin</code>. If your compositor's PATH lacks it, write the full path: <code>~/.local/bin/whispy2 send start</code>. The <code>.deb</code> puts it in <code>/usr/bin</code>, which is always on the PATH.</p></div>
 </details>
 </details>
 <details class="symptom" id="tray-icon" data-os="linux">

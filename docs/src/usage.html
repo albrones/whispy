@@ -4,14 +4,14 @@
 <h2>Dictating</h2>
 <ol>
   <li>Put the cursor in any text field.</li>
-  <li>Hold the trigger key: <kbd>Fn</kbd> on macOS, <kbd>Right Ctrl</kbd> under X11, the key your compositor binds under Wayland (Right Option by default on Omarchy). <span data-os="macos">A sound confirms recording, and a pill with your voice's level shows at the bottom of the screen.</span><span data-os="linux">The tray icon turns into a red dot under X11; on Omarchy, a waveform pill shows at the bottom of the screen.</span></li>
+  <li>Hold the trigger key: <kbd>Fn</kbd> on macOS, <kbd>Right Ctrl</kbd> under X11, the key your compositor binds under Wayland (Right Option by default on Omarchy). <span data-os="macos">A pill with your voice's level shows at the bottom of the screen.</span><span data-os="linux">The tray icon turns into a red dot under X11; on Omarchy, a waveform pill shows at the bottom of the screen.</span></li>
   <li>Speak.</li>
   <li>Release the key. The text is transcribed and inserted. A press under 0.3 s is ignored.</li>
 </ol>
 <p><span data-os="macos">On macOS you can change the key from the menu bar (<strong>Settings → Trigger</strong>): Fn, Right Command, Right Option or F13.</span> <span data-os="linux">Under X11 the key is Right Ctrl: it is only listened to, never grabbed, so it still works as a modifier, and Right Ctrl + another key is a shortcut, not a dictation. Under Wayland your compositor's binding calls <code>whispy2 send start</code> and <code>whispy2 send stop</code> (see <a href="install.html">Install</a>).</span></p>
 
 <h3>Hold or toggle</h3>
-<p>The default <strong>hold</strong> mode is push-to-talk. With <a href="config.html#cfg-trigger_mode"><code>trigger_mode</code></a> set to <code>"toggle"</code>, press the trigger once to start and again to stop. In toggle mode, <a href="config.html#cfg-type_while_speaking"><code>type_while_speaking</code></a> (on by default) types the words while you speak, about two seconds behind your voice: a word is typed once it is stable, and nothing typed is ever erased or rewritten. Switching windows mid-dictation scatters the text across them.</p>
+<p>The default <strong>hold</strong> mode is push-to-talk. With <a href="config.html#cfg-trigger_mode"><code>trigger_mode</code></a> set to <code>"toggle"</code>, press the trigger once to start and again to stop. In toggle mode, <a href="config.html#cfg-type_while_speaking"><code>type_while_speaking</code></a> (on by default) types the words while you speak, about three seconds behind your voice: a word is typed once it is stable, and nothing typed is ever erased or rewritten. Switching windows mid-dictation scatters the text across them.</p>
 
 <h3>Numbers</h3>
 <p>Numbers dictated in French are written in digits: « quatorze heures trente » becomes « 14 h 30 » and « dix pour cent » becomes « 10 % ». « un » and « une » stay in letters, and English text is left as is.</p>
@@ -57,6 +57,7 @@
 <p data-os="linux">On Omarchy, the switch at the top of the Whispy panel stops and starts it.</p>
 
 <h2 id="uninstall">Uninstall</h2>
+<p data-os="linux">Installed with the <code>.deb</code>: <code>sudo apt remove whispy2</code>. With the archive: <code>~/.local/share/whispy2/install-whispy.sh --uninstall</code>.</p>
 <p>If you installed with the one-liner:</p>
 <pre data-copy><code>curl -fsSL https://raw.githubusercontent.com/albrones/whispy/main/scripts/bootstrap.sh | bash -s -- --uninstall</code></pre>
 <p>It keeps your settings (<code>~/.config/whispy</code>) and the models (<code>~/.whispy</code>).</p>
@@ -85,7 +86,7 @@ rm -rf ~/.whispy ~/.config/whispy</code></pre>
 <p data-os="macos">The bundled command is <code>"/Applications/Whispy V2.app/Contents/MacOS/whispy2" send status</code>.</p>
 
 <h2 id="model">The models</h2>
-<p>Whispy transcribes with <code>nvidia/parakeet-tdt-0.6b-v3</code>, int8-quantized to ONNX and run on your CPU. When Parakeet hears nothing in a dictation that holds voice, whisper small tries it again. Both download automatically at first launch (about 1.2 GB together) into <code>~/.whispy/models</code>; there is nothing to choose, so there is no model setting. Parakeet uses about 1.4 GB of memory while loaded; whisper small loads only when needed and is freed when idle.</p>
+<p>Whispy transcribes with <code>nvidia/parakeet-tdt-0.6b-v3</code>, int8-quantized to ONNX and run on your CPU. When Parakeet hears nothing in a dictation that holds voice, whisper small tries it again. Both download automatically at first launch (about 1.2 GB together) into <code>~/.whispy/models</code>; there is nothing to choose, so there is no model setting. Parakeet uses about 1.1 GB of memory while loaded; whisper small loads only when needed, up to 1.8 GB for the two together, and is freed when idle.</p>
 <h3>The dictation language is detected</h3>
 <p>The model detects the language of each utterance and copes with switching languages mid-recording, so there is no dictation language to set. <strong>Interface language</strong> in the menu changes only the language of Whispy's menus and notifications, never the dictation. See the <a href="install.html#first-run-the-models">supported languages</a>.</p>
 <h3>Short sounds and silence are ignored</h3>

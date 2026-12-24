@@ -172,6 +172,37 @@ def test_page_is_well_formed_and_links_resolve(page):
         assert target.exists(), f"{page}: {ref} does not exist"
 
 
+def test_each_page_has_its_own_description_and_address():
+    descriptions = set()
+    for page in PAGES:
+        text = (DOCS / f"{page}.html").read_text(encoding="utf-8")
+        description = re.search(r'<meta name="description" content="([^"]+)">', text)
+        assert description and 50 <= len(html.unescape(description[1])) <= 160, page
+        descriptions.add(description[1])
+        address = gen.SITE_URL + "docs/" + ("" if page == "index" else f"{page}.html")
+        assert f'<link rel="canonical" href="{address}">' in text
+    assert len(descriptions) == len(PAGES)
+
+
+def test_links_to_a_section_find_it():
+    pages = {page: (DOCS / f"{page}.html").read_text(encoding="utf-8") for page in PAGES}
+    for page, text in pages.items():
+        for target, anchor in re.findall(r'href="(?:(\w+)\.html)?#([^"]+)"', text):
+            assert f'id="{anchor}"' in pages[target or page], f"{page}: {target}#{anchor}"
+
+
+def test_the_shortcut_is_given_for_the_deb_too():
+    """The .deb installs /usr/bin/whispy2, the installer and the archive ~/.local/bin/whispy2."""
+    text = (DOCS / "install.html").read_text(encoding="utf-8")
+    assert "<code>whispy2 send toggle</code></pre>" in text
+    assert "<code>sh -c '~/.local/bin/whispy2 send toggle'</code></pre>" in text
+
+
+def test_the_package_comes_first_on_linux():
+    text = (DOCS / "install.html").read_text(encoding="utf-8")
+    assert text.index('id="packages"') < text.index('id="bootstrap-cmd"')
+
+
 def test_nav_marks_current_page():
     for page in PAGES:
         text = (DOCS / f"{page}.html").read_text(encoding="utf-8")
