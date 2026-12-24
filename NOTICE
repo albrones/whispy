@@ -47,3 +47,11 @@ Whispy loads its ggml conversion published by the whisper.cpp project (MIT),
 The CC-BY-4.0 and MIT licences on the model weights and the GPLv3 licence on this
 program apply to separate works: Whispy is a program that fetches and runs the
 models, not a derivative of them, and the two are never packaged together.
+
+
+WEBSITE FONT
+============
+
+The website serves Atkinson Hyperlegible Next, Copyright 2020-2024 The Atkinson
+Hyperlegible Next Project Authors, under the SIL Open Font License 1.1:
+website/assets/fonts/OFL.txt. The app does not contain it.

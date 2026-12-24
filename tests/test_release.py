@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+import build_site
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location("release", REPO_ROOT / "scripts" / "release.py")
 release = importlib.util.module_from_spec(_spec)
@@ -50,10 +52,8 @@ def repo(tmp_path: Path) -> Path:
     (tmp_path / "packaging/macos-v2/intel-ort.lock").write_text(
         '[[package]]\nname = "whispy-core"\nversion = "0.1.0"\n\n[[package]]\nname = "whispy2"\nversion = "2.0.0"\n'
     )
-    (tmp_path / "website/index.html").write_text(
-        '<div class="dd-header">Whispy 2.0.0 · voice dictation</div>\n'
-        '<div class="dd-item dd-version">Whispy 2.0.0 · up to date</div>\n'
-    )
+    shutil.copytree(REPO_ROOT / "docs/site", tmp_path / "docs/site")
+    build_site.build(tmp_path)
     (tmp_path / "CHANGELOG.md").write_text(
         "# Changelog\n\n## [Unreleased]\n\n### Added\n- Hand-written note.\n\n## [2.0.0] — 2026-10-06\n\nOld.\n"
     )
@@ -85,9 +85,13 @@ def test_a_fix_publishes_the_patch_after_the_last_tag(repo, capsys, tmp_path):
     notes = tmp_path / "notes.md"
     assert _run(repo, "--notes", str(notes), capsys=capsys) == "2.0.1"
     assert release.stamped_versions(repo) == dict.fromkeys(release.stamped_versions(repo), "2.0.1")
-    # The menu demo states it twice: its header and its grey version line.
-    site = (repo / "website/index.html").read_text()
-    assert site.count("Whispy 2.0.1 ·") == 2 and "2.0.0" not in site
+    # The home pages follow: the menu demo and the links to the Linux packages.
+    for page in ("website/index.html", "website/fr/index.html"):
+        site = (repo / page).read_text(encoding="utf-8")
+        assert '<div class="dd-header">Whispy 2.0.1 ·' in site and "2.0.0" not in site, page
+        assert site.count("/releases/download/v2.0.1/whispy2") == 4, page
+        # The workflow commits tracked files only.
+        assert page in _git(repo, "diff", "--name-only"), page
     changelog = (repo / "CHANGELOG.md").read_text()
     assert "## [Unreleased]\n\n## [2.0.1] — 2026-11-26\n" in changelog
     assert "### Fixes\n\n- **v2:** the pill no longer flickers (#60)" in changelog
@@ -163,7 +167,7 @@ def test_next_version():
 
 
 def test_the_checkout_states_one_version():
-    """Every file the release stamps agrees, and the website demo shows it."""
+    """Every file the release stamps agrees (the home pages: tests/test_website.py)."""
     versions = release.stamped_versions(REPO_ROOT)
     assert all(versions.values()), versions
     assert len(set(versions.values())) == 1, versions

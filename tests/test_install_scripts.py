@@ -705,18 +705,3 @@ def test_makefile_reinstall_routes_by_os(makefile: str):
 def test_v1_sources_are_gone():
     for gone in ("src", "whispy_daemon.py", "install.sh", "packaging/macos"):
         assert not (ROOT / gone).exists(), f"{gone} is V1 and must be gone (it lives at the tag v1)"
-
-
-# ---------------------------------------------------------------------------
-# The website says what each OS gets
-# ---------------------------------------------------------------------------
-
-
-def test_website_install_section_says_what_each_os_gets():
-    site = (ROOT / "website" / "index.html").read_text(encoding="utf-8")
-    install = site[site.index('id="install"') :]
-    assert "Whispy V2.app" in install
-    assert "apt" in install and "dnf" in install and "pacman" in install
-    assert "whispy2" in install and "~/.local/bin" in install
-    # The .deb, or one command: no manual package pre-step.
-    assert "sudo apt install" not in install.replace("sudo apt install ./whispy2_*.deb", "")

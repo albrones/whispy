@@ -1,10 +1,12 @@
 # Whispy is the Rust app in v2/. Python here is repository tooling only:
-# scripts/release.py (versions), scripts/build_docs.py (the docs site) and the
+# scripts/release.py (versions), scripts/build_site.py and build_docs.py (the website) and the
 # pytest guards of the website, docs, install scripts and Omarchy packaging.
 # Its dependencies are in requirements-dev.txt.
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# The scripts import each other as they do when run: from their own folder.
+pythonpath = ["scripts"]
 # Bounds a single test's runtime so a hang fails fast.
 timeout = 120
 timeout_method = "thread"

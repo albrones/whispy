@@ -1,243 +1,228 @@
-"""Structural tests for the static promotional website under ``website/``.
+"""Guards for the static website under ``website/``.
 
-There is no JS/browser test harness in this project, so the high-value
-regressions for a static site are validated from Python: that the page exists,
-carries the brand identity and required content sections, links to the
-repository, and that every locally-referenced asset actually exists on disk
-(the most common static-site breakage when files are renamed or moved).
+The home pages, English at / and French at /fr/, come from docs/site/ through
+scripts/build_site.py. What only a browser can tell (overflow, contrast, the
+demo) is not tested here.
 """
 
 import json
 import re
+import struct
 from pathlib import Path
 
 import pytest
 
-WEBSITE_DIR = Path(__file__).resolve().parent.parent / "website"
-INDEX = WEBSITE_DIR / "index.html"
-BRAND_GREEN = "#24bf9e"
+import build_site
+from build_site import LANGUAGES, SITE_URL
+
+REPO = Path(__file__).resolve().parent.parent
+WEBSITE_DIR = REPO / "website"
+HOME = {lang: WEBSITE_DIR / spec[0] / "index.html" for lang, spec in LANGUAGES.items()}
 REPO_URL = "https://github.com/albrones/whispy"
-# Canonical host the site declares. Update alongside index.html when a custom
-# domain is attached in Vercel.
-CANONICAL_HOST = "whispy-dun.vercel.app"
+FONTS = WEBSITE_DIR / "assets" / "fonts"
 
 
-@pytest.fixture(scope="module")
-def html() -> str:
-    return INDEX.read_text(encoding="utf-8")
+@pytest.fixture(params=sorted(LANGUAGES))
+def lang(request) -> str:
+    return request.param
 
 
-def test_index_exists():
-    assert INDEX.is_file(), "website/index.html is missing"
+@pytest.fixture
+def html(lang: str) -> str:
+    return HOME[lang].read_text(encoding="utf-8")
 
 
-def test_brand_name_present(html: str):
-    assert "Whispy" in html
+def _section(html: str, anchor: str) -> str:
+    return html.split(f'id="{anchor}"', 1)[1].split("</section>", 1)[0]
 
 
-def test_brand_color_applied():
-    css = (WEBSITE_DIR / "styles.css").read_text(encoding="utf-8")
-    assert BRAND_GREEN in css, "brand green accent missing from stylesheet"
+def _panel(html: str, name: str) -> str:
+    return html.split(f'id="p-{name}"', 1)[1].split("</ol>", 1)[0]
 
 
-def test_links_to_repository(html: str):
-    assert REPO_URL in html
+def _meta(html: str, name: str) -> str:
+    m = re.search(rf'<meta (?:property|name)="{re.escape(name)}" content="([^"]*)">', html)
+    assert m is not None, f"missing {name}"
+    return m[1]
 
 
-@pytest.mark.parametrize("anchor", ["features", "how", "privacy", "install"])
-def test_required_sections_present(html: str, anchor: str):
-    assert f'id="{anchor}"' in html, f"missing required section #{anchor}"
+# --- Generated files ---------------------------------------------------------
 
 
-def test_has_title_and_description(html: str):
-    assert "<title>" in html and "Whispy" in html
-    assert re.search(r'<meta\s+name="description"', html), "missing meta description"
+def test_the_home_pages_are_not_stale():
+    assert build_site.check() == [], build_site.STALE_MESSAGE
 
 
-def test_reduced_motion_supported():
-    css = (WEBSITE_DIR / "styles.css").read_text(encoding="utf-8")
-    js = (WEBSITE_DIR / "script.js").read_text(encoding="utf-8")
-    assert "prefers-reduced-motion" in css
-    assert "prefers-reduced-motion" in js, "waveform animation must honor reduced motion"
+def test_both_languages_have_the_same_texts():
+    en, fr = (json.loads((REPO / f"docs/site/{code}.json").read_text(encoding="utf-8")) for code in ("en", "fr"))
+    assert list(en) == list(fr)
+    assert list(en["page_data"]) == list(fr["page_data"])
 
 
-def test_states_correct_license(html: str):
-    """The site must state GPLv3 (the project license), never MIT."""
-    assert "GPLv3" in html, "site must state the GPLv3 license"
-    assert "MIT" not in html, "site must not claim an MIT license"
+def test_the_package_links_are_the_names_the_release_builds(html: str):
+    """packaging/linux/build_packages.sh names the files; the page links to them."""
+    script = (REPO / "packaging/linux/build_packages.sh").read_text(encoding="utf-8")
+    assert 'NAME="whispy2-$VERSION-linux-$ARCH"' in script and '"dist/$NAME.tar.gz"' in script
+    assert '"dist/whispy2_${VERSION}_$DEB_ARCH.deb"' in script
+    v = build_site.version()
+    names = {
+        "deb": [f"whispy2_{v}_amd64.deb", f"whispy2_{v}_arm64.deb"],
+        "other": [f"whispy2-{v}-linux-x86_64.tar.gz", f"whispy2-{v}-linux-aarch64.tar.gz"],
+    }
+    for panel, files in names.items():
+        links = re.findall(rf'href="{REPO_URL}/releases/download/([^"]+)"', _panel(html, panel))
+        assert links == [f"v{v}/{file}" for file in files]
 
 
-def test_no_sox_dependency_claim(html: str):
-    """sox is no longer a dependency (sounddevice/PortAudio); the site must not
-    tell users to install it."""
-    assert "brew install sox" not in html
-    assert "requires sox" not in html.lower()
+# --- The address, the two languages, search engines --------------------------
 
 
-def test_og_image_is_not_svg(html: str):
-    """Open Graph / Twitter card images must be a real raster format (SVG does
-    not render in social previews)."""
-    og = re.search(r'property="og:image"\s+content="([^"]+)"', html)
-    assert og is not None, "missing og:image"
-    assert og.group(1).lower().endswith((".png", ".jpg", ".jpeg")), "og:image must be PNG/JPG, not SVG"
+def test_the_address_of_the_site_is_the_same_everywhere():
+    """SITE_URL is the only place that sets it; the READMEs can only repeat it."""
+    files = [REPO / "README.md", REPO / "CONTRIBUTING.md", *WEBSITE_DIR.rglob("*.html")]
+    files += [WEBSITE_DIR / "robots.txt", WEBSITE_DIR / "sitemap.xml"]
+    for file in files:
+        text = file.read_text(encoding="utf-8")
+        for address in re.findall(r"https://[\w.-]+\.vercel\.app", text):
+            assert f"{address}/" == SITE_URL, file
+    assert SITE_URL + "docs/" in (REPO / "README.md").read_text(encoding="utf-8")
+    sources = [*(REPO / "docs" / "site").iterdir(), *(REPO / "docs" / "src").iterdir(), *WEBSITE_DIR.glob("*.js")]
+    host = SITE_URL.split("/")[2]
+    assert [f.name for f in sources if host in f.read_text(encoding="utf-8")] == []
 
 
-def test_has_canonical_link(html: str):
-    """A single canonical URL on the declared host, so crawlers index one origin."""
-    m = re.search(r'<link\s+rel="canonical"\s+href="([^"]+)"', html)
-    assert m is not None, 'missing <link rel="canonical">'
-    assert CANONICAL_HOST in m.group(1), "canonical href must point at the canonical host"
+def test_each_language_names_itself_and_the_other(lang: str, html: str):
+    assert f'<html lang="{lang}">' in html
+    assert f'<link rel="canonical" href="{SITE_URL}{LANGUAGES[lang][0]}">' in html
+    alternates = dict(re.findall(r'<link rel="alternate" hreflang="([^"]+)" href="([^"]+)">', html))
+    assert alternates == {"en": SITE_URL, "fr": SITE_URL + "fr/", "x-default": SITE_URL}
+    other, href, name = {"en": ("fr", "fr/", "Français"), "fr": ("en", "../", "English")}[lang]
+    assert f'href="{href}" lang="{other}" hreflang="{other}">{name}</a>' in html
 
 
-def test_og_image_is_absolute(html: str):
-    """Social crawlers do not resolve relative paths — og/twitter images must be
-    absolute URLs on the canonical host."""
-    for prop in (r'property="og:image"', r'name="twitter:image"'):
-        m = re.search(prop + r'\s+content="([^"]+)"', html)
-        assert m is not None, f"missing {prop} tag"
-        url = m.group(1)
-        assert url.startswith(("http://", "https://")), f"{prop} must be an absolute URL"
-        assert CANONICAL_HOST in url, f"{prop} must be on the canonical host"
+def test_search_engines_may_index_the_page(html: str):
+    assert "noindex" not in html
+    assert 50 <= len(_meta(html, "description")) <= 180
 
 
-def test_softwareapplication_jsonld(html: str):
-    """A parseable SoftwareApplication JSON-LD block powers Google app rich results."""
+def test_the_share_image_exists_in_the_language_of_the_page(lang: str, html: str):
+    image = _meta(html, "og:image")
+    assert image == f"{SITE_URL}assets/og-image-{lang}.png"
+    data = (WEBSITE_DIR / image.removeprefix(SITE_URL)).read_bytes()
+    assert data.startswith(b"\x89PNG")
+    assert struct.unpack(">II", data[16:24]) == (1200, 630)
+    assert _meta(html, "og:url") == SITE_URL + LANGUAGES[lang][0]
+
+
+def test_structured_data(lang: str, html: str):
     blocks = re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.DOTALL)
-    assert blocks, "missing JSON-LD structured data"
-    apps = []
-    for raw in blocks:
-        data = json.loads(raw)  # must parse — invalid JSON fails the test
-        if data.get("@type") == "SoftwareApplication":
-            apps.append(data)
-    assert apps, "no SoftwareApplication JSON-LD block found"
-    app = apps[0]
-    assert app.get("name")
-    assert app.get("operatingSystem")
-    assert str(app.get("offers", {}).get("price")) == "0", "free app must declare price 0"
-    assert app.get("license"), "SoftwareApplication should declare a license"
+    assert len(blocks) == 1
+    app = json.loads(blocks[0])
+    assert app["@type"] == "SoftwareApplication"
+    assert app["softwareVersion"] == build_site.version()
+    assert app["url"] == SITE_URL + LANGUAGES[lang][0]
+    assert app["offers"]["price"] == "0"
 
 
-def test_crawler_files_present():
-    """robots.txt + sitemap.xml must exist and reference the canonical host."""
-    robots = WEBSITE_DIR / "robots.txt"
-    sitemap = WEBSITE_DIR / "sitemap.xml"
-    assert robots.is_file(), "website/robots.txt is missing"
-    assert sitemap.is_file(), "website/sitemap.xml is missing"
-    robots_txt = robots.read_text(encoding="utf-8")
-    assert "Sitemap:" in robots_txt, "robots.txt must declare a Sitemap"
-    assert CANONICAL_HOST in robots_txt, "robots.txt sitemap must use the canonical host"
-    assert CANONICAL_HOST in sitemap.read_text(encoding="utf-8"), "sitemap.xml must list the canonical host"
+def test_robots_and_sitemap_list_every_page():
+    assert f"Sitemap: {SITE_URL}sitemap.xml" in (WEBSITE_DIR / "robots.txt").read_text(encoding="utf-8")
+    listed = re.findall(r"<loc>([^<]+)</loc>", (WEBSITE_DIR / "sitemap.xml").read_text(encoding="utf-8"))
+    pages = [p.relative_to(WEBSITE_DIR).as_posix() for p in WEBSITE_DIR.rglob("*.html")]
+    assert sorted(listed) == sorted(SITE_URL + re.sub(r"index[.]html$", "", page) for page in pages)
 
 
-def test_sitemap_lists_every_page():
-    listed = set(re.findall(r"<loc>([^<]+)</loc>", (WEBSITE_DIR / "sitemap.xml").read_text(encoding="utf-8")))
-    pages = {p.relative_to(WEBSITE_DIR).as_posix() for p in WEBSITE_DIR.rglob("*.html")}
-    assert listed == {f"https://{CANONICAL_HOST}/{re.sub(r'index[.]html$', '', page)}" for page in pages}
+# --- Links and files ---------------------------------------------------------
 
 
-def _missing_local_refs(page: Path) -> list[str]:
-    """Relative href/src values in ``page`` that do not resolve against its directory."""
-    refs = re.findall(r'(?:href|src)="([^"]+)"', page.read_text(encoding="utf-8"))
+@pytest.mark.parametrize(
+    "page", sorted(WEBSITE_DIR.rglob("*.html")), ids=lambda p: p.relative_to(WEBSITE_DIR).as_posix()
+)
+def test_local_links_and_files_exist(page: Path):
+    text = page.read_text(encoding="utf-8")
     missing = []
-    for ref in refs:
-        # Skip external URLs and in-page anchors.
-        if ref.startswith(("http://", "https://", "//", "#", "mailto:", "data:")):
+    for ref in re.findall(r'(?:href|src)="([^"]+)"', text):
+        if re.match(r"[a-z]+:", ref):
             continue
-        target = (page.parent / ref.split("#", 1)[0].split("?", 1)[0]).resolve()
-        if not target.is_file() and not (target.is_dir() and (target / "index.html").is_file()):
+        path, _, anchor = ref.partition("#")
+        target = (page.parent / path).resolve() if path else page
+        target = target / "index.html" if target.is_dir() else target
+        if not target.is_file() or (anchor and f'id="{anchor}"' not in target.read_text(encoding="utf-8")):
             missing.append(ref)
-    return missing
+    assert not missing
 
 
-def test_all_local_assets_exist(html: str):
-    """Every relative href/src in the page must resolve to a file on disk."""
-    missing = _missing_local_refs(INDEX)
-    assert not missing, f"referenced local assets do not exist: {missing}"
+def test_nothing_is_loaded_from_another_site(html: str):
+    loaded = re.findall(r'<(?:script|img|iframe)[^>]* src="([^"]+)"', html)
+    loaded += re.findall(r'<link rel="(?:stylesheet|preload|icon)"[^>]* href="([^"]+)"', html)
+    css = (WEBSITE_DIR / "home.css").read_text(encoding="utf-8")
+    loaded += re.findall(r"url\(([^)]+)\)", css)
+    assert len(loaded) >= 5
+    assert [ref for ref in loaded if "//" in ref] == []
+    assert "@import" not in css
 
 
-@pytest.mark.parametrize("page", sorted((WEBSITE_DIR / "docs").glob("*.html")), ids=lambda p: p.name)
-def test_docs_pages_local_assets_exist(page: Path):
-    missing = _missing_local_refs(page)
-    assert not missing, f"{page.name} references local assets that do not exist: {missing}"
+def test_the_font_comes_with_its_licence():
+    assert (FONTS / "atkinson-hyperlegible-next.woff2").read_bytes().startswith(b"wOF2")
+    assert "SIL OPEN FONT LICENSE Version 1.1" in (FONTS / "OFL.txt").read_text(encoding="utf-8")
 
 
-def test_header_nav_links_to_docs(html: str):
-    nav = re.search(r'<nav class="nav">(.*?)</nav>', html, re.DOTALL)
-    assert nav is not None, "missing header nav"
-    assert re.search(r'<a href="docs/">\s*Docs\s*</a>', nav.group(1)), "header nav must link to docs/"
+def test_reduced_motion_is_honoured():
+    for name in ("home.css", "home.js"):
+        assert "prefers-reduced-motion: reduce" in (WEBSITE_DIR / name).read_text(encoding="utf-8").replace(
+            "motion:reduce", "motion: reduce"
+        )
 
 
-def test_install_section_links_to_install_guide(html: str):
-    section = html.split('id="install"', 1)[1].split("</section>", 1)[0]
-    assert 'href="docs/install.html"' in section, "install section must link to docs/install.html"
+# --- What the page says ------------------------------------------------------
+
+
+def test_the_demo_menu_shows_the_real_menu(lang: str, html: str):
+    """Every row of the demo exists in the app, in the same words."""
+    app = json.loads((REPO / f"v2/whispy2/i18n/{lang}.json").read_text(encoding="utf-8"))
+    menu = html.split('id="menu"', 1)[1].split('<div class="window"', 1)[0]
+    # French puts a no-break space before the colon on the page.
+    menu = menu.replace("\u00a0", " ")
+    rows = [row for row in re.findall(r"<div[^>]*>([^<]*)</div>", menu) if row]
+    keys = "correct_word dictionary emojis copy_to_clipboard toggle_mode type_while_speaking clean_text".split()
+    assert rows == [
+        app["menu.header"].format(version=build_site.version()),
+        "●  " + app["status.ready"],
+        *(app[f"menu.{key}"] for key in keys),
+        app["menu.trigger"].format(key="Fn"),
+    ]
+
+
+def test_each_computer_gets_its_way_to_install(html: str):
+    bootstrap = "curl -fsSL https://raw.githubusercontent.com/albrones/whispy/main/scripts/bootstrap.sh | bash"
+    assert bootstrap in _panel(html, "mac") and "Whispy V2" in _panel(html, "mac")
+    assert "sudo apt install ./whispy2_*.deb" in _panel(html, "deb")
+    assert bootstrap in _panel(html, "omarchy") and "omarchy-dictation-use whispy" in _panel(html, "omarchy")
+    assert "whispy2-*-linux-*/install-whispy.sh" in _panel(html, "other")
+    # The .deb comes before the ways to install on the other Linux systems.
+    assert html.index('id="p-deb"') < html.index('id="p-omarchy"') < html.index('id="p-other"')
+
+
+def test_the_shortcut_finds_whispy_where_each_package_puts_it(html: str):
+    """The .deb installs in /usr/bin; the archive in ~/.local/bin, which desktops do not search."""
+    assert "<code>whispy2 send toggle</code>" in _panel(html, "deb")
+    assert "~/.local/bin" not in _panel(html, "deb")
+    assert "<code>sh -c '~/.local/bin/whispy2 send toggle'</code>" in _panel(html, "other")
+
+
+def test_links_to_the_guides_and_the_source(html: str):
+    assert re.search(r'href="(\.\./)?docs/install\.html"', _section(html, "install"))
+    assert f'href="{REPO_URL}"' in html
+
+
+def test_licences_and_model_credit(html: str):
+    footer = html.split("<footer", 1)[1]
+    for credit in ("GPLv3", "Parakeet TDT 0.6B v3", "NVIDIA Corporation", "CC-BY-4.0"):
+        assert credit in footer
+    assert "MIT" not in html
 
 
 def test_no_claim_of_the_python_app_left(html: str):
-    """Measured on the Python app, or never true of the Rust one."""
-    for gone in ("75 ms", "75&nbsp;ms", "1.4 GB", "chime", "Zero data"):
-        assert gone not in html, gone
-
-
-def test_install_section_gives_the_package_before_building_on_linux(html: str):
-    section = html.split('id="install"', 1)[1].split("</section>", 1)[0]
-    assert section.index("sudo apt install ./whispy2_*.deb") < section.index("<h3>Other Linux</h3>")
-
-
-def test_no_adaptive_learning_claim(html: str):
-    """Adaptive correction learning was removed (tracked in issue #8); the
-    site must not claim it, and the demo menu must not depict it."""
+    """Measured on the Python app, removed with it, or never true of the Rust one."""
     lowered = html.lower()
-    assert "learns your words" not in lowered
-    assert "remembers it" not in lowered
-    assert "learned words" not in lowered
-
-
-def test_demo_menu_mirrors_the_real_menu(html: str):
-    """The animated menu-bar demo may only depict settings that exist.
-
-    Model went away with the Whisper backend: Parakeet ships in one size and
-    detects the spoken language itself. Interface language is the interface's
-    language (#64, renamed in #99), System by default, not a dictation setting.
-    """
-    dropdown = html.split("data-demo-dropdown", 1)[1].split("</div>\n\n", 1)[0]
-    assert "<span>Trigger</span>" in dropdown, "demo dropdown missing Trigger entry"
-    assert "<span>Model</span>" not in dropdown, "demo dropdown still shows a Model row"
-    assert '<span>Interface language</span><span class="dd-val">System ›</span>' in dropdown, (
-        "demo dropdown misses the Interface language row"
-    )
-    assert "<span>Language</span>" not in dropdown, "a bare Language row reads as a dictation setting"
-
-
-def test_site_names_the_model_that_actually_runs(html: str):
-    """The page must not present faster-whisper as the engine."""
-    assert "parakeet" in html.lower()
-    assert "faster-whisper" not in html.lower()
-
-
-def test_site_attributes_the_model(html: str):
-    """The model is CC-BY-4.0, so attribution is owed on the page."""
-    assert "CC-BY-4.0" in html, "site must credit the model licence"
-    assert "NVIDIA" in html, "site must credit NVIDIA for the model"
-
-
-def test_site_offers_no_model_choice(html: str):
-    """No copy may imply a choice of model size or quality tier."""
-    lowered = html.lower()
-    for claim in ("pick your model", "model size", "tunable models"):
-        assert claim not in lowered, f"site still offers a model choice: {claim!r}"
-
-
-def test_mentions_toggle_mode(html: str):
-    """Toggle mode (press once to start, press again to stop) is a real
-    capability and must be documented, not just push-to-talk hold."""
-    assert "toggle mode" in html.lower(), "site must mention toggle mode"
-
-
-def test_mentions_type_while_speaking(html: str):
-    """Type while speaking (toggle mode types each chunk as it's transcribed,
-    instead of once at stop) is a real setting and must be documented."""
-    lowered = html.lower()
-    assert "type while speaking" in lowered, "site must mention the Type while speaking setting"
-    assert "after each pause" in lowered or "pause by pause" in lowered, (
-        "site must describe typing while speaking / after each pause"
-    )
+    for gone in ("faster-whisper", "75 ms", "1.4 gb", "chime", "zero data", "sox", "learns your words", "homebrew"):
+        assert gone not in lowered, gone

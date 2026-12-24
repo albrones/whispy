@@ -30,7 +30,7 @@ The main thread orchestrates and reviews; subagents execute and report.
 
 ## 🛠️ Core Tech Stack & Environment
 - **Platform:** macOS (Apple Silicon/Intel) and Linux (X11 and Wayland sessions).
-- **Language:** Rust (`v2/`: `whispy-core` the engines and pipeline, `whispy2` the app, `banc` the bench). The Python app (V1) is gone; its last state is the git tag `v1`. Python remains only as repository tooling: `scripts/release.py`, `scripts/build_docs.py` and the pytest guards in `tests/` (dependencies in `requirements-dev.txt`, `make install`).
+- **Language:** Rust (`v2/`: `whispy-core` the engines and pipeline, `whispy2` the app, `banc` the bench). The Python app (V1) is gone; its last state is the git tag `v1`. Python remains only as repository tooling: `scripts/release.py`, `scripts/build_site.py`, `scripts/build_docs.py` and the pytest guards in `tests/` (dependencies in `requirements-dev.txt`, `make install`).
 - **Key Dependencies:** ONNX Runtime (`ort`, Parakeet TDT 0.6b v3 int8), whisper.cpp (`whisper-rs`, whisper small fallback, needs cmake), `cpal` (microphone). macOS: `objc2` (menu bar, pill, SMAppService), `core-graphics` (Fn event tap). Linux: `x11rb` (XInput 2 trigger), `enigo` (XTest / virtual keyboard typing), `ksni` (tray).
 
 ## 🚀 Operational Commands
@@ -54,7 +54,7 @@ The main thread orchestrates and reviews; subagents execute and report.
 ## 📝 Development Conventions
 - **Config:** `~/.config/whispy/config.json` (keys: `copy_to_clipboard`, `trigger_mode`, `trigger`, `type_while_speaking`, `clean_text`, `language`, `omarchy_trigger`); every other key is kept as found. The user's corrections are in `~/.config/whispy/dictionary.json` (never logged). Interface texts live in `v2/whispy2/i18n/{en,fr}.json` (app) and `packaging/omarchy/whispy-panel/i18n/{en,fr}.js` (panel): a new visible text goes in both files of its pair.
 - **Language:** All code, documentation, and UI strings must be in English.
-- **Keep the website in sync:** any user-facing change (new feature, changed install flow, renamed setting, dropped option) MUST update `website/index.html` in the same change — install commands, feature cards, and the menu-bar demo. `tests/test_website.py` guards some of this; treat it as a floor, not the whole job. User docs live in `docs/src/` and must be regenerated with `make docs` (commit `website/docs/`); `tests/test_docs_site.py` fails on stale output.
+- **Keep the website in sync:** any user-facing change (new feature, changed install flow, renamed setting, dropped option) MUST update the home page in the same change — install steps, claims, and the menu-bar demo. Its sources are `docs/site/` (`home.html`, and its texts in English and French, `en.json` and `fr.json`); `make docs` writes `website/index.html` and `website/fr/index.html`, never edited by hand. `tests/test_website.py` guards some of this; treat it as a floor, not the whole job. User docs live in `docs/src/` and must be regenerated with `make docs` (commit `website/docs/`); `tests/test_docs_site.py` fails on stale output.
 - **Releases:** every `feat` or `fix` merged on `main` publishes a version (`.github/workflows/release.yml`, `scripts/release.py`).
 
 **Language Policy**

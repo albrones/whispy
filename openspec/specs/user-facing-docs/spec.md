@@ -59,4 +59,4 @@ Because the model is licensed CC-BY-4.0 while Whispy is GPL-3.0, the repository 
 - **WHEN** the repository root and the website are read
 - **THEN** `NOTICE` and the page SHALL credit NVIDIA and the CC-BY-4.0 licence
 
-_Tier: review — `NOTICE`; unit — `tests/test_website.py` (`test_site_attributes_the_model`)._
+_Tier: review — `NOTICE`; unit — `tests/test_website.py` (`test_licences_and_model_credit`)._

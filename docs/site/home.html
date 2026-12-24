@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="${lang}">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title}</title>
+<meta name="description" content="${description}">
+<link rel="canonical" href="${canonical}">
+${alternates}
+<link rel="icon" type="image/svg+xml" href="${root}assets/logo.svg">
+<link rel="icon" type="image/png" href="${root}assets/favicon.png" sizes="512x512">
+<meta name="theme-color" content="#24bf9e">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Whispy">
+<meta property="og:url" content="${canonical}">
+<meta property="og:locale" content="${og_locale}">
+<meta property="og:locale:alternate" content="${other_og_locale}">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${description}">
+<meta property="og:image" content="${og_image}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${og_image_alt}">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+${structured_data}
+</script>
+<link rel="preload" href="${root}assets/fonts/atkinson-hyperlegible-next.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="${root}home.css">
+<script>document.documentElement.classList.add("js")</script>
+</head>
+<body>
+<a class="skip" href="#content">${skip}</a>
+<div class="green" id="top">
+<header class="top wrap">
+  <a class="brand" href="#top"><svg width="38" height="38" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#0a1613"/><g stroke="#24bf9e" stroke-width="3.8" stroke-linecap="round"><path d="M16 32v.01M24 24v16M32 16v32M40 22v20M48 28v8"/></g></svg>Whispy</a>
+  <nav aria-label="${nav_label}">
+    <a href="#examples">${nav_examples}</a>
+    <a class="keep" href="#install">${nav_install}</a>
+    <a href="#privacy">${nav_privacy}</a>
+    <a href="${docs}" hreflang="en">${nav_help}</a>
+    <a href="https://github.com/albrones/whispy">GitHub</a>
+  </nav>
+  <a class="language" href="${other_language_href}" lang="${other_language}" hreflang="${other_language}">${other_language_name}</a>
+</header>
+</div>
+<main id="content">
+<div class="green"><div class="hero wrap">
+  <div>
+    <h1>${hero_title}</h1>
+    <p class="tagline">${hero_lede}</p>
+    <div class="actions computer">
+      <a class="button" href="#install">${hero_install}</a>
+      <a class="link" href="#examples">${hero_examples}</a>
+    </div>
+    <div class="phone">
+      <div class="actions"><button class="button" type="button" id="share">${share}</button></div>
+      <p class="small">${share_note}</p>
+    </div>
+    <p class="small">${hero_facts}</p>
+  </div>
+  <div>
+    <div class="scene" aria-hidden="true" id="scene">
+      <div class="menubar"><div><b>${demo_app}</b><span>${demo_file}</span><span>${demo_edit}</span></div><div><span class="tray" id="tray">⣀⣤⣶⣤</span><span>10:24</span></div></div>
+      <div class="menu" id="menu">
+        <div class="dd-header">${menu_header}</div><div>${menu_ready}</div><div class="sep"></div>
+        <div>${menu_correct_word}</div><div>${menu_dictionary}</div><div>${menu_emojis}</div><div class="sep"></div>
+        <div class="check on" id="menu-copy">${menu_copy_to_clipboard}</div><div class="check">${menu_toggle_mode}</div><div class="check on">${menu_type_while_speaking}</div><div class="check on">${menu_clean_text}</div><div>${menu_trigger}</div>
+      </div>
+      <div class="window"><header><i></i><i></i><i></i><span>${demo_window}</span></header><p><span id="output"></span><span class="caret"></span></p></div>
+      <div class="pill" id="pill"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <div class="caption" id="caption"></div>
+      <svg class="pointer" id="pointer" width="22" height="22" viewBox="0 0 24 24"><path d="M5 2.5V19l4.2-4 2.6 6 2.6-1.2-2.6-6 5.7-.2Z" fill="#fff" stroke="#0a1613" stroke-width="1.3"/></svg>
+    </div>
+  </div>
+</div></div>
+
+<section id="examples"><div class="wrap">
+  <h2>${examples_title}</h2>
+  <p class="lede">${examples_lede}</p>
+  <ul class="pairs">
+    <li class="heads"><span class="head">${examples_said}</span><span class="head">${examples_wrote}</span></li>
+    <li><span class="said" lang="fr"><s>Euh,</s> on se voit <s>mardi, non,</s> mercredi à quatorze heures trente.</span><span class="written" lang="fr">On se voit mercredi à 14 h 30.</span></li>
+    <li><span class="said" lang="fr">Le devis baisse de dix pour cent, donc cent vingt-cinq euros.</span><span class="written" lang="fr">Le devis baisse de 10 %, donc 125 euros.</span></li>
+    <li><span class="said" lang="fr">Il me faut <s>douze, pardon,</s> quinze chaises pour le trois mars.</span><span class="written" lang="fr">Il me faut 15 chaises pour le 3 mars.</span></li>
+    <li><span class="said" lang="fr">Bravo à toute l’équipe, émoji applaudissements.</span><span class="written" lang="fr">Bravo à toute l’équipe 👏</span></li>
+  </ul>
+  <p class="note">${examples_note}</p>
+</div></section>
+
+<section class="install" id="install"><div class="wrap">
+  <h2>${install_title}</h2>
+  <p class="lede">${install_lede}</p>
+  <div class="tabs" hidden role="tablist" aria-label="${tabs_label}" id="tabs">
+    <button role="tab" id="o-mac" aria-controls="p-mac" aria-selected="true">Mac</button>
+    <button role="tab" id="o-deb" aria-controls="p-deb" aria-selected="false" tabindex="-1">${tab_debian}</button>
+    <button role="tab" id="o-omarchy" aria-controls="p-omarchy" aria-selected="false" tabindex="-1">Omarchy</button>
+    <button role="tab" id="o-other" aria-controls="p-other" aria-selected="false" tabindex="-1">${tab_other}</button>
+  </div>
+
+  <div class="panel" role="tabpanel" id="p-mac" aria-labelledby="o-mac">
+    <h3 class="panel-name">Mac</h3>
+    <p>${mac_need}</p>
+    <ol class="steps">
+      <li><div><h3>${mac_command}</h3>
+        <div class="command"><code>curl -fsSL https://raw.githubusercontent.com/albrones/whispy/main/scripts/bootstrap.sh | bash</code><button class="copy" type="button">${copy}</button></div>
+        <p>${mac_command_note}</p></div></li>
+      <li><div><h3>${mac_models}</h3><p>${mac_models_note}</p></div></li>
+      <li><div><h3>${mac_permissions}</h3><p>${mac_permissions_note}</p>
+        <dl class="terms">
+          <div><dt>${mac_microphone}</dt><dd>${mac_microphone_why}</dd></div>
+          <div><dt>${mac_accessibility}</dt><dd>${mac_accessibility_why}</dd></div>
+          <div><dt>${mac_input_monitoring}</dt><dd>${mac_input_monitoring_why}</dd></div>
+        </dl><p>${mac_restart}</p></div></li>
+      <li><div><h3>${mac_fn}</h3><p>${mac_fn_note}</p></div></li>
+      <li><div><h3>${first_sentence}</h3><p>${mac_first}</p></div></li>
+    </ol>
+  </div>
+
+  <div class="panel" role="tabpanel" id="p-deb" aria-labelledby="o-deb">
+    <h3 class="panel-name">${tab_debian}</h3>
+    <p>${deb_need}</p>
+    <ol class="steps">
+      <li><div><h3>${deb_download}</h3><div class="files">
+        <a href="${download}whispy2_${version}_amd64.deb"><b>${pc_x86}</b><span>${deb_file_note}</span></a>
+        <a href="${download}whispy2_${version}_arm64.deb"><b>${pc_arm}</b><span>${deb_file_note}</span></a></div></div></li>
+      <li><div><h3>${deb_install}</h3><div class="command"><code>sudo apt install ./whispy2_*.deb
+systemctl --user start whispy2</code><button class="copy" type="button">${copy}</button></div><p>${deb_install_note}</p></div></li>
+      <li><div><h3>${linux_key}</h3><dl class="terms">
+        <div><dt>${linux_x11}</dt><dd>${linux_x11_key}</dd></div>
+        <div><dt>${linux_gnome_kde}</dt><dd>${deb_gnome_kde_key}</dd></div>
+      </dl></div></li>
+      <li><div><h3>${first_sentence}</h3><p>${linux_first}</p></div></li>
+    </ol>
+  </div>
+
+  <div class="panel" role="tabpanel" id="p-omarchy" aria-labelledby="o-omarchy">
+    <h3 class="panel-name">Omarchy</h3>
+    <p>${omarchy_need}</p>
+    <ol class="steps">
+      <li><div><h3>${omarchy_command}</h3><div class="command"><code>curl -fsSL https://raw.githubusercontent.com/albrones/whispy/main/scripts/bootstrap.sh | bash</code><button class="copy" type="button">${copy}</button></div><p>${omarchy_command_note}</p></div></li>
+      <li><div><h3>${omarchy_choose}</h3><div class="command"><code>omarchy-dictation-use whispy &amp;&amp; hyprctl reload</code><button class="copy" type="button">${copy}</button></div><p>${omarchy_choose_note}</p></div></li>
+      <li><div><h3>${first_sentence}</h3><p>${omarchy_first}</p></div></li>
+    </ol>
+  </div>
+
+  <div class="panel" role="tabpanel" id="p-other" aria-labelledby="o-other">
+    <h3 class="panel-name">${tab_other}</h3>
+    <p>${other_need}</p>
+    <ol class="steps">
+      <li><div><h3>${other_download}</h3><div class="files">
+        <a href="${download}whispy2-${version}-linux-x86_64.tar.gz"><b>${pc_x86}</b><span>${archive_file_note}</span></a>
+        <a href="${download}whispy2-${version}-linux-aarch64.tar.gz"><b>${pc_arm}</b><span>${archive_file_note}</span></a></div></div></li>
+      <li><div><h3>${other_install}</h3><div class="command"><code>tar -xzf whispy2-*-linux-*.tar.gz
+whispy2-*-linux-*/install-whispy.sh</code><button class="copy" type="button">${copy}</button></div><p>${other_install_note}</p></div></li>
+      <li><div><h3>${linux_key}</h3><dl class="terms">
+        <div><dt>${linux_x11}</dt><dd>${linux_x11_key}</dd></div>
+        <div><dt>Hyprland, sway</dt><dd>${other_hyprland_key}</dd></div>
+        <div><dt>${linux_gnome_kde}</dt><dd>${other_gnome_kde_key}</dd></div>
+      </dl></div></li>
+      <li><div><h3>${first_sentence}</h3><p>${linux_first}</p></div></li>
+    </ol>
+  </div>
+  <p class="note">${install_help}</p>
+</div></section>
+
+<section class="green" id="privacy"><div class="wrap">
+  <h2>${privacy_title}</h2>
+  <p class="lede">${privacy_lede}</p>
+  <div class="two">
+    <div><h3>${privacy_local}</h3><ul>
+      <li>${privacy_local_voice}</li>
+      <li>${privacy_local_settings}</li>
+      <li>${privacy_local_missed}</li></ul></div>
+    <div><h3>${privacy_network}</h3><ul>
+      <li>${privacy_network_download}</li>
+      <li>${privacy_network_updates}</li>
+      <li>${privacy_network_nothing_else}</li></ul></div>
+  </div>
+</div></section>
+
+<section id="for-you"><div class="wrap fit">
+  <div><h2>${fit_title}</h2><p class="lede">${fit_lede}</p></div>
+  <dl>
+    <div><dt>${fit_key}</dt><dd>${fit_key_note}</dd></div>
+    <div><dt>${fit_speed}</dt><dd>${fit_speed_note}</dd></div>
+    <div><dt>${fit_words}</dt><dd>${fit_words_note}</dd></div>
+    <div><dt>${fit_no_writing}</dt><dd>${fit_no_writing_note}</dd></div>
+    <div><dt>${fit_systems}</dt><dd>${fit_systems_note}</dd></div>
+  </dl>
+</div></section>
+
+<section class="questions"><div class="wrap">
+  <h2>${faq_title}</h2>
+  <details><summary>${faq_free}</summary><p>${faq_free_answer}</p></details>
+  <details><summary>${faq_update}</summary><p>${faq_update_answer}</p></details>
+  <details><summary>${faq_languages}</summary><p>${faq_languages_answer}</p></details>
+  <details><summary>${faq_engine}</summary><p>${faq_engine_answer}</p></details>
+  <details><summary>${faq_uninstall}</summary><p>${faq_uninstall_answer}</p></details>
+</div></section>
+</main>
+<footer class="foot"><div class="wrap">
+  <p>${footer}</p>
+  <nav aria-label="${footer_nav_label}"><a href="${docs}" hreflang="en">${nav_help}</a><a href="https://github.com/albrones/whispy">GitHub</a><a href="https://github.com/albrones/whispy/releases">${nav_releases}</a></nav>
+</div></footer>
+<script type="application/json" id="page-data">
+${page_data}
+</script>
+<script src="${root}home.js"></script>
+</body>
+</html>

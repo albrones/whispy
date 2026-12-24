@@ -63,7 +63,8 @@ format: ## Auto-format Rust and Python
 
 check: lint test ## CI-equivalent checks
 
-docs: ## Regenerate the documentation site (website/docs) from docs/src
+docs: ## Regenerate the website: the home pages (docs/site) and the help pages (docs/src)
+	$(PY) scripts/build_site.py
 	$(PY) scripts/build_docs.py
 
 clean: ## Remove caches and build artifacts

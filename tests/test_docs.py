@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from build_site import SITE_URL
+
 ROOT = Path(__file__).resolve().parent.parent
 README = ROOT / "README.md"
 AGENTS = ROOT / "AGENTS.md"
@@ -20,7 +22,7 @@ CONTRIBUTING = ROOT / "CONTRIBUTING.md"
 DOCS_DIR = ROOT / "website" / "docs"
 SCHEMA = ROOT / "docs" / "src" / "config-schema.json"
 SETTINGS_RS = ROOT / "v2" / "whispy2" / "src" / "settings.rs"
-DOCS_BASE = "https://whispy-dun.vercel.app/docs/"
+DOCS_BASE = SITE_URL + "docs/"
 INSTALL_ONE_LINER = "curl -fsSL https://raw.githubusercontent.com/albrones/whispy/main/scripts/bootstrap.sh | bash"
 
 FRENCH_MARKERS = [
@@ -120,10 +122,8 @@ def test_settings_defaults_match_the_schema(schema: dict):
 
 
 def _user_pages() -> dict[str, str]:
-    pages = {"website/index.html": (ROOT / "website" / "index.html").read_text(encoding="utf-8")}
-    for page in sorted(DOCS_DIR.glob("*.html")):
-        pages[f"website/docs/{page.name}"] = page.read_text(encoding="utf-8")
-    return pages
+    pages = sorted((ROOT / "website").rglob("*.html"))
+    return {page.relative_to(ROOT).as_posix(): page.read_text(encoding="utf-8") for page in pages}
 
 
 @pytest.mark.parametrize(
