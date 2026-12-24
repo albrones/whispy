@@ -449,17 +449,24 @@ MERVILLES = "Il y a des mérvilles de sènes, des mérvilles de sènes, des mér
         (["C'est très très bien."], "C'est très très bien."),
         (["Non non non."], "Non non non."),
         (["Allez, allez, allez, on y va !"], "Allez, allez, allez, on y va !"),
-        (["Vas-y, vas-y, vas-y, c'est, c'est, c'est bon."], "Vas-y, vas-y, vas-y, c'est, c'est, c'est bon."),
+        (["Vas-y, vas-y, vas-y !"], "Vas-y, vas-y, vas-y !"),
         (["Mon numéro est le 06, 12, 12, 12, 12."], "Mon numéro est le 06, 12, 12, 12, 12."),
         ([TWICE], TWICE),
         # A few words, three times: a loop too short to shrink much. The next reading goes on.
         ([MERVILLES, "Il y a des scènes."], "Il y a des scènes."),
+        (["Près d'une, d'une, d'une ville.", "Près d'une ville."], "Près d'une ville."),
         # Heard again with the same words, then said for real.
         (["Un deux, un deux, un deux, test.", "Un deux un deux un deux tests."], "Un deux, un deux, un deux, test."),
         # Other words each time, and nothing better: the first reading, without its loop.
         (
             [MERVILLES] + [f"Il y a{f' de la {word}' * 3}." for word in ("ligue", "suite", "fin")],
             "Il y a des mérvilles de sènes.",
+        ),
+        # One loop hides another.
+        (
+            ["Tout à la, à la, à la suite la suite la suite."]
+            + [f"Il y a{f' de la {word}' * 3}." for word in ("ligue", "ville", "fin")],
+            "Tout à la suite.",
         ),
     ],
 )

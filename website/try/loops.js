@@ -28,7 +28,7 @@ export async function withoutLoop(text) {
  * Where each one starts and ends, from its second time on.
  */
 export function repeats(text) {
-  const words = [...text.matchAll(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu)].map(({ 0: word, index }) => ({ word: word.toLowerCase(), from: index, to: index + word.length }));
+  const words = [...text.matchAll(/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*/gu)].map(({ 0: word, index }) => ({ word: word.toLowerCase(), from: index, to: index + word.length }));
   const found = [];
   for (let i = 0; i < words.length; i++) {
     let end = 0;
@@ -49,7 +49,9 @@ export function repeats(text) {
   return found;
 }
 
-/** The same text, with each of its repeats() said once. */
+/** The same text, with each of its repeats() said once, and those that this brings together. */
 export function saidOnce(text) {
-  return repeats(text).reduceRight((left, { from, to }) => left.slice(0, from) + left.slice(to), text);
+  const found = repeats(text);
+  if (!found.length) return text;
+  return saidOnce(found.reduceRight((left, { from, to }) => left.slice(0, from) + left.slice(to), text));
 }
