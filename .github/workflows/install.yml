@@ -22,9 +22,11 @@ on:
     - cron: "30 5 * * 1" # Mondays 05:30 UTC
   workflow_dispatch:
 
+# A new commit on a pull request cancels the checks of the one before. Any other
+# run (main, a release, the schedule, by hand) has a group of its own.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: install-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

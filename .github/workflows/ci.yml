@@ -14,6 +14,14 @@ on:
         type: boolean
         default: false
 
+# A new commit on a pull request cancels the checks of the one before. Any other
+# run (main, a release, the schedule, by hand) has a group of its own.
+# The name is written out: called by release.yml, github.workflow is "Release" and
+# the suites of one release would share a group and cancel each other.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Repository tooling (scripts/release.py, scripts/build_docs.py) and the
   # guards of the website, docs, install scripts and Omarchy packaging.
