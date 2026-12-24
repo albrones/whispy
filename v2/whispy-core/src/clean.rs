@@ -563,6 +563,10 @@ fn value_at(reader: &Reader, i: usize) -> Option<Value> {
     if reader.is(end, MONTHS) {
         return value(Kind::Date, end + 1);
     }
+    // « un pull neuf »: alone, the adjective as often as the number.
+    if core == "neuf" && end == i + 1 {
+        return None;
+    }
     value(Kind::Number, end)
 }
 
@@ -596,9 +600,7 @@ fn number_end(reader: &Reader, i: usize) -> Option<usize> {
         words.extend(word.map(|token| token.core.as_str()));
         let (count, looked_at) = itn::number_words(&words);
         if word.is_none() || looked_at < words.len() {
-            // « un pull neuf »: the adjective as often as the number.
-            let is_number = count > 0 && words[..count] != ["neuf"];
-            return is_number.then_some(i + count);
+            return (count > 0).then_some(i + count);
         }
     }
 }
@@ -1204,5 +1206,23 @@ mod tests {
                 shown = typed;
             }
         }
+    }
+
+    #[test]
+    fn a_correction_with_neuf_heures_keeps_the_second_hour() {
+        assert_cleaned(&[
+            (
+                "On se voit à huit heures, non, neuf heures.",
+                "On se voit à neuf heures.",
+            ),
+            (
+                "On se voit à neuf heures, non, dix heures.",
+                "On se voit à dix heures.",
+            ),
+            (
+                "On se voit à neuf heures trente, non, dix heures.",
+                "On se voit à dix heures.",
+            ),
+        ]);
     }
 }
