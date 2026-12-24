@@ -306,7 +306,8 @@ journal, models, settings and the control socket are the macOS ones, under
 `~/.whispy/` and `~/.config/whispy/`.
 
 **Install:** `scripts/bootstrap.sh` installs the missing packages (apt, dnf or
-pacman) and Rust, then runs `packaging/linux/reinstall.sh` (also `make
+pacman; `pipewire-alsa` too where PipeWire runs the sound without it, since
+Whispy records through ALSA) and Rust, then runs `packaging/linux/reinstall.sh` (also `make
 reinstall`): it builds `whispy2`, replaces a V1 install (its `whispy.service`
 unit is stopped and removed, its venv deleted, its settings kept), copies the
 binary to `~/.local/bin/whispy2` (with `~/.local/bin/whispy` linked to it, the
@@ -348,9 +349,13 @@ how it was installed, hence how it updates (`src/update.rs`).
   `~/.config/whispy/shortcuts.lua`; it needs no running Whispy. Its switch
   starts or stops the `whispy2.service` unit (`systemctl --user`), and **Start
   at login** enables or disables it.
-- **Typing**: [enigo](https://crates.io/crates/enigo), one key at a time: XTest
-  under X11, the virtual-keyboard protocol under Wayland (as `wtype`), so the
-  text reaches terminals too. « Copy to clipboard » is ignored. The
+- **Typing**: one key at a time, so the text reaches terminals too: XTest
+  through [enigo](https://crates.io/crates/enigo) under X11, a virtual keyboard
+  of our own under Wayland (as `wtype`). Its keymap holds the whole text's
+  characters, is sent before the first key and never changes: an input method
+  such as fcitx5 does not see a change under Hyprland, and characters vanish
+  (`src/linux/virtual_keyboard.rs`). Some Chromium and Electron apps running
+  natively under Wayland drop emojis typed this way. « Copy to clipboard » is ignored. The
   clipboard (`wl-copy`, else `xclip` or `xsel`) is used by the 5-minute watchdog,
   and when the text cannot be typed: GNOME and KDE do not offer that protocol,
   and Whispy knows no other way there yet, so the whole text is copied at the stop and one notification
@@ -562,7 +567,7 @@ cargo run --release --bin banc -- --trial [--since YYYY-MM-DD] [--journal PATH] 
 
 Reads `~/.whispy/v2/dictations.jsonl` and prints the dictation count, the days
 with dictation, each outcome's count and share, the release-to-delivery latency
-p50/p95/max over inserted dictations, and the clips kept in `~/.whispy/v2-lost/`
+p50/p95/max over sent dictations, and the clips kept in `~/.whispy/v2-lost/`
 over the period. Next to it, the lost-speech share weighted by audio seconds,
 for V2 and for V1 (from `~/.whispy.log` and `~/.whispy.log.1`, whose lines carry
 no date, so read whole). [`TRIAL.md`](TRIAL.md) says how the trial runs and

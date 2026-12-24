@@ -242,6 +242,7 @@ texts! {
     NoteTranscriptionFailed => "note.transcription_failed",
     NoteEndNotTranscribed => "note.end_not_transcribed",
     NoteMicrophoneFailed => "note.microphone_failed",
+    NoteNeedsPipewireAlsa => "note.needs_pipewire_alsa",
     NoteModelsFailed => "note.models_failed",
     NoteHeardNothing => "note.heard_nothing",
     NoteHeardNothingOn => "note.heard_nothing_on",

@@ -1,5 +1,5 @@
-//! Puts the text where the user is, through enigo: XTest under X11, the
-//! virtual-keyboard protocol under Wayland (Hyprland, sway).
+//! Puts the text where the user is: enigo's XTest under X11, a virtual keyboard
+//! of our own under Wayland ([`virtual_keyboard`]: Hyprland, sway).
 //!
 //! The text is always typed, as the cadrage chose: « Copy to clipboard » is a
 //! macOS paste and is not honoured here. The clipboard is touched, through
@@ -8,15 +8,10 @@
 //! and KDE offer no virtual keyboard to a Wayland client, so there the text is
 //! left on the clipboard and the user is told to paste it ([`or_copied`]).
 //!
-//! enigo connects to every backend it is built with and types through each one
-//! that answers: under Wayland, XWayland's `DISPLAY` would type the text twice.
-//! So the backend of the other session is given a display name that cannot
-//! connect ([`enigo_settings`]).
+//! One session, one way in: under Wayland, going through XWayland's `DISPLAY`
+//! as well would type the text twice, so enigo is built with X11 alone.
 //!
-//! The text goes one key at a time ([`keys`]), never through `Enigo::text`:
-//! under Wayland that commits it through the input-method protocol, which only
-//! reaches an app with an active text-input field (a terminal gets nothing, and
-//! enigo reports success). Keys go through the virtual keyboard, as `wtype`.
+//! Neither way says whether an app took the keys.
 
 use std::io::{Read, Write};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -25,37 +20,23 @@ use std::time::{Duration, Instant};
 use enigo::{Direction, Enigo, Key, Keyboard, Settings};
 
 use super::session::Session;
+use super::virtual_keyboard;
 use crate::controller::{InsertError, Inserter};
 use crate::i18n::{fill, tr, Text};
 use crate::log;
 use crate::machine::Delivery;
 
-/// A display name no X server or Wayland compositor answers to: no `:` for
-/// X11 (it fails to parse, nothing is opened), no such socket for Wayland.
-const NO_DISPLAY: &str = "whispy-not-this-session";
-
-pub struct EnigoInserter {
+pub struct LinuxInserter {
     session: Session,
 }
 
-impl EnigoInserter {
-    pub fn new(session: Session) -> EnigoInserter {
-        EnigoInserter { session }
+impl LinuxInserter {
+    pub fn new(session: Session) -> LinuxInserter {
+        LinuxInserter { session }
     }
 }
 
-/// enigo's settings for `session`: only that session's backend can connect.
-pub fn enigo_settings(session: Session) -> Settings {
-    let mut settings = Settings::default();
-    match session {
-        Session::Wayland => settings.x11_display = Some(NO_DISPLAY.to_string()),
-        Session::X11 => settings.wayland_display = Some(NO_DISPLAY.to_string()),
-        Session::None => {}
-    }
-    settings
-}
-
-impl Inserter for EnigoInserter {
+impl Inserter for LinuxInserter {
     fn deliver(&mut self, text: &str, delivery: Delivery) -> Result<(), InsertError> {
         if delivery == Delivery::Clipboard {
             return Ok(copy(self.session, text)?);
@@ -83,26 +64,34 @@ fn or_copied(
     }
 }
 
-impl EnigoInserter {
+impl LinuxInserter {
     fn type_text(&self, text: &str) -> Result<(), String> {
-        // A fresh connection per delivery: enigo's is not `Send`, and a
-        // compositor or X server restarted since the last one is picked up.
-        let mut enigo = Enigo::new(&enigo_settings(self.session)).map_err(|error| {
+        match self.session {
+            Session::Wayland => virtual_keyboard::type_text(text),
+            Session::X11 | Session::None => type_with_xtest(text),
+        }
+        .map_err(|error| {
             format!(
-                "the text could not be typed: no {} input connection ({error})",
+                "the text could not be typed ({}: {error})",
                 self.session.name()
             )
-        })?;
-        for key in keys(text) {
-            enigo
-                .key(key, Direction::Click)
-                .map_err(|error| format!("the text could not be typed ({error})"))?;
-        }
-        Ok(())
+        })
     }
 }
 
-/// The keys that type `text`: a line break is Return, a tab is Tab, any other
+fn type_with_xtest(text: &str) -> Result<(), String> {
+    // A fresh connection per delivery: enigo's is not `Send`, and an X server
+    // restarted since the last one is picked up.
+    let mut enigo = Enigo::new(&Settings::default()).map_err(|error| error.to_string())?;
+    for key in keys(text) {
+        enigo
+            .key(key, Direction::Click)
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+/// The X11 keys that type `text`: a line break is Return, a tab is Tab, any other
 /// character its own key (enigo maps it to a free keycode when the layout lacks it).
 pub fn keys(text: &str) -> impl Iterator<Item = Key> + '_ {
     text.chars().filter(|c| *c != '\r').map(|c| match c {
@@ -191,17 +180,6 @@ fn copy(session: Session, text: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_the_sessions_own_backend_can_connect() {
-        let wayland = enigo_settings(Session::Wayland);
-        assert_eq!(wayland.x11_display.as_deref(), Some(NO_DISPLAY));
-        assert_eq!(wayland.wayland_display, None);
-        let x11 = enigo_settings(Session::X11);
-        assert_eq!(x11.wayland_display.as_deref(), Some(NO_DISPLAY));
-        assert_eq!(x11.x11_display, None);
-        assert!(!NO_DISPLAY.contains(':'));
-    }
 
     #[test]
     fn each_character_is_one_key_and_line_breaks_are_return() {

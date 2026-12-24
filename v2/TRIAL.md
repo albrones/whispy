@@ -41,7 +41,7 @@ V2 passes only if **all five** hold:
 | # | criterion | read from | pass |
 |---|---|---|---|
 | 1 | lost speech | `banc --trial --since <start>`: « lost share », V2 beside V1 | V2's share ≤ V1's |
-| 2 | latency | `banc --trial --since <start>`: release-to-delivery p95 over inserted dictations | ≤ 1.5 s |
+| 2 | latency | `banc --trial --since <start>`: release-to-delivery p95 over sent dictations | ≤ 1.5 s |
 | 3 | accuracy on your voice | `banc --labelled`: WER against V1's baseline | ≤ V1 + 1 point |
 | 4 | no invented text | `banc --labelled`: text on noise clips | 0 |
 | 5 | never stuck | `banc --trial`: `clipboard` outcomes, plus the V2 log's unexplained restarts (see below) | 0 |

@@ -43,6 +43,24 @@ ok() { echo -e "${GREEN}[OK] $*${NC}"; }
 
 have_user_systemd() { command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; }
 
+# PipeWire holds the microphone, and ALSA, which Whispy records through, is not
+# pointed at it: the package pipewire-alsa does that. bootstrap.sh installs it;
+# the archive and an update have no sudo, so they say it.
+lacks_pipewire_alsa() {
+    command -v pipewire >/dev/null 2>&1 && ! command -v pulseaudio >/dev/null 2>&1 \
+        && ! grep -Eqs '^[^#]*pcm\.!?default' "${WHISPY_ALSA_CONF_DIR:-/etc/alsa/conf.d}"/*.conf /etc/asound.conf "$HOME/.asoundrc"
+}
+say_microphone_out_of_reach() {
+    lacks_pipewire_alsa || return 0
+    local install="install the package pipewire-alsa"
+    if command -v pacman >/dev/null 2>&1; then install="sudo pacman -S pipewire-alsa"
+    elif command -v apt-get >/dev/null 2>&1; then install="sudo apt install pipewire-alsa"
+    elif command -v dnf >/dev/null 2>&1; then install="sudo dnf install pipewire-alsa"
+    fi
+    warn "Whispy cannot reach the microphone yet: PipeWire's ALSA plugin is missing."
+    echo "    Install it: $install" >&2
+}
+
 # ~/.local/bin/whispy is ours when it is V2's link or V1's wrapper script. Any
 # other file there is another program with the same name: never touched.
 is_our_whispy_command() {
@@ -162,6 +180,7 @@ info "=== 4/6 Running it as the systemd --user unit $UNIT ==="
 if ! have_user_systemd; then
     warn "No systemd user session here: Whispy is installed but not started."
     echo "    From your desktop session, run: whispy2"
+    say_microphone_out_of_reach
     exit 0
 fi
 mkdir -p "$UNIT_DIR"
@@ -222,4 +241,5 @@ if ! wait_for_models "$BIN" send status; then
     echo "    To try again: systemctl --user restart whispy2   (log: $LOG)" >&2
     die "The speech models are missing."
 fi
+say_microphone_out_of_reach
 ok "Whispy is ready to dictate"

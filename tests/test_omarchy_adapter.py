@@ -203,3 +203,51 @@ def test_shortcuts_reads_back_the_preset_trigger_saved(tmp_path):
     result = subprocess.run(["bash", str(ADAPTER), "shortcuts"], env=env, capture_output=True, text=True, timeout=20)
     assert result.stdout.strip() == "f9_hold"
     assert 'o.bind_hold("F9"' in shortcuts.read_text()
+
+
+# ---------------------------------------------------------------------------
+# link.sh: the icon on the bar
+# ---------------------------------------------------------------------------
+UNKNOWN_WIDGET = "whispy.panel is not a known widget; run 'omarchy plugin list'"
+
+
+def _link(tmp_path: Path, omarchy_bar: str) -> tuple[subprocess.CompletedProcess, int]:
+    """link.sh with `omarchy_bar` as the body of omarchy-bar; also how often it was asked."""
+    env, calls = _env(tmp_path, "echo ok")
+    (tmp_path / ".config" / "omarchy").mkdir(parents=True)
+    _fake(tmp_path / "bin", "omarchy-dictation", calls)
+    _fake(tmp_path / "bin", "omarchy-bar", calls, omarchy_bar)
+    result = subprocess.run(
+        ["bash", str(ADAPTER.parent / "link.sh"), "--quiet"],
+        env={**env, "WHISPY_BAR_WAIT_S": "3"},
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    return result, calls.read_text().count("omarchy-bar put whispy.panel")
+
+
+def test_the_icon_is_asked_for_until_the_shell_knows_the_widget(tmp_path):
+    asked = tmp_path / "asked"
+    result, times = _link(
+        tmp_path,
+        f'echo x >> "{asked}"\n[ "$(wc -l < "{asked}")" -ge 3 ] || {{ echo "{UNKNOWN_WIDGET}" >&2; exit 1; }}',
+    )
+    assert result.returncode == 0, result.stderr
+    assert times == 3
+    assert "not on the bar" not in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("body", "reason", "again"),
+    [
+        (f'echo "{UNKNOWN_WIDGET}" >&2; exit 1', "not a known widget", True),
+        ('echo "omarchy-shell is not running; whispy.panel was not put on the bar"', "is not running", False),
+    ],
+)
+def test_an_icon_that_cannot_be_put_is_said_and_stops_nothing(tmp_path, body, reason, again):
+    result, times = _link(tmp_path, body)
+    assert result.returncode == 0, result.stderr
+    assert reason in result.stderr
+    assert "omarchy-bar put whispy.panel --section right --index 1" in result.stderr
+    assert (times > 1) is again

@@ -16,6 +16,7 @@ pkgbase = whispy2-bin
 	depends = libxkbcommon
 	optdepends = wl-clipboard: clipboard under Wayland
 	optdepends = xclip: clipboard under X11
+	optdepends = pipewire-alsa: the microphone, when PipeWire runs the sound
 	optdepends = jq: the dictation key picker of the Omarchy panel
 	provides = whispy2
 	conflicts = whispy2

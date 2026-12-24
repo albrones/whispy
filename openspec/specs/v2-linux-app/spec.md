@@ -2,8 +2,8 @@
 
 ## Purpose
 Whispy V2 under Linux: dictation with Right Ctrl under X11, through the
-control socket under Wayland (the compositor's binding), the text typed with
-enigo, an X11 tray icon that never stops dictation, and clear words when the
+control socket under Wayland (the compositor's binding), the text typed
+one key at a time, an X11 tray icon that never stops dictation, and clear words when the
 key cannot be listened to.
 
 ## Requirements
@@ -24,7 +24,7 @@ _Tier: e2e — `whispy2/linux-e2e/x11.sh` (Xvfb, XTest, PulseAudio null sink, re
 _Tier: unit — `linux::x11_trigger` `Decoder`._
 
 ### Requirement: Dictation through the control socket under Wayland
-Under a Wayland session, `whispy2` SHALL listen to no key: the compositor's binding SHALL drive the dictation through the control socket (`start`, `stop`, `toggle`). The text SHALL be typed with enigo through the virtual-keyboard protocol, one key at a time, and only the Wayland backend SHALL be able to connect (no second copy through XWayland).
+Under a Wayland session, `whispy2` SHALL listen to no key: the compositor's binding SHALL drive the dictation through the control socket (`start`, `stop`, `toggle`). The text SHALL be typed through the virtual-keyboard protocol, one key at a time, and never a second time through XWayland. A virtual keyboard's keymap SHALL be sent once, before its first key, and SHALL NOT change: under Hyprland an input method (fcitx5) is not told of a change, and characters would be lost.
 
 #### Scenario: Socket start and stop under Wayland
 - **WHEN** `start` is sent to the socket, « Ajouter trois tests » is spoken, then `stop` is sent, with a terminal focused
@@ -32,11 +32,20 @@ Under a Wayland session, `whispy2` SHALL listen to no key: the compositor's bind
 
 _Tier: e2e — `whispy2/linux-e2e/wayland.sh` (sway headless, foot); Hyprland at the user's recette._
 
-#### Scenario: One backend per session
-- **WHEN** enigo's settings are built for a Wayland session
-- **THEN** the X11 display name SHALL be one that cannot connect, and the reverse for X11
+#### Scenario: One keymap per keyboard
+- **WHEN** a text with digits, punctuation, accented capitals and an emoji is typed under a French layout
+- **THEN** the compositor SHALL receive one keymap per virtual keyboard, before its first key
 
-_Tier: unit — `linux::inserter`._
+_Tier: integration — `whispy2/tests/wayland_keymap.rs` (a fake compositor); unit — `linux::virtual_keyboard`._
+
+### Requirement: A microphone PipeWire keeps out of reach is said
+Whispy records through ALSA. When PipeWire runs the sound and nothing points ALSA's default device at it (the package `pipewire-alsa`), `scripts/bootstrap.sh` SHALL install that package with the others, `packaging/linux/reinstall.sh` and the packages SHALL say to install it, and a dictation whose microphone does not open, or hears nothing, SHALL raise an alert that names it.
+
+#### Scenario: PipeWire without its ALSA plugin
+- **WHEN** a dictation starts and the microphone cannot be opened or hears nothing
+- **THEN** the alert SHALL name the package `pipewire-alsa`
+
+_Tier: unit — controller, `linux::sound`; `tests/test_install_scripts.py` for the installers._
 
 ### Requirement: A text that cannot be typed is copied, and said
 When no typing backend answers (GNOME and KDE offer no virtual keyboard under Wayland), or typing fails, `whispy2` SHALL put the dictation's whole text on the clipboard (`wl-copy`, else `xclip` or `xsel`) and post one notification « Text copied: paste it » naming Ctrl+V; the journal SHALL say `clipboard`. It SHALL call the text copied only once the clipboard tool has exited with success, within 3 s. With « Type while speaking », the passes SHALL stop trying after the first one and only the stop's whole text SHALL be announced. When the copy fails too, the notification SHALL be « Can't type into apps », with the reason and `whispy2 send last`. The README, the docs and the site SHALL name the desktops where the text is copied.

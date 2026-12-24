@@ -493,6 +493,11 @@ impl Alert {
         )
     }
 
+    /// The microphone does not open, and `remedy` says what to do about it.
+    pub fn microphone_out_of_reach(remedy: &str) -> Alert {
+        Alert::new(Text::AlertNoMicrophone, remedy.to_string(), None)
+    }
+
     pub fn microphone_heard_nothing(message: &str) -> Alert {
         Alert::new(Text::AlertHeardNothing, message.to_string(), None)
     }

@@ -113,11 +113,24 @@ linux_has_package() {
     esac
 }
 
+# Does PipeWire hold the microphone out of Whispy's reach? Whispy records
+# through ALSA, whose default device is then the sound card itself, busy, unless
+# the package pipewire-alsa (same name for apt, dnf and pacman) points it at
+# PipeWire. Many desktops install it; Omarchy's ARM image does not. PulseAudio
+# has a plugin of its own, and a machine without a sound server needs none.
+# Same check in packaging/linux/reinstall.sh and v2/whispy2/src/linux/sound.rs.
+lacks_pipewire_alsa() {
+    command -v pipewire >/dev/null 2>&1 && ! command -v pulseaudio >/dev/null 2>&1 \
+        && ! grep -Eqs '^[^#]*pcm\.!?default' "${WHISPY_ALSA_CONF_DIR:-/etc/alsa/conf.d}"/*.conf /etc/asound.conf "$HOME/.asoundrc"
+}
+
 # Prints the packages this machine lacks, named for package manager $1: what
 # building whispy2 needs (a C/C++ toolchain, cmake and clang for whisper.cpp,
 # pkg-config with the ALSA, xkbcommon and OpenSSL headers), curl (rustup, and the
 # models at first launch), notify-send for alerts, and the session's clipboard
-# tool (the 5-minute watchdog leaves the text there).
+# tool (the 5-minute watchdog leaves the text there), and PipeWire's ALSA plugin
+# where the microphone needs it. An update started in the menu leaves the plugin
+# out: it cannot install it, and must not stop for it (reinstall.sh says it).
 linux_missing_packages() {
     local manager="$1" wanted=() missing=() package
     case "$manager" in
@@ -129,6 +142,9 @@ linux_missing_packages() {
         wanted+=(wl-clipboard)
     else
         wanted+=(xclip)
+    fi
+    if [ "$WHISPY_UNATTENDED" != "1" ] && lacks_pipewire_alsa; then
+        wanted+=(pipewire-alsa)
     fi
     for package in "${wanted[@]}"; do
         linux_has_package "$manager" "$package" || missing+=("$package")

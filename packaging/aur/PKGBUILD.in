@@ -9,6 +9,7 @@ license=('GPL-3.0-only')
 depends=('alsa-lib' 'curl' 'gcc-libs' 'git' 'glibc' 'libnotify' 'libxkbcommon')
 optdepends=('wl-clipboard: clipboard under Wayland'
             'xclip: clipboard under X11'
+            'pipewire-alsa: the microphone, when PipeWire runs the sound'
             'jq: the dictation key picker of the Omarchy panel')
 provides=('whispy2')
 conflicts=('whispy2')

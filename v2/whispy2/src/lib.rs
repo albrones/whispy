@@ -4,7 +4,7 @@
 //! - [`controller`]: runs it against a microphone, the pipeline and an inserter (ports).
 //! - [`app`]: the start-up both platforms share, around their adapters.
 //! - [`mac`]: the macOS adapters behind those ports, and the menu bar.
-//! - [`linux`]: the Linux adapters (X11 key, enigo, tray icon, notifications).
+//! - [`linux`]: the Linux adapters (X11 key, typing, tray icon, notifications).
 //! - [`microphone`]: the default input device through cpal, both platforms.
 //! - [`control`]: the local socket that drives V2 and keeps it single.
 //! - [`correction`]: « Correct this word… »: what is selected, and its replacement in place.

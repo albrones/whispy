@@ -28,7 +28,7 @@ echo "### X11: Right Ctrl, the tray icon, Quit (criteria 1 and 3)"
 run '/e2e/x11.sh'
 echo "### X11 without a tray host, X11 without an X server (criteria 3 and 4)"
 run '/e2e/x11-degraded.sh'
-echo "### Wayland: the control socket and enigo (criterion 2)"
+echo "### Wayland: the control socket and the virtual keyboard (criterion 2)"
 # sway refuses to run as root.
 run 'useradd -m e2e && su e2e -c /e2e/wayland.sh'
 echo "### Omarchy: the dictation keys and the bar panel on the control socket (card 2/3)"

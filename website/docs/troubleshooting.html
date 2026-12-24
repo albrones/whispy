@@ -90,6 +90,10 @@ journalctl --user -u whispy2 -e</code></pre>
 <div class="fix" data-os="macos"><p>If Whispy says « Microphone heard nothing », the default input device is muted or wrong. Pick the right one in <strong>System Settings → Sound → Input</strong>: Whispy opens the current default at each dictation. Check that <strong>Whispy V2</strong> is allowed in <strong>Privacy &amp; Security → Microphone</strong>.</p></div>
 </details>
 <details class="cause" data-os="linux">
+<summary>« Install the package pipewire-alsa »</summary>
+<div class="fix" data-os="linux"><p>PipeWire holds the microphone, and Whispy records through ALSA: the package <code>pipewire-alsa</code> connects the two. The one-line installer adds it; with a package or the archive, install it yourself (<code>sudo pacman -S pipewire-alsa</code>, <code>sudo apt install pipewire-alsa</code> or <code>sudo dnf install pipewire-alsa</code>), then dictate again.</p></div>
+</details>
+<details class="cause" data-os="linux">
 <summary>GNOME or KDE under Wayland: the text is copied, not typed</summary>
 <div class="fix" data-os="linux"><p>Whispy cannot type on these desktops yet, as it does on Hyprland and sway. It puts the text on the clipboard and a notification says so: paste it with <kbd>Ctrl</kbd>+<kbd>V</kbd> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> in a terminal). If the notification says the text was not copied either, install <code>wl-clipboard</code>; <code>whispy2 send last</code> shows the last text. An X11 session, where your desktop still has one, types.</p></div>
 </details>

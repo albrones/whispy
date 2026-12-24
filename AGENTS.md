@@ -31,7 +31,7 @@ The main thread orchestrates and reviews; subagents execute and report.
 ## 🛠️ Core Tech Stack & Environment
 - **Platform:** macOS (Apple Silicon/Intel) and Linux (X11 and Wayland sessions).
 - **Language:** Rust (`v2/`: `whispy-core` the engines and pipeline, `whispy2` the app, `banc` the bench). The Python app (V1) is gone; its last state is the git tag `v1`. Python remains only as repository tooling: `scripts/release.py`, `scripts/build_site.py`, `scripts/build_docs.py` and the pytest guards in `tests/` (dependencies in `requirements-dev.txt`, `make install`).
-- **Key Dependencies:** ONNX Runtime (`ort`, Parakeet TDT 0.6b v3 int8), whisper.cpp (`whisper-rs`, whisper small fallback, needs cmake), `cpal` (microphone). macOS: `objc2` (menu bar, pill, SMAppService), `core-graphics` (Fn event tap). Linux: `x11rb` (XInput 2 trigger), `enigo` (XTest / virtual keyboard typing), `ksni` (tray).
+- **Key Dependencies:** ONNX Runtime (`ort`, Parakeet TDT 0.6b v3 int8), whisper.cpp (`whisper-rs`, whisper small fallback, needs cmake), `cpal` (microphone). macOS: `objc2` (menu bar, pill, SMAppService), `core-graphics` (Fn event tap). Linux: `x11rb` (XInput 2 trigger), `enigo` (XTest typing), `wayland-client` (virtual keyboard typing), `ksni` (tray).
 
 ## 🚀 Operational Commands
 - **Install:** `scripts/bootstrap.sh` (the one-liner) installs the toolchain and builds Whispy. macOS: `Whispy V2.app` in `/Applications`, autostart through its in-app "Start at login" (SMAppService). Linux: `~/.local/bin/whispy2` run by the `systemd --user` unit `whispy2.service`.
@@ -47,7 +47,7 @@ The main thread orchestrates and reviews; subagents execute and report.
 - **The app (`v2/whispy2`):** one binary per platform, with a pure, unit-tested state machine (`machine.rs`) and a platform layer: `src/mac/` (menu bar, pill, event tap, paste by a posted ⌘V) and `src/linux/` (X11 trigger, tray, typing, notifications).
   - **Trigger:** macOS listens to Fn (or Right Command, Right Option, F13) through a listen-only event tap (**Input Monitoring**). Linux X11 listens to Right Ctrl through XInput 2 raw events, without grabbing it. Under Wayland there is no in-process listener: the compositor binding (Omarchy: `packaging/omarchy/omarchy-dictation-whispy`) calls `whispy2 send start|stop|toggle`.
   - **Transcription:** `whispy-core` (Parakeet, then whisper small when Parakeet hears nothing; gates for silence and noise; hesitations, corrections and spoken emojis cleaned; French numbers in digits; the user's dictionary last).
-  - **Text insertion:** macOS pastes through the clipboard (⌘V posted as a key event) or types (posted key events), which needs **Accessibility**. Linux always types with `enigo`.
+  - **Text insertion:** macOS pastes through the clipboard (⌘V posted as a key event) or types (posted key events), which needs **Accessibility**. Linux always types: with `enigo` under X11, with its own virtual keyboard under Wayland (`src/linux/virtual_keyboard.rs`: one keymap, sent before the first key, never changed).
   - **UI:** macOS menu bar and pill; Linux X11 tray icon; Omarchy bar panel (`packaging/omarchy/whispy-panel/`, Quickshell) reading the control socket and driving the `whispy2.service` unit.
 - **Permissions (Critical):** macOS needs **Microphone**, **Accessibility** and **Input Monitoring** for `Whispy V2`. Linux has no permission prompts.
 
