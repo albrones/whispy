@@ -361,8 +361,10 @@ function listenToKey(signal) {
     "keydown",
     (e) => {
       if (e.code !== KEY) {
-        // With another key it is a shortcut, such as Ctrl+C: not for us.
-        if (keyDown) cancel();
+        // With another key it is a shortcut, such as Ctrl+C: not for us. But a letter that comes
+        // without the modifier being held is typed by an app: see below.
+        if (!keyDown || !(apple ? e.altKey : e.ctrlKey)) return;
+        cancel();
         keyDown = false;
         return;
       }
@@ -383,6 +385,19 @@ function listenToKey(signal) {
     },
     { signal }
   );
+  // The Whispy app, set on this same key, types here what it hears. On a Mac its spaces do not come
+  // from the space bar: they must not press a button, nor scroll the trial off the screen.
+  for (const kind of ["keydown", "keyup"]) {
+    addEventListener(
+      kind,
+      (e) => {
+        if (e.key !== " " || !e.code || e.code === "Space") return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      },
+      { signal, capture: true }
+    );
+  }
   // The release of a key is never told to a window that lost the focus.
   addEventListener(
     "blur",

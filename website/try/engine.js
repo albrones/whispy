@@ -33,7 +33,7 @@ let active = null; // the engine in use: see start()
 let loading = null; // the one being prepared
 
 export async function support() {
-  const isAble = isSecureContext && canRunSimd() && "caches" in self;
+  const isAble = isSecureContext && canRunSimd() && "caches" in self && "CompressionStream" in self;
   if (!isAble) return { light: false, real: false, reason: "browser" };
   const reason = await whyNotReal();
   return reason ? { light: true, real: false, reason } : { light: true, real: true };
@@ -43,7 +43,8 @@ async function whyNotReal() {
   // An iPad says it is a Mac, but no Mac has a touch screen.
   const isMobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
   if (isMobile) return "mobile";
-  if (navigator.deviceMemory < 8) return "memory"; // only Chromium says; the others are given a chance
+  // Only Chromium says; the others are given a chance. So is Brave, which answers at random.
+  if (!navigator.brave && navigator.deviceMemory < 8) return "memory";
   if (await isCached("real")) return null;
   const { quota = Infinity, usage = 0 } = (await navigator.storage?.estimate?.()) ?? {};
   return quota - usage < MODELS.real.bytes ? "storage" : null;

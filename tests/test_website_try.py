@@ -162,12 +162,50 @@ def test_a_shortcut_is_not_a_dictation(visit):
     assert page.js(TEXTS) == []
 
 
+def test_the_app_typing_on_the_same_key_does_not_end_a_dictation(visit):
+    """Whispy set on the trial's key hears it too, and types: every character on the A key, no modifier."""
+    page = visit()
+    page.until(READY)
+    page.js("document.querySelector('#try-talk').focus({preventScroll: true})")
+    code, key, flag = key_of(page)
+    page.key("rawKeyDown", code, key, flag)
+    page.until(LISTENING)
+    before = page.js("scrollY")
+    for focus in ("#try-talk", "#try"):
+        page.js(f"document.querySelector('{focus}').focus({{preventScroll: true}})")
+        for character in "un mur ":
+            page.key("keyDown", "KeyA", character, text=character)
+            page.key("keyUp", "KeyA", character)
+    time.sleep(0.5)
+    assert page.js(PHASE) == "listening" and page.js("scrollY") == before
+    page.key("keyUp", code, key)
+    page.until(READY)
+    assert page.js(TEXTS) == [FRENCH]
+
+
 def test_a_tap_in_hold_mode_says_to_hold(visit):
     page = visit()
     page.until(READY)
     page.click("#try-talk")
     page.until(f"{READY} && document.querySelector('#try-status').textContent.includes('short')")
     assert page.js(TEXTS) == []
+
+
+# --- What the engine receives -------------------------------------------------
+
+
+@pytest.mark.parametrize("rate", [24000, 44100, 48000])
+def test_what_is_above_8_khz_does_not_fold_back_onto_the_speech(visit, rate):
+    """The level, out over in, of a tone in the speech, then of one that 16 kHz cannot carry."""
+    speech, hiss = visit(click=False).js(f"""
+      import("/try/mic.js").then(({{ to16k }}) => [1000, 11000].map((pitch) => {{
+        const input = Float32Array.from({{ length: {rate} }}, (_, i) => Math.sin((2 * Math.PI * pitch * i) / {rate}));
+        const middle = to16k(input, {rate}).subarray(4000, 12000);
+        return Math.sqrt((2 * middle.reduce((sum, x) => sum + x * x, 0)) / middle.length);
+      }}))
+    """)
+    assert speech == pytest.approx(1, abs=0.01)
+    assert hiss < 0.01
 
 
 # --- What leaves the page -----------------------------------------------------
@@ -354,6 +392,91 @@ def test_without_the_real_model_the_light_one_still_works(visit, fake, says):
     assert bool(shown(page, "#try-real-start")) == (fake == "cut")
     dictate(page, lambda: page.press("#try-talk"), page.release, 1)
     assert page.js("fakeEngineCalls.at(-1).transcribe") == "light"
+
+
+@pytest.mark.parametrize(
+    "chain, said",
+    [
+        # Each word, then what follows it with its score: the likeliest makes a loop, the next one ends it.
+        ({"": [["la", 9]], "la": [["Ġsuite", 9]], "Ġsuite": [["Ġla", 9], ["", 7]], "Ġla": [["Ġsuite", 9]]}, "la suite"),
+        # Said for real.
+        (
+            {
+                "": [["non", 9]],
+                "non": [["Ġnon", 9]],
+                "Ġnon": [["Ġnon,", 9]],
+                "Ġnon,": [["Ġmerci", 9]],
+                "Ġmerci": [["", 9]],
+            },
+            "non non non, merci",
+        ),
+    ],
+)
+def test_the_light_model_does_not_write_a_loop(browser, chain, said):
+    http = server(fake=False)
+    threading.Thread(target=http.serve_forever, daemon=True).start()
+    browser.open(f"http://localhost:{http.server_port}/")
+    read = """async (chain) => {
+      const { whisper } = await import("/try/whisper.js");
+      const END = 50257, words = Object.keys(chain).filter(Boolean), id = (word) => (word ? 100 + words.indexOf(word) : END);
+      class Tensor { constructor(type, data, dims) { Object.assign(this, { data, dims }); } }
+      const decoder = { inputNames: [], async run({ input_ids: { data } }) {
+        const size = 51865, logits = new Float32Array(data.length * size).fill(-99);
+        const last = Number(data.at(-1));
+        for (const [word, score] of chain[words[last - 100] ?? ""]) logits[(data.length - 1) * size + id(word)] = score;
+        return { logits: new Tensor("", logits, [1, data.length, size]) };
+      } };
+      const encoder = { run: async () => ({ last_hidden_state: null }) };
+      const vocabulary = JSON.stringify(Object.fromEntries(words.map((word) => [word, id(word)])));
+      Math.random = () => 0.9999;
+      return whisper({ Tensor }, { encoder, decoder }, new TextEncoder().encode(vocabulary))(new Float32Array(16000 * 20));
+    }"""
+    text = browser.js(f"({read})({json.dumps(chain)})")
+    http.shutdown()
+    assert text == said
+
+
+LONG = (
+    "Les voyageurs qui prennent le dernier train du soir arrivent souvent fatigués, mais ils gardent un beau souvenir "
+    "du trajet, des collines sombres et du fleuve qui brille sous la lune. Quelques photographes montent exprès dans "
+    "la première voiture pour saisir ce paysage, puis redescendent aussitôt vers la capitale avec leur matériel."
+)
+
+
+def test_a_loop_that_nothing_ended_is_written_once(browser):
+    http = server(fake=False)
+    threading.Thread(target=http.serve_forever, daemon=True).start()
+    browser.open(f"http://localhost:{http.server_port}/")
+    said = {
+        "Je fus" + " de la fin" * 12 + " de la": "Je fus de la fin de la",
+        "Un, " * 30 + "un.": "Un, un.",
+        # At the end of a long text, where the whole still compresses little.
+        LONG + " de la suite" * 11: LONG + " de la suite",
+        # A long sentence, three times.
+        "Il a été ajouté à la liste des villes où les trains de nuit s'arrêtent encore chaque dimanche matin. " * 3: (
+            "Il a été ajouté à la liste des villes où les trains de nuit s'arrêtent encore chaque dimanche matin. "
+        ),
+        "Non non non, ce n'est pas ça.": "Non non non, ce n'est pas ça.",
+        "Non, non, non, non, non, non, je ne veux pas.": "Non, non, non, non, non, non, je ne veux pas.",
+        "C'est très très bien, encore et encore et encore.": "C'est très très bien, encore et encore et encore.",
+    }
+    written = browser.js(
+        f"import('/try/loops.js').then((loops) => Promise.all({json.dumps(list(said))}.map(loops.withoutLoop)))"
+    )
+    http.shutdown()
+    assert written == list(said.values())
+
+
+def test_brave_is_not_refused_the_real_model_for_a_memory_it_makes_up(browser):
+    http = server(fake=False)
+    threading.Thread(target=http.serve_forever, daemon=True).start()
+    browser.open(f"http://localhost:{http.server_port}/")
+    browser.js("Object.defineProperty(navigator, 'deviceMemory', { get: () => 4 })")
+    support = "import('/try/engine.js').then((engine) => engine.support())"
+    assert browser.js(support) == {"light": True, "real": False, "reason": "memory"}
+    browser.js("navigator.brave = {}")
+    assert browser.js(support).get("reason") != "memory"
+    http.shutdown()
 
 
 def test_a_phone_is_told_during_the_download_that_the_real_model_is_not_for_it(visit):
