@@ -181,15 +181,16 @@ class Chrome:
         points = [self._centre(selector)] if selector else []
         self.send("Input.dispatchTouchEvent", type="touchStart" if points else "touchEnd", touchPoints=points)
 
-    def key(self, kind: str, code: str, key: str, modifiers: int = 0) -> None:
-        """`kind` is "rawKeyDown" or "keyUp"; `modifiers` 1 Alt, 2 Ctrl, 4 Meta, 8 Shift."""
-        number = {"Space": 32, "Enter": 13, "AltRight": 18, "ControlRight": 17, "KeyC": 67}[code]
+    def key(self, kind: str, code: str, key: str, modifiers: int = 0, text: str = "") -> None:
+        """`kind` is "rawKeyDown", "keyDown" with its `text`, or "keyUp"; `modifiers` 1 Alt, 2 Ctrl, 4 Meta, 8 Shift."""
+        number = {"Space": 32, "Enter": 13, "AltRight": 18, "ControlRight": 17, "KeyC": 67, "KeyA": 65}[code]
         self.send(
             "Input.dispatchKeyEvent",
             type=kind,
             code=code,
             key=key,
             modifiers=modifiers,
+            text=text,
             windowsVirtualKeyCode=number,
         )
 

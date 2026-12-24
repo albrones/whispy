@@ -22,22 +22,44 @@ export function isSilence(samples) {
 }
 
 // The microphone is recorded at its own rate, then converted: a 16 kHz AudioContext refuses the
-// microphone in Firefox before 148 (bugzilla.mozilla.org 1674892).
-async function convert(chunks, rate) {
-  const length = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
-  if (!length) return new Float32Array(0);
-  const offline = new OfflineAudioContext(1, Math.ceil((length * RATE) / rate), RATE);
-  const buffer = offline.createBuffer(1, length, rate);
+// microphone in Firefox before 148 (bugzilla.mozilla.org 1674892). Same windowed sinc as the app
+// (v2/whispy2/src/resample.rs): Chromium and WebKit convert without a filter, and what the
+// microphone hears above 8 kHz, every « s » for one, would fold back onto the speech.
+export function to16k(input, rate) {
+  if (rate === RATE) return input;
+  const step = rate / RATE;
+  const cutoff = 0.92 / Math.max(1, step);
+  const half = Math.ceil(16 * Math.max(1, step));
+  // An output sample falls on, or between, two input samples, in a few ways only: 1 from 48 kHz,
+  // 160 from 44.1 kHz. One set of weights for each.
+  const weights = new Map();
+  const weigh = (offset) =>
+    Float32Array.from({ length: 2 * half + 1 }, (_, k) => {
+      const x = Math.PI * (k - half - offset);
+      const sinc = x ? Math.sin(x * cutoff) / x : cutoff;
+      return Math.abs(x) < Math.PI * half ? sinc * 0.5 * (1 + Math.cos(x / half)) : 0;
+    });
+  const output = new Float32Array(Math.floor(input.length / step));
+  for (let i = 0; i < output.length; i++) {
+    const phase = (i * rate) % RATE;
+    const from = (i * rate - phase) / RATE - half;
+    if (!weights.has(phase)) weights.set(phase, weigh(phase / RATE));
+    const row = weights.get(phase);
+    let sum = 0;
+    for (let k = Math.max(0, -from); k < row.length && from + k < input.length; k++) sum += input[from + k] * row[k];
+    output[i] = sum;
+  }
+  return output;
+}
+
+function join(chunks) {
+  const whole = new Float32Array(chunks.reduce((sum, chunk) => sum + chunk.length, 0));
   let at = 0;
   for (const chunk of chunks) {
-    buffer.copyToChannel(chunk, 0, at);
+    whole.set(chunk, at);
     at += chunk.length;
   }
-  const source = offline.createBufferSource();
-  source.buffer = buffer;
-  source.connect(offline.destination);
-  source.start();
-  return (await offline.startRendering()).getChannelData(0);
+  return whole;
 }
 
 /** Asks for the microphone. Rejects with the DOMException of getUserMedia. */
@@ -91,7 +113,7 @@ export async function openMic(onLevel) {
       });
       const said = chunks;
       chunks = [];
-      return convert(said, context.sampleRate);
+      return to16k(join(said), context.sampleRate);
     },
     cancel() {
       node.port.postMessage("cancel");

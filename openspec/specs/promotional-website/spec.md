@@ -146,6 +146,7 @@ Under the animated demo, which stays as it is, a button SHALL open a trial in th
 #### Scenario: The key
 - **WHEN** the trial is open and on screen
 - **THEN** its key SHALL be Right Option on Apple computers and Right Ctrl elsewhere, since a site cannot read Fn; pressed with another key it is a shortcut, and SHALL write nothing
+- **AND** a letter or a space that an app types meanwhile, as Whispy does when it is set on that key, SHALL NOT end the dictation, press a button or scroll the page
 
 #### Scenario: The light version is honest
 - **WHEN** the light version is in use
@@ -157,10 +158,15 @@ Under the animated demo, which stays as it is, a button SHALL open a trial in th
 - **THEN** its size SHALL be on its button and nothing of it SHALL be downloaded
 - **AND** the light version SHALL keep working while it downloads, when it is cancelled, when the connection is cut and when the device cannot run it, which the page SHALL say
 - **AND** a phone or a tablet SHALL be told as soon as the trial opens, without being offered the real model first
+- **AND** a browser that makes up the memory it reports, as Brave does, SHALL NOT be refused the real model for it
 
 #### Scenario: Every state has its screen
 - **WHEN** the microphone is refused, absent or busy, nothing is heard, the network is cut, there is no room left, or the browser cannot run the trial
 - **THEN** the page SHALL say which, and offer to try again wherever trying again can help
+
+#### Scenario: The microphone has its own rate
+- **WHEN** the microphone records above 16 kHz
+- **THEN** what 16 kHz cannot carry SHALL be filtered out before the engine, as the app does, not folded back onto the speech
 
 #### Scenario: The voice stays in the page
 - **WHEN** the visitor dictates

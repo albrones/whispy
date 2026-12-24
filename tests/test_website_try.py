@@ -162,12 +162,50 @@ def test_a_shortcut_is_not_a_dictation(visit):
     assert page.js(TEXTS) == []
 
 
+def test_the_app_typing_on_the_same_key_does_not_end_a_dictation(visit):
+    """Whispy set on the trial's key hears it too, and types: every character on the A key, no modifier."""
+    page = visit()
+    page.until(READY)
+    page.js("document.querySelector('#try-talk').focus({preventScroll: true})")
+    code, key, flag = key_of(page)
+    page.key("rawKeyDown", code, key, flag)
+    page.until(LISTENING)
+    before = page.js("scrollY")
+    for focus in ("#try-talk", "#try"):
+        page.js(f"document.querySelector('{focus}').focus({{preventScroll: true}})")
+        for character in "un mur ":
+            page.key("keyDown", "KeyA", character, text=character)
+            page.key("keyUp", "KeyA", character)
+    time.sleep(0.5)
+    assert page.js(PHASE) == "listening" and page.js("scrollY") == before
+    page.key("keyUp", code, key)
+    page.until(READY)
+    assert page.js(TEXTS) == [FRENCH]
+
+
 def test_a_tap_in_hold_mode_says_to_hold(visit):
     page = visit()
     page.until(READY)
     page.click("#try-talk")
     page.until(f"{READY} && document.querySelector('#try-status').textContent.includes('short')")
     assert page.js(TEXTS) == []
+
+
+# --- What the engine receives -------------------------------------------------
+
+
+@pytest.mark.parametrize("rate", [24000, 44100, 48000])
+def test_what_is_above_8_khz_does_not_fold_back_onto_the_speech(visit, rate):
+    """The level, out over in, of a tone in the speech, then of one that 16 kHz cannot carry."""
+    speech, hiss = visit(click=False).js(f"""
+      import("/try/mic.js").then(({{ to16k }}) => [1000, 11000].map((pitch) => {{
+        const input = Float32Array.from({{ length: {rate} }}, (_, i) => Math.sin((2 * Math.PI * pitch * i) / {rate}));
+        const middle = to16k(input, {rate}).subarray(4000, 12000);
+        return Math.sqrt((2 * middle.reduce((sum, x) => sum + x * x, 0)) / middle.length);
+      }}))
+    """)
+    assert speech == pytest.approx(1, abs=0.01)
+    assert hiss < 0.01
 
 
 # --- What leaves the page -----------------------------------------------------
@@ -354,6 +392,18 @@ def test_without_the_real_model_the_light_one_still_works(visit, fake, says):
     assert bool(shown(page, "#try-real-start")) == (fake == "cut")
     dictate(page, lambda: page.press("#try-talk"), page.release, 1)
     assert page.js("fakeEngineCalls.at(-1).transcribe") == "light"
+
+
+def test_brave_is_not_refused_the_real_model_for_a_memory_it_makes_up(browser):
+    http = server(fake=False)
+    threading.Thread(target=http.serve_forever, daemon=True).start()
+    browser.open(f"http://localhost:{http.server_port}/")
+    browser.js("Object.defineProperty(navigator, 'deviceMemory', { get: () => 4 })")
+    support = "import('/try/engine.js').then((engine) => engine.support())"
+    assert browser.js(support) == {"light": True, "real": False, "reason": "memory"}
+    browser.js("navigator.brave = {}")
+    assert browser.js(support).get("reason") != "memory"
+    http.shutdown()
 
 
 def test_a_phone_is_told_during_the_download_that_the_real_model_is_not_for_it(visit):
