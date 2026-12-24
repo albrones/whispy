@@ -152,6 +152,9 @@ pub struct Finish {
     /// The open audio, when the gates call it speech and no text came back:
     /// the app keeps it as a lost clip for the bench.
     pub lost: Option<Vec<f32>>,
+    /// The engine failed on the open audio: `typed` only holds what the passes
+    /// had heard before.
+    pub has_failed: bool,
 }
 
 /// An emoji said in the open audio (seconds since the stream began).
@@ -530,6 +533,7 @@ impl Streamer {
                     typed,
                     engine: None,
                     lost: is_speech.then_some(open),
+                    has_failed: true,
                 });
             }
         };
@@ -540,6 +544,7 @@ impl Streamer {
             engine: engine.filter(|_| !typed.is_empty()),
             typed,
             lost: is_lost.then_some(open),
+            has_failed: false,
         })
     }
 
@@ -1895,6 +1900,7 @@ mod tests {
             finish.lost.is_some(),
             "the audio the engine failed on is kept"
         );
+        assert!(finish.has_failed);
     }
 
     #[test]

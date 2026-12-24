@@ -265,7 +265,10 @@ fn send_toggle(status: &Status, send: &dyn Fn(Event) -> bool) -> bool {
         (TriggerMode::Hold, State::Recording { .. }) => {
             send(Event::TriggerUp(release_stamp(status.state, now)))
         }
-        (TriggerMode::Hold, _) => send(Event::TriggerDown(now)),
+        // The release first: a press that started nothing (sent during a
+        // transcription) or whose recording the time limit ended has had none,
+        // and the machine would ignore this one. Without one it changes nothing.
+        (TriggerMode::Hold, _) => send(Event::TriggerUp(now)) && send(Event::TriggerDown(now)),
     }
 }
 
@@ -519,7 +522,10 @@ mod tests {
     #[test]
     fn toggle_in_hold_mode_starts_when_idle_and_stops_as_a_hold_when_recording() {
         let sent = toggle_sent(TriggerMode::Hold, State::Idle);
-        assert!(matches!(sent.as_slice(), [Event::TriggerDown(_)]));
+        assert!(matches!(
+            sent.as_slice(),
+            [Event::TriggerUp(_), Event::TriggerDown(_)]
+        ));
         let now = Instant::now();
         let recording = State::Recording {
             mode: Mode::Hold,
@@ -632,5 +638,62 @@ mod tests {
             last_json(Some("Il a dit \"oui\".\n")),
             "{\"text\":\"Il a dit \\\"oui\\\".\\n\"}"
         );
+    }
+
+    /// Sends one `toggle` to `machine`, in hold mode.
+    fn toggle_in_hold_mode(machine: &mut crate::machine::Machine) {
+        for event in toggle_sent(TriggerMode::Hold, machine.state()) {
+            machine.handle(event);
+        }
+    }
+
+    fn assert_the_next_toggles_start_then_stop(machine: &mut crate::machine::Machine) {
+        toggle_in_hold_mode(machine);
+        assert!(
+            matches!(machine.state(), State::Recording { .. }),
+            "{:?}",
+            machine.state()
+        );
+        toggle_in_hold_mode(machine);
+        assert!(
+            matches!(machine.state(), State::Transcribing { .. }),
+            "{:?}",
+            machine.state()
+        );
+    }
+
+    #[test]
+    fn a_toggle_starts_a_dictation_after_the_microphone_could_not_be_opened() {
+        let mut machine = crate::machine::Machine::new();
+        toggle_in_hold_mode(&mut machine);
+        machine.handle(Event::CaptureFailed);
+        assert_eq!(machine.state(), State::Idle);
+        assert_the_next_toggles_start_then_stop(&mut machine);
+    }
+
+    #[test]
+    fn a_toggle_during_the_transcription_does_not_deaden_the_next_ones() {
+        let mut machine = crate::machine::Machine::new();
+        toggle_in_hold_mode(&mut machine);
+        toggle_in_hold_mode(&mut machine);
+        assert!(matches!(machine.state(), State::Transcribing { .. }));
+        toggle_in_hold_mode(&mut machine);
+        machine.handle(Event::Transcribed("hello".into()));
+        machine.handle(Event::Inserted);
+        assert_eq!(machine.state(), State::Idle);
+        assert_the_next_toggles_start_then_stop(&mut machine);
+    }
+
+    #[test]
+    fn a_toggle_starts_a_dictation_after_the_time_limit_stopped_one() {
+        let mut machine = crate::machine::Machine::new();
+        toggle_in_hold_mode(&mut machine);
+        machine.handle(Event::Tick(
+            Instant::now() + crate::machine::RECORDING_LIMIT + Duration::from_secs(1),
+        ));
+        machine.handle(Event::Transcribed("hello".into()));
+        machine.handle(Event::Inserted);
+        assert_eq!(machine.state(), State::Idle);
+        assert_the_next_toggles_start_then_stop(&mut machine);
     }
 }

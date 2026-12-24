@@ -787,6 +787,8 @@ struct Pending {
     trigger: Source,
     engine: Option<&'static str>,
     length: usize,
+    /// What follows the text could not be transcribed.
+    is_end_missing: bool,
     /// The stop's steps before the typing, for [`stop_line`].
     steps: StopSteps,
 }
@@ -929,6 +931,13 @@ fn spawn_worker<I: Inserter + 'static>(
                             let _ = controller.send(insertion_input(error));
                         }
                         if let Some(done) = pending.take() {
+                            // After the insertion's own alert (the text is on
+                            // the clipboard), which would replace this note. A
+                            // text inserted nowhere is the worse news: it stays.
+                            if done.is_end_missing && outcome != Outcome::Failed {
+                                let note = tr(Text::NoteEndNotTranscribed).to_string();
+                                let _ = controller.send(Input::Note(note));
+                            }
                             log::line(&stop_line(
                                 done.steps,
                                 text.chars().count(),
@@ -964,6 +973,7 @@ fn spawn_worker<I: Inserter + 'static>(
                         trigger: dictation.trigger,
                         engine: done.engine,
                         length: done.length,
+                        is_end_missing: done.is_end_missing,
                         steps,
                     });
                 } else {
@@ -1056,11 +1066,14 @@ struct Transcribed {
     whole: String,
     /// Set when the user should hear an alert and see this note.
     alert: Option<String>,
+    /// The open audio could not be transcribed: the text stops before it.
+    is_end_missing: bool,
 }
 
 impl Transcribed {
     fn without_text(event: Event, outcome: Outcome) -> Self {
         Transcribed {
+            is_end_missing: event == Event::TranscriptionFailed,
             event,
             outcome,
             engine: None,
@@ -1107,7 +1120,10 @@ fn finish_stream(
             return transcribe_samples(None, &rest, lost_clips);
         }
         keep_lost_clip(&rest, lost_clips);
-        return held_number(held);
+        return Transcribed {
+            is_end_missing: true,
+            ..held_number(held)
+        };
     };
     let rest = streamer.rest().to_vec();
     match streamer.finish(pipeline) {
@@ -1127,6 +1143,7 @@ fn finish_stream(
                 event: Event::Transcribed(finish.typed),
                 outcome,
                 alert: None,
+                is_end_missing: finish.has_failed,
             }
         }
         Err(error) => {
@@ -1149,6 +1166,7 @@ fn held_number(text: String) -> Transcribed {
         event: Event::Transcribed(text),
         outcome: Outcome::Inserted,
         alert: None,
+        is_end_missing: false,
     }
 }
 
@@ -1181,6 +1199,7 @@ fn transcribe_samples(
                 event: Event::Transcribed(transcript.text),
                 outcome,
                 alert: None,
+                is_end_missing: false,
             }
         }
         Err(error) => {
@@ -1367,8 +1386,11 @@ impl LiveDictation {
         // pipeline's gates drop it ([`Streamer::finish`]).
         let streamer = self.streamer.take().unwrap_or_default();
         let done = finish_stream(pipeline, streamer, lost_clips);
-        let Event::Transcribed(last) = done.event else {
-            return done;
+        let last = match done.event {
+            Event::Transcribed(last) => last,
+            // The text no passage could type is not lost with the engine.
+            _ if self.has_insertion_failed => String::new(),
+            _ => return done,
         };
         let whole = format!("{}{last}", self.typed);
         let outcome = match (self.typed.is_empty(), self.has_insertion_failed) {
@@ -1388,6 +1410,8 @@ impl LiveDictation {
             length: whole.chars().count(),
             whole,
             alert: None,
+            // Noted only when the stop puts back a refused passage.
+            is_end_missing: self.has_insertion_failed && done.is_end_missing,
         }
     }
 }
@@ -1418,7 +1442,7 @@ fn now_ms() -> u128 {
 mod tests {
     use super::*;
     use crate::log::testing::temp_dir;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::Mutex;
     use std::time::Duration;
     use whispy_core::Transcriber;
@@ -3174,5 +3198,171 @@ mod tests {
         let tail = caption_tail("été à Zürich, déjà là", 7);
         assert!(tail.chars().count() <= 7, "{tail}");
         assert!("été à Zürich, déjà là".ends_with(&tail));
+    }
+
+    /// Text no passage could type is not lost when the engine fails at the stop.
+    #[test]
+    fn a_refused_passage_is_inserted_even_when_the_stop_cannot_transcribe() {
+        struct Fails;
+        impl Transcriber for Fails {
+            fn name(&self) -> &'static str {
+                "fails"
+            }
+            fn transcribe(&mut self, _: &[f32]) -> Result<String, whispy_core::Error> {
+                Err(whispy_core::Error::Inference("the engine broke".into()))
+            }
+            fn transcribe_timed(
+                &mut self,
+                _: &[f32],
+            ) -> Result<Option<Vec<whispy_core::Word>>, whispy_core::Error> {
+                Err(whispy_core::Error::Inference("the engine broke".into()))
+            }
+        }
+        let mut words = sentence_start();
+        words.extend([
+            word("la", 2.4, 2.6),
+            word("fin", 2.7, 3.0),
+            word("ici.", 3.1, 3.6),
+        ]);
+        let (mut live, _) = live_typed_then(words, &syllables(1.8, 0.03));
+        live.has_insertion_failed = true;
+        let mut broken = pipeline(Fails).unwrap();
+        let lost = LostClips { directory: None };
+        let done = live.finish(Some(&mut broken), &a_stop(), Delivery::Paste, &lost);
+        assert_eq!(
+            done.event,
+            Event::Transcribed("Je dicte une phrase et voici".to_string())
+        );
+        assert!(done.is_end_missing);
+        assert_eq!(done.whole, "Je dicte une phrase et voici");
+    }
+
+    #[test]
+    fn a_refused_passage_inserted_with_a_number_held_back_still_misses_its_end() {
+        let (mut live, _) = live_holding_a_number();
+        live.has_insertion_failed = true;
+        let lost = LostClips { directory: None };
+        let done = live.finish(None, &a_stop(), Delivery::Paste, &lost);
+        assert_eq!(
+            done.event,
+            Event::Transcribed("Rappelle moi à 14 heures".to_string())
+        );
+        assert!(done.is_end_missing);
+    }
+
+    #[test]
+    fn a_refused_passage_inserted_with_its_end_misses_nothing() {
+        let (mut live, mut pipeline) = live_holding_a_number();
+        live.has_insertion_failed = true;
+        let lost = LostClips { directory: None };
+        let done = live.finish(Some(&mut pipeline), &a_stop(), Delivery::Paste, &lost);
+        assert_eq!(
+            done.event,
+            Event::Transcribed("Rappelle moi à 14 heures".to_string())
+        );
+        assert!(!done.is_end_missing);
+    }
+
+    /// A passage refused, then an engine that fails at the stop: what was heard
+    /// is inserted, and the menu says that the end is missing.
+    #[test]
+    fn a_refused_passage_inserted_without_its_end_says_so_in_the_menu() {
+        use crate::settings::TriggerMode;
+        /// [`Rolling`], until it breaks.
+        struct Breaks(Arc<AtomicBool>);
+        impl Breaks {
+            fn check(&self) -> Result<(), whispy_core::Error> {
+                if self.0.load(Ordering::SeqCst) {
+                    return Err(whispy_core::Error::Inference("the engine broke".into()));
+                }
+                Ok(())
+            }
+        }
+        impl Transcriber for Breaks {
+            fn name(&self) -> &'static str {
+                "breaks"
+            }
+            fn transcribe(&mut self, samples: &[f32]) -> Result<String, whispy_core::Error> {
+                self.check()?;
+                Rolling.transcribe(samples)
+            }
+            fn transcribe_timed(
+                &mut self,
+                samples: &[f32],
+            ) -> Result<Option<Vec<whispy_core::Word>>, whispy_core::Error> {
+                self.check()?;
+                Rolling.transcribe_timed(samples)
+            }
+        }
+        /// Refuses its first insertion; the next one is typed, or ends on the
+        /// clipboard where no program may type (GNOME under Wayland).
+        struct Refuses {
+            delivered: Sender<String>,
+            is_first: bool,
+            only_copies: bool,
+        }
+        impl Inserter for Refuses {
+            fn deliver(&mut self, text: &str, _: Delivery) -> Result<(), InsertError> {
+                let _ = self.delivered.send(text.to_string());
+                if self.only_copies {
+                    return Err(InsertError::OnClipboard("paste it".into()));
+                }
+                if std::mem::take(&mut self.is_first) {
+                    return Err(String::from("the clipboard is busy").into());
+                }
+                Ok(())
+            }
+        }
+        for only_copies in [false, true] {
+            let is_broken = Arc::new(AtomicBool::new(false));
+            let engine = Breaks(Arc::clone(&is_broken));
+            let (delivered, inserted) = mpsc::channel();
+            let controller = Controller::start(
+                || Streamed {
+                    clip: two_sentences(),
+                    taken: 0,
+                },
+                || pipeline(engine),
+                Refuses {
+                    delivered,
+                    is_first: true,
+                    only_copies,
+                },
+                LostClips { directory: None },
+                no_journal(),
+                crate::feedback::NoFeedback,
+                |_: &Status| {},
+            );
+            controller
+                .inputs
+                .send(Input::Settings(Settings {
+                    trigger_mode: TriggerMode::Toggle,
+                    type_while_speaking: true,
+                    ..Settings::default()
+                }))
+                .unwrap();
+            let start = Instant::now();
+            press(&controller, start);
+            play_the_clip(&controller);
+            let next = || inserted.recv_timeout(Duration::from_secs(5)).unwrap();
+            assert_eq!(next(), "Hello.", "refused");
+            is_broken.store(true, Ordering::SeqCst);
+            press(&controller, start + Duration::from_secs(5));
+            assert_eq!(next(), "Hello.", "inserted at the stop");
+            let status = || {
+                let (reply, answer) = mpsc::channel();
+                controller.inputs.send(Input::Query(reply)).unwrap();
+                answer.recv_timeout(Duration::from_secs(5)).unwrap()
+            };
+            wait_for("the dictation never ended", || {
+                status().state == State::Idle
+            });
+            assert_eq!(
+                status().note.as_deref(),
+                Some("The end of the last dictation could not be transcribed; its audio is kept in ~/.whispy/v2-lost/."),
+                "only copies: {only_copies}"
+            );
+            controller.stop();
+        }
     }
 }

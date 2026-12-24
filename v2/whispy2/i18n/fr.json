@@ -53,6 +53,7 @@
   "headline.inserting": "Insertion…",
   "headline.loading": "Chargement des modèles…",
   "note.transcription_failed": "La dernière dictée n'a pas pu être transcrite ; son audio est gardé dans ~/.whispy/v2-lost/.",
+  "note.end_not_transcribed": "La fin de la dernière dictée n'a pas pu être transcrite ; son audio est gardé dans ~/.whispy/v2-lost/.",
   "note.microphone_failed": "Le micro n'a pas pu être ouvert : {error}",
   "note.models_failed": "Les modèles n'ont pas pu être chargés : {error}",
   "note.heard_nothing": "Le micro n'a rien entendu",
