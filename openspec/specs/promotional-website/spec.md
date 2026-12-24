@@ -146,7 +146,7 @@ Under the animated demo, which stays as it is, a button SHALL open a trial in th
 #### Scenario: The key
 - **WHEN** the trial is open and on screen
 - **THEN** its key SHALL be Right Option on Apple computers and Right Ctrl elsewhere, since a site cannot read Fn; pressed with another key it is a shortcut, and SHALL write nothing
-- **AND** a letter or a space that an app types meanwhile, as Whispy does when it is set on that key, SHALL NOT end the dictation, press a button or scroll the page
+- **AND** on a Mac, a letter or a space that an app types meanwhile, as Whispy does when it is set on that key, SHALL NOT end the dictation, press a button or scroll the page
 
 #### Scenario: The light version is honest
 - **WHEN** the light version is in use
