@@ -2,7 +2,7 @@
 // model says which of the two it hears, nobody has to choose. The likeliest word each time,
 // and when that gets the model stuck on the same few words, again with some chance in the
 // choice, as openai/whisper does (transcribe.py, decode_with_fallback).
-import { isLoop, WINDOW } from "./loops.js";
+import { isLoop, repeats, saidOnce, WINDOW } from "./loops.js";
 import { whisperMel } from "./mel.js";
 import { highest } from "./parakeet.js";
 
@@ -84,12 +84,21 @@ export function whisper({ Tensor }, { encoder, decoder }, vocabularyFile) {
       return { text: new TextDecoder().decode(spoken), isStuck: isStuck || (await isLoop(spoken)) };
     }
 
+    // A few words written three times may have been said three times: another reading then hears
+    // the same ones. In a loop, the words change from one reading to the next.
+    const doubtful = [];
     let last;
     for (const temperature of TEMPERATURES) {
       last = await decode(temperature);
-      if (!last.isStuck) break;
+      if (last.isStuck) continue;
+      const said = repeats(last.text).map((repeat) => repeat.said).join("|");
+      if (!said) return last.text;
+      const confirmed = doubtful.find((reading) => reading.said === said);
+      if (confirmed) return confirmed.text;
+      doubtful.push({ said, text: last.text });
     }
-    return last.text;
+    // Nothing better: a whole reading, the least random one, rather than one given up on the way.
+    return doubtful.length ? saidOnce(doubtful[0].text) : last.text;
   };
 }
 

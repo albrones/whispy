@@ -436,6 +436,65 @@ def test_the_light_model_does_not_write_a_loop(browser, chain, said):
     assert text == said
 
 
+TWICE = "Il faut fermer la porte. Il faut fermer la porte."
+MERVILLES = "Il y a des mérvilles de sènes, des mérvilles de sènes, des mérvilles de sènes."
+
+
+@pytest.mark.parametrize(
+    "readings, written",
+    [
+        # Said for real, by one word or twice: read once, written as it is.
+        (["C'est très très bien."], "C'est très très bien."),
+        (["Non non non."], "Non non non."),
+        (["Allez, allez, allez, on y va !"], "Allez, allez, allez, on y va !"),
+        (["Vas-y, vas-y, vas-y, c'est, c'est, c'est bon."], "Vas-y, vas-y, vas-y, c'est, c'est, c'est bon."),
+        (["Mon numéro est le 06, 12, 12, 12, 12."], "Mon numéro est le 06, 12, 12, 12, 12."),
+        ([TWICE], TWICE),
+        # A few words, three times: a loop too short to shrink much. The next reading goes on.
+        ([MERVILLES, "Il y a des scènes."], "Il y a des scènes."),
+        # Heard again with the same words, then said for real.
+        (["Un deux, un deux, un deux, test.", "Un deux un deux un deux tests."], "Un deux, un deux, un deux, test."),
+        # Other words each time, and nothing better: the first reading, without its loop.
+        (
+            [MERVILLES] + [f"Il y a{f' de la {word}' * 3}." for word in ("ligue", "suite", "fin")],
+            "Il y a des mérvilles de sènes.",
+        ),
+    ],
+)
+def test_a_few_words_written_three_times_are_read_again(browser, readings, written):
+    http = server(fake=False)
+    threading.Thread(target=http.serve_forever, daemon=True).start()
+    browser.open(f"http://localhost:{http.server_port}/")
+    read = """async (readings) => {
+      const { whisper } = await import("/try/whisper.js");
+      const { withoutLoop } = await import("/try/loops.js");
+      // The vocabulary spells the bytes of a word one character each: GPT-2's, as in whisper.js.
+      const spelling = [];
+      for (let byte = 0, extra = 256; byte < 256; byte++) {
+        spelling[byte] = String.fromCharCode((byte > 32 && byte < 127) || (byte > 160 && byte !== 173) ? byte : extra++);
+      }
+      const spell = (word) => Array.from(new TextEncoder().encode(word), (byte) => spelling[byte]).join("");
+      const END = 50257, vocabulary = {}, id = (word) => (vocabulary[spell(word)] ??= 100 + Object.keys(vocabulary).length);
+      const tokens = readings.map((text) => text.split(/(?= )/).map(id));
+      // What comes next, call after call: the first word is asked once, for every reading.
+      const answers = [tokens[0][0], tokens[0][0], ...tokens.flatMap((reading) => [...reading.slice(1), END])];
+      class Tensor { constructor(type, data, dims) { Object.assign(this, { data, dims }); } }
+      const decoder = { inputNames: [], async run({ input_ids: { data } }) {
+        if (!answers.length) throw new Error("one reading too many");
+        const size = 51865, logits = new Float32Array(data.length * size).fill(-99);
+        logits[(data.length - 1) * size + answers.shift()] = 9;
+        return { logits: new Tensor("", logits, [1, data.length, size]) };
+      } };
+      const encoder = { run: async () => ({ last_hidden_state: null }) };
+      const light = whisper({ Tensor }, { encoder, decoder }, new TextEncoder().encode(JSON.stringify(vocabulary)));
+      const text = await withoutLoop(await light(new Float32Array(16000 * 20)));
+      return { text, left: answers.length };
+    }"""
+    done = browser.js(f"({read})({json.dumps(readings)})")
+    http.shutdown()
+    assert done == {"text": written, "left": 0}
+
+
 LONG = (
     "Les voyageurs qui prennent le dernier train du soir arrivent souvent fatigués, mais ils gardent un beau souvenir "
     "du trajet, des collines sombres et du fleuve qui brille sous la lune. Quelques photographes montent exprès dans "
@@ -456,6 +515,8 @@ def test_a_loop_that_nothing_ended_is_written_once(browser):
         "Il a été ajouté à la liste des villes où les trains de nuit s'arrêtent encore chaque dimanche matin. " * 3: (
             "Il a été ajouté à la liste des villes où les trains de nuit s'arrêtent encore chaque dimanche matin. "
         ),
+        # Another comma, or none, from one time to the next.
+        "Il va, il va il va, il va, il va il va, il va, il va il va, il va, il va il va.": "Il va.",
         "Non non non, ce n'est pas ça.": "Non non non, ce n'est pas ça.",
         "Non, non, non, non, non, non, je ne veux pas.": "Non, non, non, non, non, non, je ne veux pas.",
         "C'est très très bien, encore et encore et encore.": "C'est très très bien, encore et encore et encore.",
