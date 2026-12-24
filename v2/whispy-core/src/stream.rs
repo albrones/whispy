@@ -21,6 +21,14 @@
 //! where one block has commas (« comportement. Déjà ») and misheard words
 //! after a cut (« ça aurait ‖ c'était ‖ beaucoup »).
 //!
+//! An emoji said aloud (« émoji cœur », [`crate::clean`]) does not wait for all
+//! that: its punctuation is dropped anyway. Once nothing can go on with its
+//! name it is **settled**: written in the hypothesis in place of its words,
+//! kept there whatever the next passes hear in that audio, and committed with
+//! the words before it. The engine hears « émoji » in turn as « Emoji », « Et
+//! Mogi » or « et me j », so without this the caption went back to words.
+//! Until it is settled the caption shows its words.
+//!
 //! No engine call gets more than [`MAX_WINDOW_S`]: past it, the open audio
 //! goes whole through the default pipeline. Every pushed sample ends in
 //! exactly one committed text or in the stop's ([`Streamer::finish`]);
@@ -84,6 +92,17 @@ pub const LEADING_SILENCE_KEPT_S: f32 = 0.5;
 /// sit in that gap (the bench lost « Euh... ça aurait » between « ça. » and
 /// « été » that way), and it must stay open to be heard again.
 const BOUNDARY_MARGIN_S: f32 = 0.15;
+/// Silence after an emoji's name that ends it: longer than the gap inside
+/// « cœur brisé », shorter than a pass.
+const EMOJI_PAUSE_S: f32 = 0.4;
+/// Audio past an emoji's name, more words following, that ends it: the first
+/// hearing of the next word may be cut (« br » of « brisé »).
+const EMOJI_LOOKAHEAD_S: f32 = 0.6;
+/// The same where no word follows and it is never silent (a noisy room).
+const EMOJI_NOISY_S: f32 = 1.2;
+/// Put before a word the caption must leave as it is: no rule of
+/// [`crate::clean`] reads a word that starts so. Never shown nor typed.
+const AS_HEARD: char = '\u{2060}';
 /// Most words at the start of the open text that [`reheard`] drops as the end
 /// of the typed text heard again.
 const MAX_REHEARD_WORDS: usize = 3;
@@ -138,6 +157,39 @@ pub struct Finish {
     pub has_failed: bool,
 }
 
+/// An emoji said in the open audio (seconds since the stream began).
+#[derive(Debug, Clone, PartialEq)]
+struct Emoji {
+    written: &'static str,
+    /// « émoji » was heard, not words that may also start a sentence.
+    is_clear: bool,
+    start_s: f32,
+    end_s: f32,
+}
+
+impl Emoji {
+    fn overlaps(&self, other: &Emoji) -> bool {
+        self.start_s < other.end_s && other.start_s < self.end_s
+    }
+}
+
+/// An emoji among the words of one hearing, `first..=last`.
+struct Call {
+    emoji: Emoji,
+    first: usize,
+    last: usize,
+}
+
+/// One hearing of the open audio, its settled emojis written in it.
+#[derive(Default)]
+struct Settled {
+    words: Vec<Word>,
+    /// Per word: whether it is a settled emoji.
+    is_emoji: Vec<bool>,
+    /// Per word: whether it belongs to an emoji that is not settled yet.
+    is_pending: Vec<bool>,
+}
+
 pub struct Streamer {
     /// The left context, then the open audio.
     window: Vec<f32>,
@@ -156,10 +208,17 @@ pub struct Streamer {
     previous: Vec<Word>,
     /// The committed text as the engine wrote it, passages joined.
     raw: String,
+    /// `raw` with the words the engine heard where `raw` has a settled emoji.
+    heard: String,
+    /// The emojis settled in the open audio.
+    settled: Vec<Emoji>,
+    /// The emojis the last pass heard, not settled yet.
+    pending: Vec<Emoji>,
     /// What has been returned as typed: the part of `raw`, cleaned and with
     /// its numbers in digits, that nothing said next can change.
     shown: String,
-    /// All of `raw`, cleaned and with its numbers in digits, for the caption.
+    /// All of `raw`, cleaned and with its numbers in digits, for the caption;
+    /// without its end when the open words change it.
     committed: String,
     /// Whether the text is cleaned ([`crate::clean`]).
     is_cleaning: bool,
@@ -195,6 +254,9 @@ impl Streamer {
             voiced_since_pass: false,
             previous: Vec::new(),
             raw: String::new(),
+            heard: String::new(),
+            settled: Vec::new(),
+            pending: Vec::new(),
             shown: String::new(),
             committed: String::new(),
             is_cleaning: true,
@@ -242,7 +304,8 @@ impl Streamer {
     }
 
     /// Everything committed so far, as it is written: what the field holds,
-    /// plus the end held back while what follows may change it.
+    /// plus the end held back while what follows may change it, unless the
+    /// words heard since already do (then [`Update::provisional`] has it).
     pub fn committed(&self) -> &str {
         &self.committed
     }
@@ -326,9 +389,14 @@ impl Streamer {
         let in_context = self.context > 0;
         let mut first_open = first_after(&heard, seconds(self.context));
         if in_context {
-            first_open += reheard(&heard[..first_open], &heard[first_open..], &self.raw);
+            first_open += reheard(&heard[..first_open], &heard[first_open..], &self.heard);
         }
-        let open = &heard[first_open..];
+        let Settled {
+            words,
+            is_emoji,
+            is_pending,
+        } = self.settle(&heard[first_open..], false);
+        let open = &words[..];
         stats.words = open.len();
 
         // 4. The words two passes agree on, punctuation and case included.
@@ -374,8 +442,25 @@ impl Streamer {
                 || open[i].text.ends_with(['.', ',', '?', '!', '…', ';', ':']);
             is_heard_past && is_worth_a_paste
         });
+        // A settled emoji goes at once, with the words before it two passes
+        // agree on (the mark just before it aside: a comma there is dropped).
+        let is_agreed = |k: usize, before_emoji: bool| {
+            self.previous.get(k).is_some_and(|old| {
+                old.text == open[k].text || (before_emoji && bare(&old.text) == bare(&open[k].text))
+            })
+        };
+        let emoji = (0..open.len())
+            .rev()
+            .find(|&e| is_emoji[e] && (0..e).all(|k| is_emoji[k] || is_agreed(k, k + 1 == e)));
+        // Never between « émoji » and its name: a passage ending there would
+        // leave the name alone in the next hypothesis.
+        let commit = commit
+            .filter(|&i| !(is_pending[i] && is_pending.get(i + 1) == Some(&true)))
+            // Nor after « et »: it may be the start of « émoji » (« Et moi j'ai »).
+            .and_then(|i| (0..=i).rev().find(|&k| bare(&open[k].text) != "et"))
+            .max(emoji);
         let Some(i) = commit else {
-            let provisional = self.written(&joined(open));
+            let provisional = self.caption(open, &is_pending, in_context);
             self.previous = open.to_vec();
             return Ok(Update {
                 typed: String::new(),
@@ -396,9 +481,20 @@ impl Streamer {
             .iter()
             .map(|word| seconds(self.window_start) + word.end_s)
             .collect();
+        let heard_before = self.heard.len();
         let typed = self.commit_text(&joined(&open[..=i]), &ends, in_context, false);
         stats.committed_words = self.last_words;
-        let start_s = context_start(&heard[..=first_open + i], boundary_s - LEFT_CONTEXT_S);
+        // The words of this hearing up to the boundary, for the window's cut
+        // and for `reheard`.
+        let up_to = first_open + first_after(&heard[first_open..], boundary_s);
+        if is_emoji[..=i].contains(&true) {
+            self.heard.truncate(heard_before);
+            self.heard.push(' ');
+            self.heard.push_str(&joined(&heard[first_open..up_to]));
+        }
+        let committed_s = seconds(self.window_start) + boundary_s;
+        self.settled.retain(|emoji| emoji.start_s >= committed_s);
+        let start_s = context_start(&heard[..up_to], boundary_s - LEFT_CONTEXT_S);
         let start = (start_s * SAMPLE_RATE as f32) as usize;
         let boundary = (boundary_s * SAMPLE_RATE as f32) as usize;
         let mut rest = open[i + 1..].to_vec();
@@ -408,7 +504,7 @@ impl Streamer {
         }
         self.release(start);
         self.context = boundary.saturating_sub(start).min(self.window.len());
-        let provisional = self.written(&joined(&rest));
+        let provisional = self.caption(&rest, &is_pending[i + 1..], true);
         self.previous = rest;
         Ok(Update {
             typed,
@@ -455,7 +551,7 @@ impl Streamer {
     /// What the stop types, without a number held back: the text of the open
     /// audio, the engine that gave it, and whether it was heard in context.
     fn hear_open(
-        &self,
+        &mut self,
         pipeline: &mut Pipeline,
         open: &[f32],
     ) -> Result<(String, Option<&'static str>, bool), Error> {
@@ -476,11 +572,13 @@ impl Streamer {
             .cloned()
             .collect();
         let is_heard = !shown.is_empty() || vad::speech_span(open).carries_speech();
-        if self.context > 0 && !open.is_empty() && is_heard {
+        // An emoji the caption showed is found again by its time.
+        let has_emoji = !self.settled.is_empty() || !self.pending.is_empty();
+        if (self.context > 0 || has_emoji) && !open.is_empty() && is_heard {
             let heard = pipeline.transcribe_timed(&self.window)?.unwrap_or_default();
             let first_open = first_after(&heard, seconds(self.context));
-            let skip = reheard(&heard[..first_open], &heard[first_open..], &self.raw);
-            let mut words = heard[first_open + skip..].to_vec();
+            let skip = reheard(&heard[..first_open], &heard[first_open..], &self.heard);
+            let mut words = self.settle(&heard[first_open + skip..], true).words;
             // Never less than the caption: this hearing can lose a word the
             // last pass heard (« ensemble. » without « Oui. »). Only the shown
             // words after all it heard: one it re-timed is not typed twice.
@@ -494,7 +592,8 @@ impl Streamer {
                     .cloned(),
             );
             if !words.is_empty() {
-                return Ok((joined(&words), Some(pipeline.primary_name()), true));
+                let in_context = self.context > 0;
+                return Ok((joined(&words), Some(pipeline.primary_name()), in_context));
             }
         }
         let transcript = pipeline.transcribe_raw(open)?;
@@ -587,6 +686,193 @@ impl Streamer {
         self.context = self.context.saturating_sub(samples);
     }
 
+    /// The emojis said in `heard`, the open words of this pass (times relative
+    /// to the window), and the ones settled before: each settled one is
+    /// written in place of what this pass heard there. `is_over`: at the stop,
+    /// nothing can go on with a name.
+    ///
+    /// An emoji is settled when its name is over ([`EMOJI_PAUSE_S`],
+    /// [`EMOJI_LOOKAHEAD_S`]). One heard clearly by the last pass stands even
+    /// when this one hears something else there; one heard as « et moi j'ai »
+    /// must be heard so twice.
+    fn settle(&mut self, heard: &[Word], is_over: bool) -> Settled {
+        if !self.is_cleaning {
+            return Settled::as_heard(heard);
+        }
+        let from_s = seconds(self.window_start);
+        let now_s = from_s + seconds(self.window.len());
+        let quiet = samples(EMOJI_PAUSE_S).min(self.window.len());
+        let is_quiet = !self.has_voice(self.window.len() - quiet, self.window.len());
+        let is_ended = |end_s: f32, is_followed: bool| {
+            let past_s = now_s - end_s;
+            is_over
+                || (is_quiet && past_s >= EMOJI_PAUSE_S)
+                || past_s
+                    >= if is_followed {
+                        EMOJI_LOOKAHEAD_S
+                    } else {
+                        EMOJI_NOISY_S
+                    }
+        };
+        let calls = self.calls(heard);
+        let before = std::mem::take(&mut self.pending);
+        let mut waiting = Vec::new();
+        for call in &calls {
+            let emoji = &call.emoji;
+            if self.settled.iter().any(|known| known.overlaps(emoji)) {
+                continue;
+            }
+            let is_sure =
+                emoji.is_clear || is_over || before.iter().any(|last| last.overlaps(emoji));
+            if is_sure && is_ended(emoji.end_s, call.last + 1 < heard.len()) {
+                self.settled.push(emoji.clone());
+            } else {
+                self.pending.push(emoji.clone());
+                waiting.push(call);
+            }
+        }
+        // What the last pass heard clearly and this one does not.
+        let missed: Vec<Emoji> = before
+            .into_iter()
+            .filter(|last| last.is_clear)
+            .filter(|last| !calls.iter().any(|call| call.emoji.overlaps(last)))
+            .filter(|last| !self.settled.iter().any(|known| known.overlaps(last)))
+            .collect();
+        for emoji in missed {
+            let next = heard.get(first_after(heard, emoji.end_s - from_s));
+            if !next.is_some_and(|word| clean::goes_on_with_a_name(&word.text)) {
+                if is_ended(emoji.end_s, next.is_some()) {
+                    self.settled.push(emoji);
+                } else {
+                    self.pending.push(emoji);
+                }
+            }
+        }
+        self.settled.sort_by(|a, b| a.start_s.total_cmp(&b.start_s));
+
+        // Each settled emoji in place of its words.
+        let mut out = Settled::default();
+        let mut at = 0;
+        for emoji in &self.settled {
+            let call = calls.iter().find(|call| call.emoji.overlaps(emoji));
+            let (first, end) = call.map_or_else(
+                || {
+                    (
+                        first_after(heard, emoji.start_s - from_s),
+                        first_after(heard, emoji.end_s - from_s),
+                    )
+                },
+                |call| (call.first, call.last + 1),
+            );
+            // Two settled emojis one call overlaps: its words go once.
+            let (first, end) = (first.max(at), end.max(at));
+            out.push_heard(&heard[at..first], &waiting, at);
+            // The comma before it goes, and the period after it.
+            if let Some(word) = out.words.last_mut().filter(|w| w.text.ends_with(',')) {
+                word.text.pop();
+            }
+            let mark = heard[first..end].last().map_or("", |word| {
+                let mark = &word.text[word.text.trim_end_matches(is_mark).len()..];
+                if mark == "." {
+                    ""
+                } else {
+                    mark
+                }
+            });
+            out.words.push(Word {
+                text: format!("{}{mark}", emoji.written),
+                start_s: (emoji.start_s - from_s).max(0.0),
+                end_s: (emoji.end_s - from_s).max(0.0),
+            });
+            out.is_emoji.push(true);
+            out.is_pending.push(false);
+            at = end;
+        }
+        out.push_heard(&heard[at..], &waiting, at);
+        out
+    }
+
+    /// The emojis said in the open words `heard`, read after the last committed
+    /// words (« un émoji cœur » is not one to write).
+    fn calls(&self, heard: &[Word]) -> Vec<Call> {
+        let from_s = seconds(self.window_start);
+        let before = self.raw.split_whitespace().next_back().unwrap_or_default();
+        let mut text = before.to_string();
+        let mut starts = Vec::with_capacity(heard.len());
+        for word in heard {
+            text.push(' ');
+            starts.push(text.len());
+            text.push_str(&word.text);
+        }
+        clean::said_emojis(&text)
+            .iter()
+            .filter(|said| starts.first().is_some_and(|&first| said.start >= first))
+            .map(|said| {
+                let first = starts.partition_point(|&start| start <= said.start) - 1;
+                let last = starts.partition_point(|&start| start < said.end) - 1;
+                Call {
+                    emoji: Emoji {
+                        written: said.emoji,
+                        is_clear: said.is_clear,
+                        start_s: from_s + heard[first].start_s,
+                        end_s: from_s + heard[last].end_s,
+                    },
+                    first,
+                    last,
+                }
+            })
+            .collect()
+    }
+
+    /// The caption's words after [`Streamer::committed`], for the open words:
+    /// both are cleaned as one text, and an emoji not settled yet stays in
+    /// words, so what is shown as an emoji never goes back.
+    fn caption(&mut self, open: &[Word], is_pending: &[bool], in_context: bool) -> String {
+        let as_shown: Vec<String> = open
+            .iter()
+            .zip(is_pending)
+            .map(|(word, &is_pending)| {
+                if is_pending {
+                    format!("{AS_HEARD}{}", word.text)
+                } else {
+                    word.text.clone()
+                }
+            })
+            .collect();
+        let (raw, _) = self.continued(&as_shown.join(" "), in_context);
+        let whole = self.written(&raw).replace(AS_HEARD, "");
+        let committed = self.written(&self.raw);
+        let common = common_words_len(&committed, &whole);
+        self.committed = committed[..common].to_string();
+        whole[common..].trim().to_string()
+    }
+
+    /// The committed text with `text` after it (see [`Streamer::commit_text`]),
+    /// and where `text` starts in it.
+    fn continued(&self, text: &str, in_context: bool) -> (String, usize) {
+        let text = text.trim();
+        let before = self.raw.trim_end();
+        if text.is_empty() || before.is_empty() {
+            return (format!("{}{text}", self.raw), self.raw.len());
+        }
+        let text = if ends_a_statement(before) {
+            uppercase_first(text)
+        } else if !ends_a_sentence(before) && !in_context {
+            lowercase_first(text)
+        } else {
+            text.to_string()
+        };
+        // The comma before an emoji goes: it waits for the next word, so it is
+        // not typed yet.
+        let is_emoji = self.is_cleaning && clean::starts_with_emoji(&text);
+        let before = if is_emoji {
+            self.raw.strip_suffix(',').unwrap_or(&self.raw)
+        } else {
+            &self.raw
+        };
+        (format!("{before} {text}"), before.len() + 1)
+    }
+
     /// `text` as it is typed after what is committed: the first of a dictation
     /// as is, the others after a space. After a typed `.`, `?` or `!`, its
     /// first letter is raised: that period may come from an earlier pass than
@@ -601,20 +887,11 @@ impl Streamer {
         let text = text.trim();
         self.last_words = 0;
         if !text.is_empty() {
-            let before = self.raw.trim_end();
-            let continues = !before.is_empty() && !ends_a_sentence(before);
-            let text = if ends_a_statement(before) {
-                uppercase_first(text)
-            } else if continues && !in_context {
-                lowercase_first(text)
-            } else {
-                text.to_string()
-            };
-            if !self.raw.is_empty() {
-                self.raw.push(' ');
-            }
-            let base = self.raw.len();
-            self.raw.push_str(&text);
+            let (raw, base) = self.continued(text, in_context);
+            self.raw = raw;
+            self.heard.push(' ');
+            self.heard.push_str(text);
+            let text = self.raw[base..].to_string();
             let words: Vec<(usize, &str)> = text
                 .split_whitespace()
                 .map(|word| (word.as_ptr() as usize - text.as_ptr() as usize, word))
@@ -694,6 +971,47 @@ impl Streamer {
     }
 }
 
+impl Settled {
+    fn as_heard(words: &[Word]) -> Settled {
+        let mut settled = Settled::default();
+        settled.push_heard(words, &[], 0);
+        settled
+    }
+
+    /// Adds `words`, the first one at `at` of the hearing `waiting` is in.
+    fn push_heard(&mut self, words: &[Word], waiting: &[&Call], at: usize) {
+        for (k, word) in words.iter().enumerate() {
+            self.words.push(word.clone());
+            self.is_emoji.push(false);
+            self.is_pending.push(
+                waiting
+                    .iter()
+                    .any(|call| (call.first..=call.last).contains(&(at + k))),
+            );
+        }
+    }
+}
+
+fn is_mark(c: char) -> bool {
+    !c.is_alphanumeric()
+}
+
+/// Length of the whole words `a` and `b` both start with.
+fn common_words_len(a: &str, b: &str) -> usize {
+    let mut len = 0;
+    let ends = |text: &str, at: usize| text[at..].chars().next().is_none_or(char::is_whitespace);
+    for ((i, x), y) in a.char_indices().zip(b.chars()) {
+        if x != y {
+            break;
+        }
+        let at = i + x.len_utf8();
+        if ends(a, at) && ends(b, at) {
+            len = at;
+        }
+    }
+    len
+}
+
 fn seconds(samples: usize) -> f32 {
     samples as f32 / SAMPLE_RATE as f32
 }
@@ -710,8 +1028,10 @@ fn joined(words: &[Word]) -> String {
         .join(" ")
 }
 
+/// An emoji too: the period after it was dropped, so the next word keeps the
+/// case the engine gave it.
 fn ends_a_sentence(text: &str) -> bool {
-    text.ends_with(['.', '?', '!', '…'])
+    text.ends_with(['.', '?', '!', '…']) || clean::ends_with_emoji(text)
 }
 
 /// A sentence end after which a capital follows: not an ellipsis, which in
@@ -1196,6 +1516,144 @@ mod tests {
             format!("{committed}{}", finish.typed),
             "sans ça. Ça aurait été beaucoup plus compliqué."
         );
+    }
+
+    /// Streams `hypotheses`, one per pass 0.6 s apart from `start_s`; what the
+    /// caption showed and what was typed at each pass, then the whole text.
+    fn emoji_dictation(
+        start_s: f32,
+        hypotheses: Vec<Vec<Word>>,
+    ) -> (Vec<(String, String)>, String) {
+        let passes = hypotheses.len();
+        let (mut pipeline, _) = pipeline(queue(hypotheses), no_plain());
+        let mut streamer = Streamer::new();
+        streamer.push(&voiced(start_s - 0.6));
+        let (mut seen, mut typed) = (Vec::new(), String::new());
+        for _ in 0..passes {
+            streamer.push(&voiced(0.6));
+            let update = pass_now(&mut streamer, &mut pipeline);
+            typed.push_str(&update.typed);
+            let caption = format!("{} {}", streamer.committed(), update.provisional);
+            seen.push((caption, typed.clone()));
+        }
+        typed.push_str(&streamer.finish(&mut pipeline).unwrap().typed);
+        (seen, typed)
+    }
+
+    /// From the first caption with `emoji` on, every one has it.
+    fn assert_never_goes_back(seen: &[(String, String)], emoji: &str) {
+        let first = seen.iter().position(|(caption, _)| caption.contains(emoji));
+        let first = first.unwrap_or_else(|| panic!("{emoji} never shown: {seen:?}"));
+        for (caption, _) in &seen[first..] {
+            assert!(caption.contains(emoji), "went back to words: {seen:?}");
+        }
+    }
+
+    #[test]
+    fn an_emoji_shown_never_goes_back_to_words_when_the_hearing_changes() {
+        let thanks = |mut said: Vec<Word>| {
+            said.insert(0, word("Merci", 0.2, 0.7));
+            said.push(word("on", 2.4, 2.5));
+            said.push(word("arrive", 2.6, 3.0));
+            said
+        };
+        let well = thanks(vec![word("émoji", 1.0, 1.4), word("soleil.", 1.5, 2.0)]);
+        let badly = thanks(vec![
+            word("et", 1.0, 1.1),
+            word("manger", 1.1, 1.4),
+            word("soleil", 1.5, 2.0),
+        ]);
+        let (seen, typed) = emoji_dictation(
+            3.2,
+            vec![well.clone(), badly.clone(), well, badly.clone(), badly],
+        );
+        assert_never_goes_back(&seen, "☀️");
+        assert_eq!(typed, "Merci ☀️ on arrive");
+    }
+
+    #[test]
+    fn a_passage_never_ends_between_emoji_and_its_name() {
+        // « Émoji » is old enough to be committed at the second pass, its
+        // name is not: cut there, « cœur » would be read alone.
+        let said = vec![
+            word("Voilà", 0.2, 0.6),
+            word("pour", 0.7, 0.9),
+            word("toi.", 1.0, 1.3),
+            word("Émoji,", 1.4, 1.8),
+            word("cœur", 3.2, 3.6),
+        ];
+        let (seen, typed) = emoji_dictation(3.7, vec![said.clone(), said.clone(), said]);
+        assert_never_goes_back(&seen, "❤️");
+        assert_eq!(typed, "Voilà pour toi. ❤️");
+    }
+
+    #[test]
+    fn a_passage_never_ends_on_the_et_that_may_start_an_emoji() {
+        // « Et » went alone with the first passage: « moi j'ai amoureux »
+        // after it was shown as an emoji nothing kept.
+        let start = [
+            word("Merci", 0.2, 0.6),
+            word("pour", 0.7, 0.9),
+            word("tout.", 1.0, 1.6),
+            word("Et", 1.7, 1.8),
+        ];
+        let after = |said: &[Word]| [&start[..], said].concat();
+        let (seen, _) = emoji_dictation(
+            4.2,
+            vec![
+                after(&[word("à", 3.9, 4.0), word("vous", 4.1, 4.2)]),
+                after(&[
+                    word("moi", 1.9, 2.1),
+                    word("j'ai", 2.2, 2.4),
+                    word("amoureux.", 2.5, 3.0),
+                ]),
+                after(&[
+                    word("moi", 1.9, 2.1),
+                    word("aussi", 2.2, 2.4),
+                    word("amoureux.", 2.5, 3.0),
+                ]),
+            ],
+        );
+        assert_eq!(seen[0].0, "Merci pour tout. Et à vous", "{seen:?}");
+        assert!(!seen[1].0.contains("😍"), "heard once, unclear: {seen:?}");
+    }
+
+    #[test]
+    fn an_emoji_is_typed_as_soon_as_its_name_is_over() {
+        let said = vec![
+            word("Merci,", 0.2, 0.7),
+            word("émoji", 1.0, 1.4),
+            word("soleil", 1.5, 2.0),
+            word("on", 2.2, 2.4),
+        ];
+        let (seen, _) = emoji_dictation(2.1, vec![said[..3].to_vec(), said]);
+        assert!(!seen[0].0.contains("☀️"), "its name may go on: {seen:?}");
+        // 0.7 s after its last sound; any other word waits 1.5 s and three
+        // words, or 2 s of silence.
+        assert_eq!(seen[1].1, "Merci ☀️");
+    }
+
+    #[test]
+    fn a_longer_name_is_waited_for() {
+        let heart = vec![word("émoji", 0.2, 0.7), word("cœur", 0.8, 1.2)];
+        let broken = [heart.clone(), vec![word("brisé.", 1.3, 1.8)]].concat();
+        let (seen, typed) = emoji_dictation(1.4, vec![heart, broken.clone(), broken]);
+        assert!(!seen[0].0.contains("❤️"), "{seen:?}");
+        assert!(seen.iter().all(|(caption, _)| !caption.contains("❤️")));
+        assert_eq!(typed, "💔");
+    }
+
+    #[test]
+    fn an_emoji_talked_about_stays_in_words() {
+        let said = vec![
+            word("Mets", 0.2, 0.5),
+            word("un", 0.6, 0.7),
+            word("émoji", 0.8, 1.2),
+            word("cœur", 1.3, 1.7),
+            word("ici.", 1.8, 2.1),
+        ];
+        let (_, typed) = emoji_dictation(2.8, vec![said.clone(), said.clone(), said]);
+        assert_eq!(typed, "Mets un émoji cœur ici.");
     }
 
     /// Types `passages` as the passes commit them, then stops.

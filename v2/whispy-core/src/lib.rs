@@ -22,6 +22,7 @@ pub mod mel;
 pub mod models;
 pub mod parakeet;
 pub mod pipeline;
+mod second_look;
 pub mod split;
 pub mod stream;
 pub mod vad;

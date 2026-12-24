@@ -22,6 +22,19 @@ The model files SHALL NOT be needed by any of these jobs: tests that need them a
 
 _Tier: script — `.github/workflows/ci.yml`._
 
+### Requirement: A new commit cancels the checks of the one before
+On a pull request, a new commit SHALL cancel the checks still running or waiting for the previous commit. A run outside a pull request (a push to `main`, a release, the schedule, a run by hand) SHALL never be cancelled this way, nor wait for another one.
+
+#### Scenario: A pull request receives a second commit
+- **WHEN** a commit is pushed to a pull request whose checks still run
+- **THEN** those checks SHALL be cancelled and the checks of the new commit SHALL run
+
+#### Scenario: Two merges follow each other
+- **WHEN** a second pull request is merged while the release run of the first one is in progress
+- **THEN** the checks of both runs SHALL go to their end
+
+_Tier: unit — `tests/test_workflow_concurrency.py`._
+
 ### Requirement: Intel Macs build with ONNX Runtime 1.22
 The `v2` job SHALL build `whispy2` for `x86_64-apple-darwin` through `packaging/macos-v2/intel_ort.sh`, with clippy, and SHALL check that the Intel target resolves `ort` 2.0.0-rc.10 while Apple Silicon and Linux resolve `ort` 2.0.0-rc.15, and that the build left `Cargo.lock` and `whispy-core/Cargo.toml` unchanged. ONNX Runtime ships no Intel macOS build after 1.23 (issue #89).
 

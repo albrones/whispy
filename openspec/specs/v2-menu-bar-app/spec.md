@@ -26,7 +26,7 @@ The app SHALL show no Dock icon. Its menu SHALL follow V1's structure, top to bo
 - the status line;
 - the hidden permission item;
 - a separator;
-- « Correct this word… », grey during a dictation, and the « My dictionary » submenu;
+- « Correct this word… », grey during a dictation, the « My dictionary » and the « Emojis to dictate » submenus;
 - a separator;
 - the « SETTINGS » header;
 - Copy to clipboard, Toggle mode, Type while speaking, Clean up the text, the Trigger submenu titled « Trigger: <key> » with V1's presets, the « Interface language: <System, Français or English> » submenu (see `v2-settings`), and Start at login (left out when macOS does not say whether it is registered);
@@ -59,7 +59,7 @@ _Tier: manual — launch, then press Quit through the Accessibility API (2026-10
 
 #### Scenario: The menu matches V1
 - **WHEN** the menu is read through the Accessibility API with V2 idle and models loaded
-- **THEN** its items SHALL be, in order: « Whispy X.Y.Z · voice dictation », « ●  Ready », « Correct this word… », « My dictionary », « SETTINGS », « Copy to clipboard   ✓ », « Toggle mode », « Type while speaking   ✓ », « Clean up the text   ✓ », « Trigger: Fn », « Interface language: System », « Start at login », « Whispy X.Y.Z · up to date », « Restart », « Quit »
+- **THEN** its items SHALL be, in order: « Whispy X.Y.Z · voice dictation », « ●  Ready », « Correct this word… », « My dictionary », « Emojis to dictate », « SETTINGS », « Copy to clipboard   ✓ », « Toggle mode », « Type while speaking   ✓ », « Clean up the text   ✓ », « Trigger: Fn », « Interface language: System », « Start at login », « Whispy X.Y.Z · up to date », « Restart », « Quit »
 
 _Tier: unit — menu model (`menu_matches_v1`, `the_header_names_the_version_of_the_last_release`); manual — Accessibility API read._
 
@@ -100,6 +100,15 @@ _Tier: unit — `correction`; manual — the window._
 - **THEN** the next dictation SHALL write « Claude Code », and the one after the removal « cloud code »
 
 _Tier: unit — `controller::tests::a_correction_applies_from_the_next_dictation_and_until_it_is_removed`, `menu_model`, `dictionary_file`._
+
+### Requirement: The menu says how to dictate an emoji
+« Emojis to dictate » SHALL say to say « émoji » then a name, and list every emoji with the French name that writes it, whatever the interface's language. With « Clean up the text » unticked it SHALL say to tick it. The X11 tray SHALL offer the same list.
+
+#### Scenario: Every name listed works
+- **WHEN** a name of the list is said after « émoji »
+- **THEN** its emoji SHALL be written
+
+_Tier: unit — `menu_model::tests::the_menu_says_how_to_dictate_every_emoji`._
 
 ### Requirement: The trigger answers whatever else runs
 The app SHALL answer its trigger key and its control socket whatever other program runs. It SHALL NOT connect to a network port nor list other processes to decide whether to listen: Whispy V1, which V2 once stepped aside for, is gone (git tag `v1`).
