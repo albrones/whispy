@@ -35,6 +35,11 @@ The app then downloads its models (about 1.2 GB, once). The installer waits for
 them and fails with the reason if Whispy cannot dictate. Run the command again
 to update.
 
+**Linux, without building:** each
+[release](https://github.com/albrones/whispy/releases/latest) carries a `.deb`
+and an archive for x86_64 and arm64
+([how to install them](https://whispy-dun.vercel.app/docs/install.html#packages)).
+
 ## Documentation
 
 The full guides live on the website:
@@ -66,8 +71,7 @@ panel; select the backend once, then pick the key in the panel:
 omarchy-dictation-use whispy && hyprctl reload
 ```
 
-**Not supported:** Windows, and Linux distribution packages (Whispy is built
-from source by the installer).
+**Not supported:** Windows. macOS has no prebuilt app: the installer builds it.
 
 ## The model
 
@@ -103,8 +107,9 @@ for the full text.
 The transcription models are separate works under different licences:
 **`nvidia/parakeet-tdt-0.6b-v3`** is © NVIDIA Corporation, licensed
 [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/), and whisper small is
-© OpenAI, MIT-licensed. Whispy does not redistribute them: the weights are
-downloaded from the Hugging Face Hub on first launch and cached on your
-machine, so no model files ship in this repository or in any release artifact.
+© OpenAI, MIT-licensed. The weights are downloaded from the Hugging Face
+Hub on first launch (or from an unmodified copy in this repository's `models-1`
+release, if a file is gone from the Hub) and cached on your machine: no model
+file ships in this repository or in any version of Whispy.
 See `NOTICE` for the full attribution, including the ONNX conversion Whispy
 loads.

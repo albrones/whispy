@@ -1,7 +1,7 @@
 # v2-update Specification
 
 ## Purpose
-Updating Whispy V2 from its own menu (macOS menu bar, Linux tray icon, Omarchy bar panel): how it learns a newer release exists, how it offers it, how it installs it by rebuilding on the machine, and what it says when that fails.
+Updating Whispy V2 from its own menu (macOS menu bar, Linux tray icon, Omarchy bar panel): how it learns a newer release exists, how it offers it, how it installs it (by rebuilding on the machine, or as the package it came from asks), and what it says when that fails.
 
 ## Requirements
 
@@ -30,7 +30,7 @@ Below the settings, the menu SHALL hold one update row, in the interface languag
 _Tier: unit — `update` (`criterion_1_a_newer_release_shows_update_available_and_installs_nothing`, `up_to_date_the_row_says_so_in_grey_and_cannot_be_chosen`, `up_to_date_in_french_the_row_says_a_jour`)._
 
 ### Requirement: Choosing the offer rebuilds Whispy from that tag
-Choosing the offer SHALL download that tag's `scripts/bootstrap.sh` and run it with `WHISPY_REF=vX.Y.Z` and `WHISPY_UNATTENDED=1`, detached from the app, its output appended to `~/.whispy/v2/update.log`; the row SHALL read « Updating to X.Y.Z… » and SHALL not be choosable meanwhile. The script SHALL rebuild Whispy on the machine, replace the installed copy and restart it, so the running process SHALL not live to see a success. Under Linux, with a `systemd --user` session, the script SHALL run as a transient unit (`systemd-run --user --wait`, unit `whispy2-update`), since restarting `whispy2.service` stops every process of its cgroup. Under `WHISPY_UNATTENDED=1` the script SHALL never ask for a password: a step that needs one (sudo for system packages) SHALL exit with code 3.
+For a Whispy built on the machine (every macOS one), choosing the offer SHALL download that tag's `scripts/bootstrap.sh` and run it with `WHISPY_REF=vX.Y.Z` and `WHISPY_UNATTENDED=1`, detached from the app, its output appended to `~/.whispy/v2/update.log`; the row SHALL read « Updating to X.Y.Z… » and SHALL not be choosable meanwhile. The script SHALL rebuild Whispy on the machine, replace the installed copy and restart it, so the running process SHALL not live to see a success. Under Linux, with a `systemd --user` session, the script SHALL run as a transient unit (`systemd-run --user --wait`, unit `whispy2-update`), since restarting `whispy2.service` stops every process of its cgroup. Under `WHISPY_UNATTENDED=1` the script SHALL never ask for a password: a step that needs one (sudo for system packages) SHALL exit with code 3.
 
 #### Scenario: Choosing the offer installs it
 - **WHEN** the user chooses « Update available (2.5.0) »
@@ -38,9 +38,24 @@ Choosing the offer SHALL download that tag's `scripts/bootstrap.sh` and run it w
 
 _Tier: unit — `update` (`criterion_3_choosing_the_offer_installs_it_and_shows_it_running`, `the_install_script_runs_the_tags_bootstrap_unattended`, `the_linux_install_runs_outside_the_service_and_waits`)._
 
+### Requirement: A prebuilt Whispy is never rebuilt next to itself
+Whispy SHALL read how it was installed from `share/whispy2/channel` next to the `bin/` it runs from (`archive`, `deb`, `aur`; no file: built on the machine). From the Linux archive, choosing the offer SHALL download that release's archive and `SHA256SUMS`, run its `install-whispy.sh` only when the hash matches, and compile nothing. From a system package, it SHALL run nothing and show the command to run in a terminal. `packaging/linux/reinstall.sh` SHALL refuse to install next to a system package, and a build over an archive install SHALL remove the archive's files and channel.
+
+#### Scenario: The archive does not match its hash
+- **WHEN** the downloaded archive differs from `SHA256SUMS`
+- **THEN** nothing SHALL be installed and the row SHALL say why
+
+_Tier: unit — `update` (`the_archive_update_checks_the_hash_then_runs_its_installer`, Linux)._
+
+#### Scenario: A package offers a newer release
+- **WHEN** the user chooses « Update available (2.9.0) » in a Whispy installed from the `.deb`
+- **THEN** the row SHALL show the `apt` command for that version and nothing SHALL run
+
+_Tier: unit — `update` (`a_system_package_is_left_to_its_package_manager`, `the_channel_is_the_file_next_to_the_program`)._
+
 ### Requirement: Every end of an update the app lives to see is shown
 When the install ends while the app still runs, the row SHALL say how:
-- exit code 3: « Update needs your password — run in a terminal: <command> », the command being the one-liner for that tag;
+- exit code 3, or a system package: « Update needs your password — run in a terminal: <command> », the command being the one-liner for that tag, or the package's own;
 - another failure: « Update to X.Y.Z failed: <reason> — try again », the reason being the last `[FAIL]` (or « could not download ») line of the last run in `update.log`, cut to 80 characters, and choosing the row SHALL try again;
 - a success that left this old process running: « X.Y.Z is installed — quit and reopen Whispy to finish ».
 

@@ -3,5 +3,11 @@
   "framework": null,
   "buildCommand": "",
   "outputDirectory": "website",
+  "git": {
+    "deploymentEnabled": {
+      "main": true,
+      "**": false
+    }
+  },
   "ignoreCommand": "[ \"$VERCEL_ENV\" = \"preview\" ]"
 }

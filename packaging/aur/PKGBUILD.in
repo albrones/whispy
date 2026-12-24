@@ -1,0 +1,34 @@
+# Written by packaging/aur/make.sh in https://github.com/albrones/whispy
+pkgname=whispy2-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="Private voice dictation, transcribed on your own machine (X11, Hyprland, sway; Omarchy bar panel)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/albrones/whispy"
+license=('GPL-3.0-only')
+depends=('alsa-lib' 'curl' 'gcc-libs' 'git' 'glibc' 'libnotify' 'libxkbcommon')
+optdepends=('wl-clipboard: clipboard under Wayland'
+            'xclip: clipboard under X11'
+            'jq: the dictation key picker of the Omarchy panel')
+provides=('whispy2')
+conflicts=('whispy2')
+options=('!strip' '!debug')
+install=whispy2-bin.install
+source_x86_64=("$url/releases/download/v$pkgver/whispy2-$pkgver-linux-x86_64.tar.gz")
+source_aarch64=("$url/releases/download/v$pkgver/whispy2-$pkgver-linux-aarch64.tar.gz")
+sha256sums_x86_64=('@SHA256_X86_64@')
+sha256sums_aarch64=('@SHA256_AARCH64@')
+
+package() {
+  cd "whispy2-$pkgver-linux-$CARCH"
+  install -Dm755 bin/whispy2 "$pkgdir/usr/bin/whispy2"
+  # Omarchy binds its dictation keys only when a program named like the
+  # backend, `whispy`, is on PATH.
+  ln -s whispy2 "$pkgdir/usr/bin/whispy"
+  install -Dm644 packaging/linux/whispy2.service "$pkgdir/usr/lib/systemd/user/whispy2.service"
+  install -d "$pkgdir/usr/share/whispy2/packaging"
+  cp -r packaging/omarchy "$pkgdir/usr/share/whispy2/packaging/"
+  # Tells Whispy that pacman updates it.
+  echo aur > "$pkgdir/usr/share/whispy2/channel"
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE NOTICE
+}

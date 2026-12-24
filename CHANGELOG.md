@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [2.13.0] — 2026-12-24
+
+### Features
+
+- **v2:** the speech models have a second source, a copy in this repository (#128)
+
+## [2.12.0] — 2026-12-23
+
+### Features
+
+- **linux:** an AUR package, whispy2-bin, written for each release (#129)
+
+## [2.11.0] — 2026-12-23
+
+### Features
+
+- **linux:** prebuilt packages, an archive and a .deb, for x86_64 and arm64 (#127)
+
 ## [2.10.0] — 2026-12-22
 
 ### Features

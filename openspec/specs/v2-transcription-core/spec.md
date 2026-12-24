@@ -87,7 +87,7 @@ The Parakeet engine SHALL run on the ONNX Runtime CPU provider, never CoreML: a 
 _Tier: review — `whispy-core/src/parakeet.rs`, `session`._
 
 ### Requirement: Model files are found, or downloaded once and checked
-Looking a model up SHALL never download anything: Parakeet SHALL be taken from `WHISPY_PARAKEET_DIR`, else the Hugging Face cache V1 filled, else `~/.whispy/models/parakeet-tdt-0.6b-v3-int8/`; whisper small from `WHISPY_WHISPER_MODEL`, else `~/.whispy/models/`, else `~/.jarvis/models/`. A missing model SHALL fail with the paths looked at and the variable that overrides them; the bench and the engines stop there. Only the app SHALL download the missing files, once, before it loads the models: each from a pinned Hugging Face revision, through the system `curl`, checked against its SHA-256 before it is moved into place (a file that does not match SHALL be dropped), into `~/.whispy/models/`. The app SHALL first say how much it downloads (« First launch: Whispy is downloading its models (N MB). ») and SHALL report a failed download as a model problem, with `curl`'s own reason and how to try again on this OS (Restart in the macOS menu, `systemctl --user restart whispy2` on Linux).
+Looking a model up SHALL never download anything: Parakeet SHALL be taken from `WHISPY_PARAKEET_DIR`, else the Hugging Face cache V1 filled, else `~/.whispy/models/parakeet-tdt-0.6b-v3-int8/`; whisper small from `WHISPY_WHISPER_MODEL`, else `~/.whispy/models/`, else `~/.jarvis/models/`. A missing model SHALL fail with the paths looked at and the variable that overrides them; the bench and the engines stop there. Only the app SHALL download the missing files, once, before it loads the models: each from a pinned Hugging Face revision, or, when that does not give the pinned file, from the same file in the `models-1` release of Whispy's repository, through the system `curl`, checked against its SHA-256 before it is moved into place (a file that does not match SHALL be dropped), into `~/.whispy/models/`. The app SHALL first say how much it downloads (« First launch: Whispy is downloading its models (N MB). ») and SHALL report a failed download as a model problem, with `curl`'s own reason and how to try again on this OS (Restart in the macOS menu, `systemctl --user restart whispy2` on Linux).
 
 #### Scenario: A missing model names where it was looked for
 - **WHEN** the whisper model is absent from every location
@@ -100,6 +100,12 @@ _Tier: unit — `whispy-core` `models`._
 - **THEN** the plan SHALL hold the three Parakeet files and whisper small, or every file but the one already there, each with a Hugging Face URL and a 64-character SHA-256
 
 _Tier: unit — `models` (`a_fresh_install_plans_the_three_parakeet_files_and_whisper_small`, `a_parakeet_file_already_downloaded_is_not_fetched_again`)._
+
+#### Scenario: A file is gone from its source
+- **WHEN** the pinned URL answers an error, or gives a file with another SHA-256
+- **THEN** the file SHALL come from the mirror, checked the same way; when that fails too, the error SHALL name both reasons
+
+_Tier: unit — `models` (`a_file_gone_or_changed_at_its_source_comes_from_the_mirror`)._
 
 #### Scenario: A file that does not match its checksum is dropped
 - **WHEN** a downloaded file's SHA-256 differs from the pinned one
