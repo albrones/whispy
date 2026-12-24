@@ -8,8 +8,8 @@ export async function isLoop(bytes) {
   return bytes.length / (await new Response(compressed).arrayBuffer()).byteLength > REPETITIVE;
 }
 
-/** The last net, for either model: in a loop, what comes four times in a row or more is kept once. */
+/** The last net, for either model: in a loop, what comes three times in a row or more is kept once. */
 export async function withoutLoop(text) {
   if (!(await isLoop(new TextEncoder().encode(text)))) return text;
-  return text.replace(/(?<![\p{L}\p{N}])(\S(?:.{0,80}?\S)??)(?:[\s,.]+\1){3,}(?![\p{L}\p{N}])/gu, "$1");
+  return text.replace(/(?<![\p{L}\p{N}])(\S(?:.{0,200}?\S)??)(?:[\s,.]+\1){2,}(?![\p{L}\p{N}])/gu, "$1");
 }

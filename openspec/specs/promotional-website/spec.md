@@ -167,7 +167,7 @@ Under the animated demo, which stays as it is, a button SHALL open a trial in th
 #### Scenario: A model gets stuck
 - **WHEN** a model repeats the same few words instead of going on
 - **THEN** the light one SHALL read the dictation again with some chance in its choices, and a loop SHALL never be written as it is, whichever the model
-- **AND** a word the visitor repeats, as in "non non non", SHALL be written as said
+- **AND** a word the visitor repeats a few times, as in "non non non", SHALL be written as said
 
 #### Scenario: The microphone has its own rate
 - **WHEN** the microphone records above 16 kHz

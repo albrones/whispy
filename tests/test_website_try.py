@@ -443,6 +443,10 @@ def test_a_loop_that_nothing_ended_is_written_once(browser):
     said = {
         "Je fus" + " de la fin" * 12 + " de la": "Je fus de la fin de la",
         "Un, " * 30 + "un.": "Un, un.",
+        # A long sentence, three times.
+        "Il a été ajouté à la liste des villes où les trains de nuit s'arrêtent encore chaque dimanche matin. " * 3: (
+            "Il a été ajouté à la liste des villes où les trains de nuit s'arrêtent encore chaque dimanche matin. "
+        ),
         "Non non non, ce n'est pas ça.": "Non non non, ce n'est pas ça.",
         "Non, non, non, non, non, non, je ne veux pas.": "Non, non, non, non, non, non, je ne veux pas.",
         "C'est très très bien, encore et encore et encore.": "C'est très très bien, encore et encore et encore.",
