@@ -54,8 +54,11 @@ $("share").onclick = (e) => {
 
 /* The trial, under the demo: nothing of it is fetched before the first click. */
 let trial = null;
-let failures = 0;
+let openings = 0; // closing, or opening again, takes the place of an opening that waits for its files
+// What ui.js imports, and itself.
+const TRIAL = ["ui", "engine", "files", "mic"].map((name) => new URL(`try/${name}.js`, document.currentScript.src));
 async function openTrial(again = false) {
+  const opening = ++openings;
   $("try").hidden = false;
   $("try-open").textContent = text.try.close;
   $("try-open").setAttribute("aria-expanded", "true");
@@ -68,11 +71,12 @@ async function openTrial(again = false) {
     $("try").scrollIntoView({ block: innerWidth > 940 ? "nearest" : "start", behavior: "instant" });
   }
   try {
-    // A browser may remember a file it failed to fetch: another address asks for it again.
-    trial ??= await import(`./try/ui.js${failures ? `?${failures}` : ""}`);
+    // Safari never asks again for a module it failed to import: only import what can be had.
+    if (!trial) await Promise.all(TRIAL.map(async (file) => (await fetch(file)).ok || Promise.reject(new Error(`no ${file}`))));
+    trial ??= await import("./try/ui.js");
   } catch (error) {
     console.error(error);
-    failures++;
+    if (opening !== openings) return;
     $("try-status").textContent = "";
     $("try-box").dataset.phase = "broken";
     $("try-problem-text").textContent = navigator.onLine ? text.try.failed : text.try.cut;
@@ -80,9 +84,10 @@ async function openTrial(again = false) {
     $("try-again").onclick = () => openTrial(true);
     return;
   }
-  if (!$("try").hidden) trial.open();
+  if (opening === openings) trial.open();
 }
 function closeTrial() {
+  openings++;
   trial?.close();
   $("try").hidden = true;
   $("try-open").textContent = $("try-open").dataset.label;

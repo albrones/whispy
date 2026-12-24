@@ -249,12 +249,18 @@ def test_the_trial_is_right_under_the_demo_and_closed(html: str):
 
 
 def test_the_page_loads_nothing_of_the_trial(html: str):
-    """Only home.js names it, in the import() of the click."""
+    """Only home.js names it, to fetch it at the click."""
     assert not re.search(r"""(?:src|href)=["'][^"']*\btry/""", html)
     script = (WEBSITE_DIR / "home.js").read_text(encoding="utf-8")
-    assert re.findall(r".*\btry/.*", script) == [
-        '    trial ??= await import(`./try/ui.js${failures ? `?${failures}` : ""}`);'
-    ]
+    first, last = re.findall(r".*\btry/.*", script)
+    assert first.startswith("const TRIAL = [") and last == '    trial ??= await import("./try/ui.js");'
+    # Every file ui.js needs to start is fetched before it is imported: a missing one can be tried again.
+    needed, waiting = set(), ["ui.js"]
+    while waiting:
+        name = waiting.pop()
+        needed.add(name)
+        waiting += re.findall(r'^import .* from "\./([\w.]+)";$', (WEBSITE_DIR / "try" / name).read_text("utf-8"), re.M)
+    assert {f"{name}.js" for name in re.findall(r'"(\w+)"', first)} == needed
 
 
 def test_the_trial_says_it_makes_more_mistakes_and_how_to_install(lang: str, html: str):

@@ -5,6 +5,8 @@ const TAIL_MS = 150;
 // The app's silence gate (v2/whispy-core/src/audio.rs): the loudest half second under this level.
 const SILENCE_RMS = 0.005;
 const WINDOW = RATE / 2;
+// A phone call or a locked screen can leave the audio asleep for good.
+const WAKE_MS = 3000;
 
 function rms(samples) {
   let sum = 0;
@@ -69,9 +71,13 @@ export async function openMic(onLevel) {
     get live() {
       return track.readyState === "live" && context.state !== "closed";
     },
+    /** Rejects when the audio does not wake up. */
     async start() {
       chunks = [];
-      if (context.state !== "running") await context.resume();
+      if (context.state !== "running") {
+        const late = new Promise((_, reject) => setTimeout(() => reject(new Error("the audio did not wake up")), WAKE_MS));
+        await Promise.race([context.resume(), late]);
+      }
       node.port.postMessage("start");
     },
     /** Resolves with what was said since start(), a Float32Array at 16 kHz. */

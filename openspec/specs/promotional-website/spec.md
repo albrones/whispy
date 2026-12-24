@@ -156,6 +156,7 @@ Under the animated demo, which stays as it is, a button SHALL open a trial in th
 - **WHEN** the visitor has not asked for it
 - **THEN** its size SHALL be on its button and nothing of it SHALL be downloaded
 - **AND** the light version SHALL keep working while it downloads, when it is cancelled, when the connection is cut and when the device cannot run it, which the page SHALL say
+- **AND** a phone or a tablet SHALL be told as soon as the trial opens, without being offered the real model first
 
 #### Scenario: Every state has its screen
 - **WHEN** the microphone is refused, absent or busy, nothing is heard, the network is cut, there is no room left, or the browser cannot run the trial

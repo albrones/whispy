@@ -356,6 +356,13 @@ def test_without_the_real_model_the_light_one_still_works(visit, fake, says):
     assert page.js("fakeEngineCalls.at(-1).transcribe") == "light"
 
 
+def test_a_phone_is_told_during_the_download_that_the_real_model_is_not_for_it(visit):
+    page = visit("slow,no-real", phone=True)
+    page.until("document.querySelector('#try-bar').value > 0")
+    assert "too heavy for a phone" in shown(page, "#try-real-note")
+    assert shown(page, "#try-real-start") == ""
+
+
 # --- Everyone -----------------------------------------------------------------
 
 
@@ -409,3 +416,107 @@ def test_a_phone_goes_to_the_trial_at_once(visit):
     place = "(document.querySelector('#try-open').scrollIntoView({block: 'end', behavior: 'instant'}),"
     place += " document.querySelector('#try-open').click(), document.querySelector('#try').getBoundingClientRect().top)"
     assert 0 <= page.js(place) < 40
+
+
+# --- Hurried visitors ---------------------------------------------------------
+
+HIDE = """
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+  document.dispatchEvent(new Event("visibilitychange"));
+"""
+
+
+def test_a_press_during_the_transcription_does_not_leave_the_microphone_on(visit):
+    page = visit("slow")
+    page.until(READY, 15)
+    page.press("#try-talk")
+    page.until(LISTENING)
+    time.sleep(0.5)
+    page.release()
+    page.press("#try-talk")  # too early: still transcribing
+    page.until(READY)
+    page.release()
+    time.sleep(0.3)
+    assert page.js(PHASE) == "ready"
+
+
+def test_opening_twice_while_the_files_arrive_opens_once(visit):
+    page = visit(click=False)
+    page.js("for (let i = 0; i < 3; i++) document.querySelector('#try-open').click()")
+    page.until(READY)
+    assert page.js("fakeEngineCalls") == [{"load": "light"}]
+    page.click("#try-mode label:last-of-type")
+    code, key, flag = key_of(page)
+
+    def tap():
+        page.key("rawKeyDown", code, key, flag)
+        page.key("keyUp", code, key)
+
+    dictate(page, tap, tap, 1)
+
+
+def test_leaving_the_page_right_after_a_sentence_still_writes_it(visit):
+    page = visit()
+    page.until(READY)
+    page.press("#try-talk")
+    page.until(LISTENING)
+    time.sleep(0.5)
+    page.release()
+    page.js(HIDE)
+    page.until(READY)
+    assert page.js(TEXTS) == [FRENCH]
+    assert page.js("window.tracks.map((track) => track.readyState)") == ["ended"]
+
+
+def test_a_button_that_loses_the_focus_stops_the_space_bar(visit):
+    """As it does with its whole window: the release of the key is told to something else."""
+    page = visit()
+    page.until(READY)
+    page.js("document.querySelector('#try-talk').focus()")
+    page.key("rawKeyDown", "Space", " ")
+    page.until(LISTENING)
+    time.sleep(0.5)
+    page.js("document.querySelector('#try-text').focus()")
+    page.until(READY, 3)
+    assert page.js(TEXTS) == [FRENCH]
+
+
+@pytest.mark.parametrize(
+    "answer", ["Promise.reject(new DOMException('', 'InvalidStateError'))", "new Promise(() => {})"]
+)
+def test_a_microphone_that_does_not_wake_up_is_said(visit, answer):
+    page = visit()
+    page.until(READY)
+    page.js(f"""
+      Object.defineProperty(BaseAudioContext.prototype, "state", {{ configurable: true, get: () => "suspended" }});
+      AudioContext.prototype.resume = () => {answer};
+    """)
+    page.press("#try-talk")
+    page.until("!document.querySelector('#try-problem').hidden", 5)
+    page.release()
+    assert "does not answer" in shown(page, "#try-problem") and page.js(PHASE) == "ready"
+
+
+def test_a_file_cut_behind_the_first_one_can_be_tried_again(visit):
+    page = visit(click=False)
+    page.send("Network.setBlockedURLs", urls=["*/try/engine.js*"])
+    page.click("#try-open")
+    page.until(f"{PHASE} === 'broken'")
+    page.send("Network.setBlockedURLs", urls=[])
+    page.click("#try-again")
+    dictate(page, lambda: page.press("#try-talk"), page.release, 1)
+
+
+def test_the_microphone_allowed_after_reopening_is_used(visit):
+    page = visit(answer="() => new Promise((next) => (window.allow = next))")
+    page.until(READY)
+    page.click("#try-open")
+    page.click("#try-open")
+    page.until(READY)
+    page.js(
+        "(async () => allow(await (window.answer = null, new AudioContext().createMediaStreamDestination().stream)))()"
+    )
+    page.press("#try-talk")
+    page.until(LISTENING, 3)
+    page.release()
+    page.until(READY)

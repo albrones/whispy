@@ -125,6 +125,8 @@ async function loadLight() {
       closeMic();
       return show("broken");
     }
+    // Said now, not after a download that lasts minutes on a phone.
+    if (!able.real) realRow({ note: realProblem(able.reason) });
     const started = () => show("loading", text.starting);
     const { cached, done } = await download("light", $("try-bar"), $("try-count"), signal, started);
     show("loading", cached ? text.opening : text.downloading);
@@ -154,7 +156,8 @@ function realRow({ button = "", loading = false, note = "" }) {
   $("try-real-load").hidden = !loading;
   $("try-real-note").textContent = note;
 }
-const whyNotReal = (reason) => `${text[REAL_PROBLEMS[reason] ?? "real_impossible"]} ${text.light_works}`;
+const realProblem = (reason) => text[REAL_PROBLEMS[reason] ?? "real_impossible"];
+const whyNotReal = (reason) => `${realProblem(reason)} ${text.light_works}`;
 async function offerReal(note = text.real_note) {
   const cached = await engine.isCached("real").catch(() => false);
   if (cached && note === text.real_note) note = "";
@@ -197,24 +200,24 @@ let idle = 0;
 
 function askMic() {
   if (mic?.live) return Promise.resolve();
-  const { signal } = session;
   mic?.close();
   mic = null;
+  // `session` is read when the answer comes: the trial may have been closed, then opened again.
   asking ??= openMic(level)
     .then(
       (opened) => {
-        if (signal.aborted) return opened.close();
+        if (session.signal.aborted) return opened.close();
         mic = opened;
         micProblem = "";
         rest();
       },
       (error) => {
-        if (!signal.aborted) micProblem = text[MIC_PROBLEMS[error.name] ?? "mic_busy"];
+        if (!session.signal.aborted) micProblem = text[MIC_PROBLEMS[error.name] ?? "mic_busy"];
       }
     )
     .finally(() => {
       asking = null;
-      if (!signal.aborted) render();
+      if (!session.signal.aborted) render();
     });
   return asking;
 }
@@ -246,8 +249,16 @@ async function start() {
   // The browser's question came in between: nobody is holding any more.
   if (!wanted) return show("ready", wasOpen ? text.short : text.mic_ready);
   clearTimeout(idle);
-  await mic.start();
+  try {
+    await mic.start();
+  } catch (error) {
+    if (signal.aborted) return;
+    console.error(error);
+    if (mic) micProblem = text.mic_busy;
+    closeMic();
+  }
   if (signal.aborted) return;
+  if (!mic) return show("ready", text.ready); // or the page was hidden meanwhile
   since = performance.now();
   limit = setTimeout(() => stop(true), LIMIT_S * 1000);
   show("listening", text.listening);
@@ -301,8 +312,10 @@ const toggle = () => (phase === "listening" || phase === "asking" ? stop() : sta
 
 /* ---- the gestures: the button ---- */
 let byPointer = false;
+let released = 0;
 talk.onpointerdown = (e) => {
   if (e.button || !e.isPrimary) return;
+  clearTimeout(released);
   byPointer = true;
   if (mode !== "hold") return;
   talk.setPointerCapture(e.pointerId);
@@ -310,17 +323,26 @@ talk.onpointerdown = (e) => {
 };
 talk.onpointerup = talk.onpointercancel = () => {
   if (mode === "hold") stop();
-  setTimeout(() => (byPointer = false), 400); // after the click that ends this press
+  released = setTimeout(() => (byPointer = false), 400); // after the click that ends this press
 };
+let byKeyboard = false;
 talk.onkeydown = (e) => {
   if (mode !== "hold" || (e.key !== " " && e.key !== "Enter")) return;
   e.preventDefault();
-  if (!e.repeat) start();
+  if (e.repeat) return;
+  byKeyboard = true;
+  start();
 };
 talk.onkeyup = (e) => {
   if (mode !== "hold" || (e.key !== " " && e.key !== "Enter")) return;
   e.preventDefault();
+  byKeyboard = false;
   stop();
+};
+// The release of a key is told to whatever has the focus then, not to this button.
+talk.onblur = () => {
+  if (byKeyboard) stop();
+  byKeyboard = false;
 };
 talk.onclick = () => {
   // A screen reader or a switch clicks without pressing: it cannot hold, so it always toggles.
@@ -375,7 +397,7 @@ function listenToKey(signal) {
     () => {
       if (!document.hidden) return;
       if (phase === "listening") stop();
-      else closeMic();
+      else if (phase !== "working") closeMic(); // rest() does it once the text is written
     },
     { signal }
   );
