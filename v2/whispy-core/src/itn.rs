@@ -318,7 +318,7 @@ impl Acc {
     fn can_et(&self, next: &str) -> bool {
         match next {
             "un" | "une" => {
-                matches!(self.rest, 20 | 30 | 40 | 50)
+                matches!(self.rest, 20 | 30 | 40 | 50 | 60)
                     || (self.used_thousand && self.hundreds == 0 && self.rest == 0)
             }
             "onze" => self.rest == 60,
@@ -688,12 +688,18 @@ fn hours_at(items: &Items, hours: &Number, word: &Parsed) -> Option<Span> {
             }
         }
     }
+    // « vingt heures zéro cinq »: the zero of « 20 h 05 ».
+    let has_zero = items
+        .word(minutes_at)
+        .is_some_and(|zero| is_bare(&zero, "zéro"));
+    let minutes_at = minutes_at + usize::from(has_zero);
     let minutes = number_at(items, minutes_at).or_else(|| digits_at(items, minutes_at))?;
     let lead_free = items
         .get(minutes_at)?
         .text
         .starts_with(|c: char| c.is_alphanumeric());
-    if !lead_free || !(1..60).contains(&minutes.value) {
+    let limit = if has_zero { 10 } else { 60 };
+    if !lead_free || !(1..limit).contains(&minutes.value) {
         return None;
     }
     Some(Span {
@@ -1164,5 +1170,18 @@ mod tests {
             live(&["à", "quatorze", "heures", "trente"], &[2]),
             "à 14 h 30"
         );
+    }
+
+    #[test]
+    fn soixante_et_un_is_one_number() {
+        assert_eq!(n("Il a soixante et un ans."), "Il a 61 ans.");
+        assert_eq!(n("né en mille neuf cent soixante et un"), "né en 1961");
+        assert_eq!(n("soixante et une personnes"), "61 personnes");
+    }
+
+    #[test]
+    fn minutes_said_with_zero_are_minutes() {
+        assert_eq!(n("à vingt heures zéro cinq"), "à 20 h 05");
+        assert_eq!(n("à huit heures zéro neuf."), "à 8 h 09.");
     }
 }
