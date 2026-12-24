@@ -394,6 +394,66 @@ def test_without_the_real_model_the_light_one_still_works(visit, fake, says):
     assert page.js("fakeEngineCalls.at(-1).transcribe") == "light"
 
 
+@pytest.mark.parametrize(
+    "chain, said",
+    [
+        # Each word, then what follows it with its score: the likeliest makes a loop, the next one ends it.
+        ({"": [["la", 9]], "la": [["Ġsuite", 9]], "Ġsuite": [["Ġla", 9], ["", 7]], "Ġla": [["Ġsuite", 9]]}, "la suite"),
+        # Said for real.
+        (
+            {
+                "": [["non", 9]],
+                "non": [["Ġnon", 9]],
+                "Ġnon": [["Ġnon,", 9]],
+                "Ġnon,": [["Ġmerci", 9]],
+                "Ġmerci": [["", 9]],
+            },
+            "non non non, merci",
+        ),
+    ],
+)
+def test_the_light_model_does_not_write_a_loop(browser, chain, said):
+    http = server(fake=False)
+    threading.Thread(target=http.serve_forever, daemon=True).start()
+    browser.open(f"http://localhost:{http.server_port}/")
+    read = """async (chain) => {
+      const { whisper } = await import("/try/whisper.js");
+      const END = 50257, words = Object.keys(chain).filter(Boolean), id = (word) => (word ? 100 + words.indexOf(word) : END);
+      class Tensor { constructor(type, data, dims) { Object.assign(this, { data, dims }); } }
+      const decoder = { inputNames: [], async run({ input_ids: { data } }) {
+        const size = 51865, logits = new Float32Array(data.length * size).fill(-99);
+        const last = Number(data.at(-1));
+        for (const [word, score] of chain[words[last - 100] ?? ""]) logits[(data.length - 1) * size + id(word)] = score;
+        return { logits: new Tensor("", logits, [1, data.length, size]) };
+      } };
+      const encoder = { run: async () => ({ last_hidden_state: null }) };
+      const vocabulary = JSON.stringify(Object.fromEntries(words.map((word) => [word, id(word)])));
+      Math.random = () => 0.9999;
+      return whisper({ Tensor }, { encoder, decoder }, new TextEncoder().encode(vocabulary))(new Float32Array(16000 * 20));
+    }"""
+    text = browser.js(f"({read})({json.dumps(chain)})")
+    http.shutdown()
+    assert text == said
+
+
+def test_a_loop_that_nothing_ended_is_written_once(browser):
+    http = server(fake=False)
+    threading.Thread(target=http.serve_forever, daemon=True).start()
+    browser.open(f"http://localhost:{http.server_port}/")
+    said = {
+        "Je fus" + " de la fin" * 12 + " de la": "Je fus de la fin de la",
+        "Un, " * 30 + "un.": "Un, un.",
+        "Non non non, ce n'est pas ça.": "Non non non, ce n'est pas ça.",
+        "Non, non, non, non, non, non, je ne veux pas.": "Non, non, non, non, non, non, je ne veux pas.",
+        "C'est très très bien, encore et encore et encore.": "C'est très très bien, encore et encore et encore.",
+    }
+    written = browser.js(
+        f"import('/try/loops.js').then((loops) => Promise.all({json.dumps(list(said))}.map(loops.withoutLoop)))"
+    )
+    http.shutdown()
+    assert written == list(said.values())
+
+
 def test_brave_is_not_refused_the_real_model_for_a_memory_it_makes_up(browser):
     http = server(fake=False)
     threading.Thread(target=http.serve_forever, daemon=True).start()

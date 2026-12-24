@@ -33,7 +33,7 @@ let active = null; // the engine in use: see start()
 let loading = null; // the one being prepared
 
 export async function support() {
-  const isAble = isSecureContext && canRunSimd() && "caches" in self;
+  const isAble = isSecureContext && canRunSimd() && "caches" in self && "CompressionStream" in self;
   if (!isAble) return { light: false, real: false, reason: "browser" };
   const reason = await whyNotReal();
   return reason ? { light: true, real: false, reason } : { light: true, real: true };

@@ -164,6 +164,11 @@ Under the animated demo, which stays as it is, a button SHALL open a trial in th
 - **WHEN** the microphone is refused, absent or busy, nothing is heard, the network is cut, there is no room left, or the browser cannot run the trial
 - **THEN** the page SHALL say which, and offer to try again wherever trying again can help
 
+#### Scenario: A model gets stuck
+- **WHEN** a model repeats the same few words instead of going on
+- **THEN** the light one SHALL read the dictation again with some chance in its choices, and a loop SHALL never be written as it is, whichever the model
+- **AND** a word the visitor repeats, as in "non non non", SHALL be written as said
+
 #### Scenario: The microphone has its own rate
 - **WHEN** the microphone records above 16 kHz
 - **THEN** what 16 kHz cannot carry SHALL be filtered out before the engine, as the app does, not folded back onto the speech

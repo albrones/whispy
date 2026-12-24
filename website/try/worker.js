@@ -2,6 +2,7 @@
 // from the page's thread. Nothing here sends anything: fetch() only reads files.js.
 import * as ort from "./vendor/ort.wasm.bundle.min.mjs";
 import { CACHE, FILES, LIBRARY_BYTES, size } from "./files.js";
+import { withoutLoop } from "./loops.js";
 import { parakeet } from "./parakeet.js";
 import { whisper } from "./whisper.js";
 
@@ -155,7 +156,7 @@ async function read(samples) {
         if (level < quietest) [quietest, to] = [level, i + RATE / 10];
       }
     }
-    texts.push((await transcribe(louder.subarray(from, to))).trim());
+    texts.push(await withoutLoop((await transcribe(louder.subarray(from, to))).trim()));
     from = to;
   }
   return texts.filter(Boolean).join(" ");
