@@ -11,7 +11,8 @@ HEAD and picks the bump:
 - anything else (``chore``, ``docs``, ``test``...) -> no release
 
 When a release is due it writes the new version into every file that carries
-it (the V2 crate and its lock entry, the website's menu demo),
+it (the V2 crate and its lock entries), regenerates the home pages (their
+menu demo and the links to the Linux packages, scripts/build_site.py),
 moves the CHANGELOG's ``[Unreleased]`` notes under a new version heading with
 the list of features and fixes, writes the same notes to ``--notes`` for the
 GitHub release, and prints the version. It prints nothing when no release is
@@ -30,6 +31,8 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+
+import build_site
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -130,11 +133,6 @@ VERSION_SITES: list[tuple[str, re.Pattern[str]]] = [
     ("v2/Cargo.lock", re.compile(r'^name = "whispy2"\nversion = "([^"]+)"', re.MULTILINE)),
     # The lockfile Intel Macs build with (issue #89, packaging/macos-v2/intel_ort.sh).
     ("packaging/macos-v2/intel-ort.lock", re.compile(r'^name = "whispy2"\nversion = "([^"]+)"', re.MULTILINE)),
-    # The menu demo's header and its grey version line (#50).
-    (
-        "website/index.html",
-        re.compile(r'<div class="dd-(?:header|item dd-version)">Whispy (\S+) · (?:voice dictation|up to date)</div>'),
-    ),
 ]
 
 
@@ -202,6 +200,7 @@ def main(argv: list[str] | None = None) -> int:
         text, notes = update_changelog(changelog.read_text(encoding="utf-8"), version, args.date, entries)
         changelog.write_text(text, encoding="utf-8")
         stamp(args.root, version)
+        build_site.build(args.root)
         if args.notes:
             args.notes.write_text(notes, encoding="utf-8")
     print(version)

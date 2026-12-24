@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<!-- The share images, website/assets/og-image-{en,fr}.png. After a change, open this
+     page at 1200 x 630 (add ?fr for the French one) and save a screenshot of it. -->
+<html lang="en">
+<meta charset="UTF-8">
+<title>Whispy share image</title>
+<style>
+@font-face{font-family:"Atkinson Hyperlegible Next";font-weight:200 800;src:url(../../website/assets/fonts/atkinson-hyperlegible-next.woff2)}
+body{margin:0;width:1200px;height:630px;box-sizing:border-box;padding:64px 72px;background:#24bf9e;color:#0a1613;font-family:"Atkinson Hyperlegible Next";display:flex;flex-direction:column;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:18px;font-size:44px;font-weight:800;letter-spacing:-.02em}
+h1{margin:0;font-size:112px;line-height:1.04;font-weight:800;letter-spacing:-.035em}
+.nowrap{white-space:nowrap}
+.key{display:inline-block;font-size:.56em;line-height:1;letter-spacing:0;font-weight:700;background:#0a1613;color:#e9f3ef;padding:.4em .58em .46em;border-radius:.34em;vertical-align:.17em;box-shadow:0 .13em 0 #06443a}
+p{margin:0;font-size:36px;line-height:1.35}
+html:not(.fr) [lang=fr],.fr [lang=en]{display:none}
+</style>
+<script>if(location.search==="?fr")document.documentElement.className="fr"</script>
+<div class="brand"><svg width="64" height="64" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#0a1613"/><g stroke="#24bf9e" stroke-width="3.8" stroke-linecap="round"><path d="M16 32v.01M24 24v16M32 16v32M40 22v20M48 28v8"/></g></svg>Whispy</div>
+<h1 lang="en">Hold <span class="nowrap"><span class="key">fn</span>,</span> speak,<br>it’s written.</h1>
+<h1 lang="fr">Maintenez <span class="nowrap"><span class="key">fn</span>,</span><br>parlez, c’est écrit.</h1>
+<p lang="en">Free voice dictation for Mac and Linux.<br>Your voice never leaves your computer.</p>
+<p lang="fr">Dictée vocale gratuite pour Mac et Linux.<br>Votre voix ne quitte pas votre ordinateur.</p>
+</html>

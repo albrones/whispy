@@ -49,7 +49,7 @@ The release workflow (`.github/workflows/release.yml`) SHALL run on every push t
 
 #### Scenario: A fix publishes a patch, a feat a minor
 - **WHEN** a push to `main` brings a `fix(...)` commit since the last tag
-- **THEN** the workflow SHALL commit `chore(release): vX.Y.Z` (the version stamped into `v2/whispy2/Cargo.toml`, its `v2/Cargo.lock` and `packaging/macos-v2/intel-ort.lock` entries, the website's menu demo, and the CHANGELOG), tag it `vX.Y.Z` and create the GitHub release, the patch number bumped
+- **THEN** the workflow SHALL commit `chore(release): vX.Y.Z` (the version stamped into `v2/whispy2/Cargo.toml`, its `v2/Cargo.lock` and `packaging/macos-v2/intel-ort.lock` entries, the home pages with their links to the Linux packages, and the CHANGELOG), tag it `vX.Y.Z` and create the GitHub release, the patch number bumped
 - **AND** a `feat(...)` commit SHALL bump the minor number instead, and a `!` or `BREAKING CHANGE:` footer the major
 
 _Tier: unit — `tests/test_release.py` (`test_a_fix_publishes_the_patch_after_the_last_tag`, `test_a_feat_publishes_a_minor_and_chores_alone_publish_nothing`)._

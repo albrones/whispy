@@ -6,7 +6,7 @@ development environment, run the tests, and submit changes.
 Whispy is a Rust app (`v2/`) for **macOS and Linux (X11 and Wayland)**. The repository
 also holds its packaging (`packaging/`), the installer (`scripts/bootstrap.sh`), the
 website (`website/`) and a little Python tooling (`scripts/release.py`,
-`scripts/build_docs.py`) with the pytest guards of the website, docs and install scripts.
+`scripts/build_site.py`, `scripts/build_docs.py`) with the pytest guards of the website, docs and install scripts.
 
 ## Development setup
 
@@ -52,7 +52,7 @@ around it:
 | `tests/test_check_models.py` | `scripts/check_models.py`: the daily check of the pinned speech models |
 | `tests/test_omarchy_adapter.py` | the Omarchy dictation backend (`packaging/omarchy/omarchy-dictation-whispy`) |
 | `tests/test_omarchy_panel_model.py` | the Omarchy bar panel's model and its service control |
-| `tests/test_website.py` | the landing page |
+| `tests/test_website.py` | the home pages, English and French |
 | `tests/test_docs.py` | README, CHANGELOG and docs facts that must not drift |
 | `tests/test_docs_site.py` | generated docs freshness, determinism, troubleshooting and config reference |
 | `tests/test_docs_widgets.py` | the config builder's logic (through node when available) |
@@ -64,11 +64,16 @@ The user docs (install, troubleshooting, configuration, usage) live as sources i
 `docs/src/` and are published from the generated pages in `website/docs/`.
 
 ```bash
-make docs    # regenerate website/docs/ from docs/src/
+make docs    # regenerate the website from docs/site/ and docs/src/
 ```
 
-Commit the regenerated `website/docs/` together with your change, and never edit
-`website/docs/` by hand. `tests/test_docs_site.py` fails when the generated pages are stale.
+The home pages, English at `/` and French at `/fr/`, come from `docs/site/`: one page
+(`home.html`) and its texts (`en.json`, `fr.json`). The links to the Linux packages follow
+the version by themselves at each release. The address of the site is `SITE_URL` in
+`scripts/build_site.py`.
+
+Commit the regenerated pages together with your change, and never edit them by hand.
+`tests/test_website.py` and `tests/test_docs_site.py` fail when they are stale.
 
 ## Code style
 

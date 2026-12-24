@@ -54,6 +54,7 @@ instead of living in unversioned Vercel project settings:
     "framework": null,
     "buildCommand": "",
     "outputDirectory": "website",
+    "git": { "deploymentEnabled": { "main": true, "**": false } },
     "ignoreCommand": "[ \"$VERCEL_ENV\" = \"preview\" ]"
   }
   ```
@@ -70,6 +71,12 @@ authenticates and builds independently once the Git integration is
 connected. The `VERCEL_ORG_ID` / `VERCEL_PROJECT_ID` secrets used by the
 prior Actions-based workflow are no longer needed and can be deleted from
 the repository's **Settings → Secrets and variables → Actions**.
+
+## Address
+
+The address of the site is `SITE_URL` in `scripts/build_site.py`. To move it, change it
+there, run `make docs`, then replace it in `README.md` and `CONTRIBUTING.md`:
+`tests/test_website.py` names the file still on the old one.
 
 ## Manual deploy fallback
 
@@ -95,7 +102,8 @@ commit it).
   `scripts/release.py` reads the conventional commits since the last `vX.Y.Z`
   tag (`fix` → patch, `feat` → minor, `!`/`BREAKING CHANGE` → major; `chore`,
   `docs`… alone → no release), stamps the version into the sources and the
-  CHANGELOG, and the workflow commits `chore(release): vX.Y.Z`, tags it and
+  CHANGELOG, regenerates the home pages (their links to the Linux packages follow the
+  version; they answer once the release holds the packages, a moment after the site), and the workflow commits `chore(release): vX.Y.Z`, tags it and
   creates the GitHub release. Never push a version tag by hand. The macOS job of
   `ci.yml` is not run again when the merged pull request just passed every macOS
   check on the same content (`scripts/macos_validated.py`); in any doubt it is.
