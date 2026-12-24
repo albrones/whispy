@@ -53,6 +53,7 @@ around it:
 | `tests/test_omarchy_adapter.py` | the Omarchy dictation backend (`packaging/omarchy/omarchy-dictation-whispy`) |
 | `tests/test_omarchy_panel_model.py` | the Omarchy bar panel's model and its service control |
 | `tests/test_website.py` | the home pages, English and French |
+| `tests/test_website_try.py` | « Try it yourself » in a headless Chrome (skipped without Chrome), against a fake engine |
 | `tests/test_docs.py` | README, CHANGELOG and docs facts that must not drift |
 | `tests/test_docs_site.py` | generated docs freshness, determinism, troubleshooting and config reference |
 | `tests/test_docs_widgets.py` | the config builder's logic (through node when available) |
@@ -71,6 +72,11 @@ The home pages, English at `/` and French at `/fr/`, come from `docs/site/`: one
 (`home.html`) and its texts (`en.json`, `fr.json`). The links to the Linux packages follow
 the version by themselves at each release. The address of the site is `SITE_URL` in
 `scripts/build_site.py`.
+
+« Try it yourself », under the demo, lives in `website/try/` and is fetched at the click only.
+To look at one of its screens without downloading a model, serve the site with the fake engine:
+`python tests/trial/serve.py 8231`, then <http://localhost:8231/?fake=slow> (the other screens
+are listed in `tests/trial/fake-engine.js`; `--real-engine` serves the site as published).
 
 Commit the regenerated pages together with your change, and never edit them by hand.
 `tests/test_website.py` and `tests/test_docs_site.py` fail when they are stale.
