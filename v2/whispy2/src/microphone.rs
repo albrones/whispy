@@ -90,6 +90,12 @@ impl Capture for Microphone {
         Ok(())
     }
 
+    #[cfg(target_os = "linux")]
+    fn remedy(&self) -> Option<String> {
+        crate::linux::sound::lacks_pipewire_alsa()
+            .then(|| crate::i18n::tr(crate::i18n::Text::NoteNeedsPipewireAlsa).to_string())
+    }
+
     fn take_recorded(&mut self) -> Vec<f32> {
         let recorded = std::mem::take(&mut *self.recorded.lock().expect("audio buffer poisoned"));
         match self.resampler.as_mut() {

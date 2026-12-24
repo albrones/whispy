@@ -9,4 +9,11 @@ if [ "$1" = configure ]; then
     else
         echo "Whispy is updated. To run the new version now: systemctl --user restart whispy2"
     fi
+    # PipeWire holds the microphone: ALSA, which Whispy records through, needs
+    # pipewire-alsa to reach it.
+    if [ -x /usr/bin/pipewire ] && [ ! -x /usr/bin/pulseaudio ] \
+        && ! grep -Eqs '^[^#]*pcm\.!?default' /etc/alsa/conf.d/*.conf /etc/asound.conf; then
+        echo "Whispy cannot reach the microphone yet. Install PipeWire's ALSA plugin:"
+        echo "  sudo apt install pipewire-alsa"
+    fi
 fi

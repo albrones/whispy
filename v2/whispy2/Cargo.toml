@@ -44,9 +44,16 @@ dispatch2 = "=0.3.1"
 # The trigger key under X11: XInput 2 raw key events on the root window, read-only
 # (no grab), the way pynput's record listener sees every key in V1.
 x11rb = { version = "=0.13.2", features = ["xinput"] }
-# Typing the text: XTest under X11, the virtual-keyboard protocol under Wayland
-# (Hyprland, sway). No libxdo: the pure-Rust x11rb backend.
-enigo = { version = "=0.6.1", default-features = false, features = ["x11rb", "wayland"] }
+# Typing the text under X11: XTest. No libxdo: the pure-Rust x11rb backend.
+enigo = { version = "=0.6.1", default-features = false, features = ["x11rb"] }
+# Typing the text under Wayland (Hyprland, sway): the virtual-keyboard protocol,
+# spoken by linux/virtual_keyboard.rs. The versions enigo's Wayland backend used.
+wayland-client = "=0.31.15"
+wayland-protocols-misc = { version = "=0.3.12", features = ["client"] }
 # The X11 tray icon (StatusNotifierItem over D-Bus, pure Rust zbus), blocking API,
 # no tokio.
 ksni = { version = "=0.3.7", default-features = false, features = ["async-io", "blocking"] }
+
+# tests/wayland_keymap.rs: a stand-in compositor passes a keymap's descriptor.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+rustix = { version = "=1.1.5", default-features = false, features = ["std", "net"] }

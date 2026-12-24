@@ -21,8 +21,9 @@ pub const FILE_NAME: &str = "dictations.jsonl";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
-    /// Pasted into the frontmost app.
-    Inserted,
+    /// Pasted or typed: the keys were sent. The system never says whether the
+    /// app in front took them, so this does not claim that the text arrived.
+    Sent,
     /// Left on the clipboard only (watchdog stop).
     Clipboard,
     /// Nothing to transcribe: silence the gates rejected.
@@ -38,7 +39,7 @@ pub enum Outcome {
 impl Outcome {
     pub fn as_str(self) -> &'static str {
         match self {
-            Outcome::Inserted => "inserted",
+            Outcome::Sent => "sent",
             Outcome::Clipboard => "clipboard",
             Outcome::Empty => "empty",
             Outcome::HeardNothing => "heard_nothing",
@@ -156,17 +157,17 @@ mod tests {
             duration_s: 4.0,
             latency_s: 0.8125,
             trigger: Source::Fn,
-            outcome: Outcome::Inserted,
+            outcome: Outcome::Sent,
             engine: Some("parakeet".into()),
             length: 42,
         }
     }
 
     #[test]
-    fn an_inserted_dictation_has_every_field() {
+    fn a_sent_dictation_has_every_field() {
         assert_eq!(
             entry().to_json(),
-            "{\"time\":1700000000,\"duration_s\":4.000,\"latency_s\":0.812,\"trigger\":\"fn\",\"outcome\":\"inserted\",\"engine\":\"parakeet\",\"length\":42}"
+            "{\"time\":1700000000,\"duration_s\":4.000,\"latency_s\":0.812,\"trigger\":\"fn\",\"outcome\":\"sent\",\"engine\":\"parakeet\",\"length\":42}"
         );
         let empty = Entry {
             engine: None,
@@ -204,7 +205,7 @@ mod tests {
     #[test]
     fn the_summary_names_the_outcome_but_has_no_text_field() {
         let summary = entry().summary();
-        assert!(summary.contains("outcome=inserted"));
+        assert!(summary.contains("outcome=sent"));
         assert!(summary.contains("length=42"));
     }
 }

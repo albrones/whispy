@@ -12,6 +12,25 @@ PLUGIN_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins"
 YELLOW='\033[1;33m'; GREEN='\033[0;32m'; NC='\033[0m'
 ok() { echo -e "${GREEN}[OK] $*${NC}"; }
 
+# Puts the icon on the bar. Omarchy's shell answers that the widget is unknown
+# until it has noticed the folder linked just above, so it is asked again for a
+# few seconds. omarchy-bar waits by itself for a shell that is starting, and
+# exits 0 when there is none: only its words tell that the icon is not there.
+put_on_bar() {
+    local put=(omarchy-bar put whispy.panel --section right --index 1)
+    local deadline=$((SECONDS + ${WHISPY_BAR_WAIT_S:-15})) said
+    while true; do
+        if said="$("${put[@]}" 2>&1)"; then
+            [[ "$said" == *"not put on the bar"* ]] || return 0
+            break
+        fi
+        [ "$SECONDS" -lt "$deadline" ] || break
+        sleep 0.5
+    done
+    echo -e "${YELLOW}[!] The Whispy icon is not on the bar: ${said##*$'\n'}${NC}" >&2
+    echo "    Put it there with: ${put[*]}" >&2
+}
+
 if ! command -v omarchy-dictation >/dev/null 2>&1; then
     [ "${1:-}" = "--quiet" ] || echo -e "${YELLOW}Omarchy is not here: nothing to link.${NC}"
     exit 0
@@ -23,7 +42,7 @@ if [ -d "$(dirname "$PLUGIN_DIR")" ]; then
     mkdir -p "$PLUGIN_DIR"
     ln -sfn "$HERE/whispy-panel" "$PLUGIN_DIR/whispy-panel"
     if command -v omarchy-bar >/dev/null 2>&1 && ! grep -q '"whispy.panel"' "$(dirname "$PLUGIN_DIR")/shell.json" 2>/dev/null; then
-        omarchy-bar put whispy.panel --section right --index 1 >/dev/null 2>&1 || true
+        put_on_bar
     fi
     ok "Omarchy bar widget linked: $PLUGIN_DIR/whispy-panel (pick the dictation key there)"
 fi

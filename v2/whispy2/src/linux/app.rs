@@ -1,5 +1,5 @@
 //! The Linux composition root: the shared start-up ([`crate::app`]) with the
-//! enigo inserter; the trigger key under X11, the compositor's binding
+//! typing inserter; the trigger key under X11, the compositor's binding
 //! (through the control socket) under Wayland; the tray icon under X11.
 //!
 //! The main thread only waits for Quit (the icon's menu). No port is opened:
@@ -7,7 +7,7 @@
 
 use std::sync::mpsc;
 
-use super::inserter::EnigoInserter;
+use super::inserter::LinuxInserter;
 use super::notify;
 use super::session::Session;
 use super::surface::Surface;
@@ -55,7 +55,7 @@ pub fn run() {
     updater.set_on_change(move |row| update_surface.update_row(row));
 
     let controller = boot.start(
-        EnigoInserter::new(session),
+        LinuxInserter::new(session),
         surface,
         notify::post,
         move |status| status_surface.status(status),

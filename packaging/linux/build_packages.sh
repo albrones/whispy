@@ -71,6 +71,7 @@ Maintainer: Whispy contributors <noreply@github.com>
 Installed-Size: $(du -sk "$DEB/usr" | cut -f1)
 Depends: libc6 (>= 2.39), libstdc++6 (>= 14), libgcc-s1, libasound2t64, libxkbcommon0, curl, git, libnotify-bin
 Recommends: wl-clipboard, xclip
+Suggests: pipewire-alsa
 Section: sound
 Priority: optional
 Homepage: https://github.com/albrones/whispy

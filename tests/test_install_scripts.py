@@ -132,7 +132,9 @@ def test_bootstrap_unattended_never_asks_for_sudo_and_exits_3(tmp_path: Path):
     assert sudo_called.exists()
 
 
-def _run_bootstrap_on(tmp_path: Path, stubs: dict[str, str]) -> subprocess.CompletedProcess:
+def _run_bootstrap_on(
+    tmp_path: Path, stubs: dict[str, str], extra_env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess:
     """bootstrap.sh on a stubbed Linux without git, up to its package step."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -148,6 +150,7 @@ def _run_bootstrap_on(tmp_path: Path, stubs: dict[str, str]) -> subprocess.Compl
         assert found, tool
         (bin_dir / tool).symlink_to(found)
     env = {"PATH": str(bin_dir), "HOME": str(tmp_path), "WHISPY_HOME": str(tmp_path / "whispy")}
+    env |= extra_env or {}
     return subprocess.run([str(bin_dir / "bash"), str(BOOTSTRAP)], env=env, capture_output=True, text=True, timeout=60)
 
 
@@ -198,6 +201,38 @@ def test_bootstrap_on_an_outdated_arch_says_to_update_and_never_does(tmp_path: P
     assert "sudo pacman -Syu" in result.stderr
     installs = [line for line in calls.read_text(encoding="utf-8").splitlines() if line.startswith("-S")]
     assert installs and all(line.startswith("-S --needed --noconfirm ") for line in installs), installs
+
+
+def _asks_for_pipewire_alsa(tmp_path: Path, stubs: dict[str, str], conf: str | None = None) -> bool:
+    """Whether bootstrap.sh installs pipewire-alsa, with `conf` as ALSA's 99-pipewire-default.conf."""
+    calls = tmp_path / "pacman.log"
+    alsa = tmp_path / "alsa"
+    alsa.mkdir()
+    # What pipewire-audio ships by itself: a device, not the default one.
+    (alsa / "50-pipewire.conf").write_text("pcm.pipewire {\n}\n", encoding="utf-8")
+    if conf is not None:
+        (alsa / "99-pipewire-default.conf").write_text(conf, encoding="utf-8")
+    pacman = f"echo \"$*\" >> '{calls}'; exit 1"
+    _run_bootstrap_on(tmp_path, {"pacman": pacman, "sudo": 'exec "$@"', **stubs}, {"WHISPY_ALSA_CONF_DIR": str(alsa)})
+    log = calls.read_text(encoding="utf-8")
+    assert "-S --needed" in log
+    return any("pipewire-alsa" in line for line in log.splitlines() if line.startswith("-S"))
+
+
+def test_bootstrap_installs_the_plugin_pipewire_needs_for_the_microphone(tmp_path: Path):
+    assert _asks_for_pipewire_alsa(tmp_path, {"pipewire": "exit 0"})
+
+
+@pytest.mark.parametrize(
+    ("stubs", "conf"),
+    [
+        ({}, None),  # no PipeWire
+        ({"pipewire": "exit 0", "pulseaudio": "exit 0"}, None),  # PulseAudio runs the sound
+        ({"pipewire": "exit 0"}, "pcm.!default {\n    type pipewire\n}\n"),  # already routed
+    ],
+)
+def test_bootstrap_leaves_the_plugin_out_where_it_is_not_needed(tmp_path: Path, stubs: dict[str, str], conf):
+    assert not _asks_for_pipewire_alsa(tmp_path, stubs, conf)
 
 
 # ---------------------------------------------------------------------------
@@ -415,6 +450,25 @@ def test_linux_reinstall_replaces_a_v1_install(sandbox):
     assert "systemctl --user restart whispy2.service" in calls
     assert "systemctl --user import-environment DISPLAY" in calls
     assert "Whispy is ready to dictate" in result.stdout
+
+
+@linux_only
+@pytest.mark.parametrize("routed", [False, True])
+def test_linux_reinstall_says_when_pipewire_keeps_the_microphone(sandbox, tmp_path: Path, routed: bool):
+    alsa = tmp_path / "alsa"
+    alsa.mkdir()
+    if routed:
+        (alsa / "99-pipewire-default.conf").write_text("pcm.!default {\n}\n", encoding="utf-8")
+    _write_exe(tmp_path / "stubs" / "pipewire", "#!/bin/sh\n")
+    result = subprocess.run(
+        [str(sandbox["repo"] / "packaging" / "linux" / "reinstall.sh")],
+        env={**sandbox["env"], "WHISPY_ALSA_CONF_DIR": str(alsa)},
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert ("pipewire-alsa" in result.stderr) is not routed
 
 
 @linux_only

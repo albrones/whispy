@@ -1,8 +1,8 @@
 //! Which kind of graphical session V2 runs in, read from the environment.
 //!
 //! It decides three things: whether V2 listens to the trigger key itself (X11)
-//! or leaves it to the compositor's binding (Wayland), which backend enigo
-//! types through, and whether the tray icon is shown (X11 only, as in V1).
+//! or leaves it to the compositor's binding (Wayland), how the text
+//! is typed, and whether the tray icon is shown (X11 only, as in V1).
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Session {

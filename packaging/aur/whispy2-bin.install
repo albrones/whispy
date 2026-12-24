@@ -1,13 +1,25 @@
+# PipeWire holds the microphone: ALSA, which Whispy records through, needs
+# pipewire-alsa to reach it.
+_say_microphone_out_of_reach() {
+  if [ -x /usr/bin/pipewire ] && [ ! -x /usr/bin/pulseaudio ] \
+      && ! grep -Eqs '^[^#]*pcm\.!?default' /etc/alsa/conf.d/*.conf /etc/asound.conf; then
+    echo "Whispy cannot reach the microphone yet. Install PipeWire's ALSA plugin:"
+    echo "  sudo pacman -S pipewire-alsa"
+  fi
+}
+
 post_install() {
   echo "Start Whispy, now and at each login:"
   echo "  systemctl --user enable --now whispy2"
   echo "Its first start downloads the speech models (about 1.2 GB)."
   echo "On Omarchy, link the dictation backend and the bar panel, once per user:"
   echo "  /usr/share/whispy2/packaging/omarchy/link.sh"
+  _say_microphone_out_of_reach
 }
 
 post_upgrade() {
   echo "To run the new version now: systemctl --user restart whispy2"
+  _say_microphone_out_of_reach
 }
 
 pre_remove() {

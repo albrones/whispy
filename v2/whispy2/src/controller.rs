@@ -45,6 +45,11 @@ pub type LevelSink = Arc<dyn Fn(f32) + Send + Sync>;
 /// The microphone, as the controller sees it: 16 kHz mono out.
 pub trait Capture {
     fn start(&mut self) -> Result<(), String>;
+    /// Why this machine's microphone may not open, or hear nothing, and what to
+    /// do about it; `None` when nothing is known to be wrong. Asked at each stop.
+    fn remedy(&self) -> Option<String> {
+        None
+    }
     /// Stops the recording and returns what was recorded since the last
     /// [`take_recorded`](Capture::take_recorded) (all of it when there was none),
     /// 16 kHz mono `f32`.
@@ -335,6 +340,8 @@ pub enum Input {
 struct Dictation {
     samples: Vec<f32>,
     device: Option<String>,
+    /// See [`Capture::remedy`].
+    remedy: Option<String>,
     /// When the release was handled: the start of the latency the journal reports.
     released_at: Instant,
     trigger: Source,
@@ -576,12 +583,15 @@ fn run(
                     if let Err(error) = recorder.perform(action, machine.state(), &jobs) {
                         log::line("recording stopped: the microphone could not be opened");
                         machine.handle(Event::CaptureFailed);
-                        raise(
-                            &mut feedback,
-                            &mut permission_pane,
-                            Alert::no_microphone(&error),
-                        );
-                        Some(Some(error))
+                        let (alert, note) = match recorder.capture.remedy() {
+                            Some(remedy) => {
+                                log::line(&error);
+                                (Alert::microphone_out_of_reach(&remedy), remedy)
+                            }
+                            None => (Alert::no_microphone(&error), error),
+                        };
+                        raise(&mut feedback, &mut permission_pane, alert);
+                        Some(Some(note))
                     } else if let Some(alert) = alert {
                         let note = alert.message.clone();
                         raise(&mut feedback, &mut permission_pane, alert);
@@ -743,6 +753,7 @@ impl<C: Capture> Recorder<C> {
                 let dictation = Dictation {
                     samples: rest,
                     device: self.capture.device_name(),
+                    remedy: self.capture.remedy(),
                     released_at,
                     trigger: self.trigger,
                 };
@@ -923,7 +934,7 @@ fn spawn_worker<I: Inserter + 'static>(
                         let outcome = match (&delivered, delivery) {
                             (Err(InsertError::OnClipboard(_)), _) => Outcome::Clipboard,
                             (Err(_), _) => Outcome::Failed,
-                            (Ok(()), Delivery::Paste) => Outcome::Inserted,
+                            (Ok(()), Delivery::Paste) => Outcome::Sent,
                             (Ok(()), Delivery::Clipboard) => Outcome::Clipboard,
                         };
                         if let Err(error) = delivered {
@@ -1100,7 +1111,8 @@ fn transcribe(
 fn heard_nothing(dictation: &Dictation) -> Transcribed {
     let mut done =
         Transcribed::without_text(Event::Transcribed(String::new()), Outcome::HeardNothing);
-    done.alert = Some(heard_nothing_note(dictation.device.as_deref()));
+    let remedy = dictation.remedy.clone();
+    done.alert = Some(remedy.unwrap_or_else(|| heard_nothing_note(dictation.device.as_deref())));
     done
 }
 
@@ -1134,7 +1146,7 @@ fn finish_stream(
                     Outcome::Lost
                 }
                 (None, true) => Outcome::Empty,
-                (None, false) => Outcome::Inserted,
+                (None, false) => Outcome::Sent,
             };
             Transcribed {
                 length: finish.typed.chars().count(),
@@ -1164,7 +1176,7 @@ fn held_number(text: String) -> Transcribed {
         engine: None,
         whole: text.clone(),
         event: Event::Transcribed(text),
-        outcome: Outcome::Inserted,
+        outcome: Outcome::Sent,
         alert: None,
         is_end_missing: false,
     }
@@ -1190,7 +1202,7 @@ fn transcribe_samples(
             } else if transcript.text.trim().is_empty() {
                 Outcome::Empty
             } else {
-                Outcome::Inserted
+                Outcome::Sent
             };
             Transcribed {
                 length: transcript.text.chars().count(),
@@ -1396,7 +1408,7 @@ impl LiveDictation {
         let outcome = match (self.typed.is_empty(), self.has_insertion_failed) {
             (true, _) => done.outcome,
             (false, true) => Outcome::Failed,
-            (false, false) => Outcome::Inserted,
+            (false, false) => Outcome::Sent,
         };
         let text = if delivery == Delivery::Clipboard || self.has_insertion_failed {
             whole.clone()
@@ -1749,9 +1761,26 @@ mod tests {
         Dictation {
             samples: Vec::new(),
             device: None,
+            remedy: None,
             released_at: Instant::now(),
             trigger: Source::Fn,
         }
+    }
+
+    #[test]
+    fn a_deaf_take_says_what_to_do_when_it_is_known() {
+        let mut dictation = a_stop();
+        dictation.samples = tone(3.0, 0.006);
+        dictation.device = Some("default".into());
+        assert_eq!(
+            heard_nothing(&dictation).alert.as_deref(),
+            Some("Microphone heard nothing (default)")
+        );
+        dictation.remedy = Some("Install the package pipewire-alsa.".into());
+        assert_eq!(
+            heard_nothing(&dictation).alert.as_deref(),
+            Some("Install the package pipewire-alsa.")
+        );
     }
 
     #[test]
@@ -1760,7 +1789,7 @@ mod tests {
         let lost = LostClips { directory: None };
         let done = live.finish(Some(&mut pipeline), &a_stop(), Delivery::Paste, &lost);
         assert_eq!(done.event, Event::Transcribed(" 14 heures".to_string()));
-        assert_eq!(done.outcome, Outcome::Inserted);
+        assert_eq!(done.outcome, Outcome::Sent);
     }
 
     /// Syllables: 0.2 s of ten harmonics of 150 Hz (`amplitude` each), then
@@ -1849,7 +1878,7 @@ mod tests {
         let lost = LostClips { directory: None };
         let done = live.finish(Some(&mut pipeline), &a_stop(), Delivery::Paste, &lost);
         assert_eq!(done.event, Event::Transcribed(String::new()));
-        assert_eq!(done.outcome, Outcome::Inserted, "the typed text stands");
+        assert_eq!(done.outcome, Outcome::Sent, "the typed text stands");
     }
 
     #[test]
@@ -2062,7 +2091,7 @@ mod tests {
     }
 
     #[test]
-    fn an_inserted_dictation_leaves_a_journal_line_without_its_text() {
+    fn a_sent_dictation_leaves_a_journal_line_without_its_text() {
         let (delivered, inserted) = mpsc::channel();
         let directory = temp_dir("controller-journal");
         let controller = Controller::start(
@@ -2092,7 +2121,7 @@ mod tests {
         let lines = journal_lines(&directory);
         assert_eq!(lines.len(), 1, "{lines:?}");
         let line = &lines[0];
-        assert!(line.contains("\"outcome\":\"inserted\""), "{line}");
+        assert!(line.contains("\"outcome\":\"sent\""), "{line}");
         assert!(line.contains("\"trigger\":\"socket\""), "{line}");
         assert!(
             line.contains("\"engine\":null") || line.contains("\"engine\":\""),
@@ -2436,12 +2465,15 @@ mod tests {
         assert_eq!(status.permission_pane, Some(Pane::Accessibility));
     }
 
-    #[test]
-    fn an_unopenable_microphone_raises_no_microphone() {
-        struct Broken;
+    /// The alert of a dictation whose microphone does not open.
+    fn alert_of_an_unopenable_microphone(remedy: Option<&'static str>) -> Alert {
+        struct Broken(Option<&'static str>);
         impl Capture for Broken {
             fn start(&mut self) -> Result<(), String> {
                 Err("no input device".into())
+            }
+            fn remedy(&self) -> Option<String> {
+                self.0.map(str::to_string)
             }
             fn stop(&mut self) -> Vec<f32> {
                 Vec::new()
@@ -2450,7 +2482,7 @@ mod tests {
         let (delivered, _inserted) = mpsc::channel();
         let cues = Arc::new(Mutex::new(Vec::new()));
         let controller = Controller::start(
-            || Broken,
+            move || Broken(remedy),
             || pipeline(Echo),
             Recorder(delivered),
             LostClips { directory: None },
@@ -2461,13 +2493,24 @@ mod tests {
         controller.send(Event::TriggerDown(Instant::now()));
         controller.stop();
         let cues = cues.lock().unwrap();
-        let alert = cues
-            .iter()
+        cues.iter()
             .find_map(|cue| match cue {
-                Cue::Alert(alert) => Some(alert),
+                Cue::Alert(alert) => Some(alert.clone()),
                 Cue::Show(_) | Cue::Caption(_) => None,
             })
-            .expect("an alert");
+            .expect("an alert")
+    }
+
+    #[test]
+    fn an_unopenable_microphone_says_what_to_do_when_it_is_known() {
+        let alert = alert_of_an_unopenable_microphone(Some("Install the package pipewire-alsa."));
+        assert_eq!(alert.subtitle, "No microphone available");
+        assert_eq!(alert.message, "Install the package pipewire-alsa.");
+    }
+
+    #[test]
+    fn an_unopenable_microphone_raises_no_microphone() {
+        let alert = alert_of_an_unopenable_microphone(None);
         assert_eq!(alert.subtitle, "No microphone available");
         assert!(alert.message.contains("no input device"));
         assert!(alert

@@ -16,9 +16,10 @@ use std::process::ExitCode;
 use crate::measure::percentile;
 use whispy_core::json::{parse_json, Json};
 
-/// The outcomes the app writes, in report order.
+/// The outcomes the app writes, in report order. Up to 2.13.1 `sent` was called
+/// `inserted`: [`parse_entry`] reads both.
 const OUTCOMES: [&str; 6] = [
-    "inserted",
+    "sent",
     "clipboard",
     "empty",
     "heard_nothing",
@@ -54,8 +55,12 @@ pub fn parse_entry(line: &str) -> Result<Entry, String> {
     let outcome = json
         .get("outcome")
         .and_then(Json::text)
-        .ok_or("missing outcome")?
-        .to_string();
+        .ok_or("missing outcome")?;
+    let outcome = match outcome {
+        "inserted" => "sent",
+        other => other,
+    }
+    .to_string();
     Ok(Entry {
         time,
         duration_s: number("duration_s")?,
@@ -167,7 +172,7 @@ fn lost_share(lost_seconds: f64, spoken_seconds: f64) -> Option<f64> {
 }
 
 /// V2's share, computed like V1's: lost seconds over the seconds of speech
-/// that was either delivered (`inserted`, `clipboard`) or lost. `empty` and
+/// that was either delivered (`sent`, `clipboard`) or lost. `empty` and
 /// `heard_nothing` are left out: V1's "Transcribed" lines are speech that
 /// produced text, and its "Lost speech" lines are speech that did not.
 pub fn v2_lost_share(entries: &[Entry]) -> Option<f64> {
@@ -179,7 +184,7 @@ pub fn v2_lost_share(entries: &[Entry]) -> Option<f64> {
             // An empty float sum is -0.0, printed « -0.0 % ».
             .fold(0.0, |total, seconds| total + seconds)
     };
-    lost_share(sum(&["lost"]), sum(&["inserted", "clipboard"]))
+    lost_share(sum(&["lost"]), sum(&["sent", "clipboard"]))
 }
 
 /// (transcribed seconds, lost seconds) from the lines of V1 logs, e.g.
@@ -317,12 +322,12 @@ fn report(options: &Options) -> String {
         }
         let latencies: Vec<f64> = entries
             .iter()
-            .filter(|entry| entry.outcome == "inserted")
+            .filter(|entry| entry.outcome == "sent")
             .map(|entry| entry.latency_s)
             .collect();
-        out += "\nRelease-to-delivery latency (inserted dictations)\n";
+        out += "\nRelease-to-delivery latency (sent dictations)\n";
         if latencies.is_empty() {
-            out += "  no inserted dictation\n";
+            out += "  no sent dictation\n";
         } else {
             let max = latencies.iter().copied().fold(0.0, f64::max);
             out += &format!(
@@ -368,7 +373,7 @@ fn v1_section(options: &Options, entries: &[Entry]) -> String {
     }
     match v2_lost_share(entries) {
         Some(share) => out += &format!("  {:<6}{share:>5.1} %\n", "V2"),
-        None => out += "  V2    not computable: no inserted, clipboard or lost dictation\n",
+        None => out += "  V2    not computable: no sent, clipboard or lost dictation\n",
     }
     out
 }
@@ -400,9 +405,9 @@ mod tests {
     }
 
     #[test]
-    fn latency_percentiles_of_twenty_inserted_dictations() {
+    fn latency_percentiles_of_twenty_sent_dictations() {
         let journal: String = (1..=20)
-            .map(|i| line(1_700_000_000, 4.0, f64::from(i) / 10.0, "inserted") + "\n")
+            .map(|i| line(1_700_000_000, 4.0, f64::from(i) / 10.0, "sent") + "\n")
             .collect();
         let dir = scratch("latency");
         std::fs::write(dir.join("dictations.jsonl"), journal).unwrap();
@@ -411,6 +416,12 @@ mod tests {
         assert!(text.contains("max 2.00 s"), "{text}");
         assert!(text.contains("p50 1.00 s"), "{text}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn inserted_in_an_older_journal_counts_as_sent() {
+        let old = parse_entry(&line(1_700_000_000, 4.0, 1.0, "inserted")).unwrap();
+        assert_eq!(old.outcome, "sent");
     }
 
     #[test]
@@ -433,8 +444,8 @@ mod tests {
         let day2 = parse_date("2026-11-02").unwrap();
         let journal = format!(
             "{}\n{}\nnot json\n\n{}\n",
-            line(day2 - 1, 1.0, 1.0, "inserted"),
-            line(day2, 1.0, 1.0, "inserted"),
+            line(day2 - 1, 1.0, 1.0, "sent"),
+            line(day2, 1.0, 1.0, "sent"),
             line(day2 + 90_000, 1.0, 1.0, "lost"),
         );
         let (entries, malformed) = parse_journal(&journal, Some(day2));
@@ -474,7 +485,7 @@ mod tests {
             "[INFO] [audio] Transcribed a 999.00s clip (1 characters).\n",
         )
         .unwrap();
-        let journal = line(1, 196.0, 1.0, "inserted")
+        let journal = line(1, 196.0, 1.0, "sent")
             + "\n"
             + &line(2, 4.0, 1.0, "lost")
             + "\n"
@@ -484,7 +495,7 @@ mod tests {
         let text = report(&options(&dir));
         assert!(text.contains("V1      5.0 %"), "{text}");
         assert!(text.contains("V2      2.0 %"), "{text}");
-        let nothing_lost = [parse_entry(&line(4, 3.0, 1.0, "inserted")).unwrap()];
+        let nothing_lost = [parse_entry(&line(4, 3.0, 1.0, "sent")).unwrap()];
         assert_eq!(
             v2_lost_share(&nothing_lost).map(|share| share.to_string()),
             Some("0".to_string())

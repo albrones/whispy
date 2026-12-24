@@ -1,6 +1,6 @@
 #!/bin/bash
 # Criterion 2 under Wayland (sway headless, the virtual-keyboard protocol Hyprland also offers):
-# the control socket starts and stops the dictation, enigo types the text.
+# the control socket starts and stops the dictation, the virtual keyboard types the text.
 . /e2e/common.sh
 rm -rf $HOME/.whispy/v2
 eval $(dbus-launch --sh-syntax); export DBUS_SESSION_BUS_ADDRESS
