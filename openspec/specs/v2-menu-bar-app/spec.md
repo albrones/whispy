@@ -260,7 +260,7 @@ _Tier: unit — URL per permission kind; manual — click._
 _Tier: unit — `controller` (`a_permission_alert_carries_its_pane_to_the_status`)._
 
 ### Requirement: Type while speaking in toggle mode
-When the trigger mode is toggle and `type_while_speaking` is on in V1's config file (V1's default: on), V2 SHALL re-transcribe the dictation's last seconds while it records and type each committed passage into the frontmost app (see `v2-transcription-core`, « A dictation typed while spoken is committed word by word, in context »), in recording order. The stopping press SHALL transcribe what is not typed yet, in its context, and type it. Nothing typed SHALL ever be erased or retyped, no text SHALL be typed twice, and none SHALL be dropped. One exception keeps text from being lost: when a passage could not be typed (macOS refused it, the clipboard was busy), the next passages SHALL still be typed, and the stop SHALL insert the whole dictation, so a part already typed may appear twice; the journal SHALL record the dictation as failed. The audio left open at the stop SHALL be heard again however quiet it is (#83): the end of a sentence is often said under the noise floor of the whole dictation, and silence still types nothing because the voice detector and the gates drop it. In hold mode, or with the setting off, the whole dictation SHALL be inserted once at the end, as before. The menu SHALL show V1's « Type while speaking » row under SETTINGS, with V1's trailing ✓ when on, and toggling it SHALL save only that key and apply to the next dictation.
+When the trigger mode is toggle and `type_while_speaking` is on in V1's config file (V1's default: on), V2 SHALL re-transcribe the dictation's last seconds while it records and type each committed passage into the frontmost app (see `v2-transcription-core`, « A dictation typed while spoken is committed word by word, in context »), in recording order. The stopping press SHALL transcribe what is not typed yet, in its context, and type it. Nothing typed SHALL ever be erased or retyped, no text SHALL be typed twice, and none SHALL be dropped. One exception keeps text from being lost: when a passage could not be typed (macOS refused it, the clipboard was busy), the next passages SHALL still be typed, and the stop SHALL insert the whole dictation, so a part already typed may appear twice; the journal SHALL record the dictation as failed. When the audio left open cannot be transcribed then, the stop SHALL insert what was heard before it, and the menu SHALL say that the end of the dictation could not be transcribed. The audio left open at the stop SHALL be heard again however quiet it is (#83): the end of a sentence is often said under the noise floor of the whole dictation, and silence still types nothing because the voice detector and the gates drop it. In hold mode, or with the setting off, the whole dictation SHALL be inserted once at the end, as before. The menu SHALL show V1's « Type while speaking » row under SETTINGS, with V1's trailing ✓ when on, and toggling it SHALL save only that key and apply to the next dictation.
 
 #### Scenario: First sentence typed before the stop
 - **WHEN** the user, in toggle mode with the setting on, says two sentences and keeps talking
@@ -291,6 +291,12 @@ _Tier: unit — `menu_logic` (`type_while_speaking_toggles_only_its_own_setting`
 - **THEN** the stop SHALL insert the whole dictation, « Hello. There »
 
 _Tier: unit — `controller` (`a_passage_that_could_not_be_typed_is_not_lost`)._
+
+#### Scenario: A refused passage outlives an engine that fails at the stop
+- **WHEN** the first passage of a toggle dictation, « Hello. », is refused by the inserter and the engine fails at the stop
+- **THEN** the stop SHALL insert « Hello. », and the menu SHALL show « The end of the last dictation could not be transcribed; its audio is kept in ~/.whispy/v2-lost/. »
+
+_Tier: unit — `controller` (`a_refused_passage_is_inserted_even_when_the_stop_cannot_transcribe`, `a_refused_passage_inserted_without_its_end_says_so_in_the_menu`)._
 
 #### Scenario: The quiet end of a sentence is typed at the stop
 - **WHEN** a dictation ends on words said quieter than its start

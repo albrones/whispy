@@ -50,6 +50,7 @@
   "headline.inserting": "Inserting…",
   "headline.loading": "Loading the models…",
   "note.transcription_failed": "The last dictation could not be transcribed; its audio is kept in ~/.whispy/v2-lost/.",
+  "note.end_not_transcribed": "The end of the last dictation could not be transcribed; its audio is kept in ~/.whispy/v2-lost/.",
   "note.microphone_failed": "The microphone could not be opened: {error}",
   "note.models_failed": "The models could not be loaded: {error}",
   "note.heard_nothing": "Microphone heard nothing",

@@ -237,6 +237,7 @@ texts! {
     HeadlineInserting => "headline.inserting",
     HeadlineLoading => "headline.loading",
     NoteTranscriptionFailed => "note.transcription_failed",
+    NoteEndNotTranscribed => "note.end_not_transcribed",
     NoteMicrophoneFailed => "note.microphone_failed",
     NoteModelsFailed => "note.models_failed",
     NoteHeardNothing => "note.heard_nothing",
