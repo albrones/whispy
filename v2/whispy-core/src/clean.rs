@@ -675,9 +675,11 @@ fn is_meant_twice(reader: &Reader, second: usize, out: &[Token]) -> bool {
 /// « fais le le plus vite possible »: engines often leave the hyphen out.
 fn is_pronoun_then_article(reader: &Reader, second: usize, before: Option<&Token>) -> bool {
     before.is_some_and(|token| !token.is_mark() && !token.is(NO_PRONOUN_AFTER))
-        && reader
+        && (reader
             .get(second + 1)
             .is_none_or(|next| next.is(STARTS_A_GROUP) || next.is(DAYS))
+            // « rends le le 12 mars »
+            || (reader.is(second, &["le"]) && value_at(reader, second + 1).is_some()))
 }
 
 // --- corrections -------------------------------------------------------------
@@ -1285,6 +1287,8 @@ mod tests {
             "Il y en a un un peu plus loin.",
             "Fais le le plus vite possible.",
             "Dis le le matin.",
+            "Rends le le 12 mars.",
+            "Rends le le douze mars.",
             "mets les les uns sur les autres",
             "Prends la la prochaine fois.",
             "Est ce ce soir ?",
