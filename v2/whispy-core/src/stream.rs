@@ -1674,6 +1674,8 @@ mod tests {
             "On se voit mardi, non, mercredi à quatorze heures, pardon, quinze heures trente.",
             "Il en faut trois, non, quatre, smiley clin d'œil. Merci, émoji cœur.",
             "Mardi, non, je ne peux pas, nous nous voyons lundi.",
+            "Attends vas-y pour les les les points que t'as approuvés montre les moi",
+            "Fais le le plus vite possible, il y a un un problème avec la la réunion.",
         ] {
             let words: Vec<&str> = sentence.split(' ').collect();
             for is_cleaning in [true, false] {

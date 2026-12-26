@@ -203,7 +203,7 @@ _Tier: unit — `banc` `labelled`._
 ### Requirement: Hesitations, corrections and spoken emojis are cleaned
 Unless `clean_text` is off (see `v2-settings`), V2 SHALL clean every dictation's text before its numbers are written in digits, with local rules and no language model:
 - « euh » in any length, and « heu », « hum », « hm » in a French sentence, SHALL be dropped with the punctuation around them;
-- a word of a closed list of short French words said twice in a row SHALL be kept once;
+- a word of a closed list of short French words (articles, « je », « de », « à », « que », « pour »…) said twice or more in a row SHALL be kept once, whatever the words around when no other language doubles it, unless French may mean both (« en avez-vous un un peu plus petit », « fais le le plus vite possible »);
 - between two days, months, hours or numbers, « non » followed by a pause, « pardon » or « je veux dire » SHALL keep the second value only, unless the clause before is negative or the words after the second value start a sentence;
 - « smiley » or « émoji », with no article before, followed by a listed name SHALL become the emoji.
 
@@ -214,6 +214,12 @@ Text no rule clearly applies to SHALL be unchanged, English included. The user d
 - **THEN** the text SHALL be « Je voulais te dire que je passe demain. »
 
 _Tier: unit — `whispy-core` `clean`._
+
+#### Scenario: A short word repeated, and what only looks like it
+- **WHEN** the text is « Attends vas-y pour les les les points que t'as approuvés montre les moi »
+- **THEN** it SHALL read « Attends vas-y pour les points que t'as approuvés montre les moi », while « nous nous voyons », « vous vous trompez », « c'est très très bien », « ceux qui les leur donnent » and « il faut que ce que tu dis soit vrai » SHALL be unchanged
+
+_Tier: unit — `whispy-core` `clean`, `stream`._
 
 #### Scenario: A correction, and what only looks like one
 - **WHEN** the text is « On se voit mardi, non, mercredi. »
