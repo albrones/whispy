@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.13.3] — 2026-12-26
+
+### Fixes
+
+- **v2:** « les les les points » is written « les points » (#153)
+
 ## [2.13.2] — 2026-12-24
 
 ### Fixes
