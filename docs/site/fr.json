@@ -81,7 +81,7 @@
   "pc_arm": "PC ARM",
   "deb_install": "Installez-le et démarrez Whispy",
   "deb_install_note": "À lancer dans le dossier du téléchargement. Whispy télécharge ensuite ses modèles de voix : 1,2 Go, une seule fois. Il démarrera ensuite avec votre session.",
-  "linux_tested": "Sous Linux, l’installation et la dictée avec une voix de synthèse sont vérifiées automatiquement. Whispy n’y a pas encore été essayé avec un vrai micro.",
+  "linux_tested": "Sous Linux, l’installation et la dictée avec une voix de synthèse sont vérifiées automatiquement. Avec un vrai micro, Whispy n’a été essayé que sous Omarchy 4.6, dans une machine virtuelle sur un Mac à puce ARM : pas encore sur un PC physique, ni sous Ubuntu, Debian, Fedora, GNOME ou KDE.",
   "linux_key": "Réglez la touche",
   "linux_x11": "Session X11",
   "linux_x11_key": "Rien à faire : maintenez Ctrl droite.",
