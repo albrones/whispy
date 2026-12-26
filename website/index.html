@@ -177,7 +177,7 @@
   <div class="panel" role="tabpanel" id="p-deb" aria-labelledby="o-deb">
     <h3 class="panel-name">Ubuntu, Debian</h3>
     <p><strong>You need</strong> Ubuntu 24.04, Debian 13 or newer, and 1.3 GB free. Nothing to build.</p>
-    <p>On Linux, installation and dictation with a synthetic voice are checked automatically. Whispy has not been tried there with a real microphone yet.</p>
+    <p>On Linux, installation and dictation with a synthetic voice are checked automatically. With a real microphone, Whispy has only been tried on Omarchy 4.6, in a virtual machine on an ARM Mac: not yet on a physical PC, nor on Ubuntu, Debian, Fedora, GNOME or KDE.</p>
     <ol class="steps">
       <li><div><h3>Download the package</h3><div class="files">
         <a href="https://github.com/albrones/whispy/releases/download/v2.13.2/whispy2_2.13.2_amd64.deb"><b>Intel or AMD PC</b><span>.deb, about 10 MB, version 2.13.2</span></a>
@@ -195,7 +195,7 @@ systemctl --user start whispy2</code><button class="copy" type="button">Copy</bu
   <div class="panel" role="tabpanel" id="p-omarchy" aria-labelledby="o-omarchy">
     <h3 class="panel-name">Omarchy</h3>
     <p><strong>You need</strong> an up-to-date system and 5 GB free: Whispy is built on your machine.</p>
-    <p>On Linux, installation and dictation with a synthetic voice are checked automatically. Whispy has not been tried there with a real microphone yet.</p>
+    <p>On Linux, installation and dictation with a synthetic voice are checked automatically. With a real microphone, Whispy has only been tried on Omarchy 4.6, in a virtual machine on an ARM Mac: not yet on a physical PC, nor on Ubuntu, Debian, Fedora, GNOME or KDE.</p>
     <ol class="steps">
       <li><div><h3>Run the installer</h3><div class="command"><code>curl -fsSL https://raw.githubusercontent.com/albrones/whispy/main/scripts/bootstrap.sh | bash</code><button class="copy" type="button">Copy</button></div><p>It asks for your password for missing packages, builds, then downloads the speech models (1.2 GB, once).</p></div></li>
       <li><div><h3>Choose Whispy for dictation</h3><div class="command"><code>omarchy-dictation-use whispy &amp;&amp; hyprctl reload</code><button class="copy" type="button">Copy</button></div><p>Whispy’s icon appears on the right of the bar. Its panel lets you change the key.</p></div></li>
@@ -206,7 +206,7 @@ systemctl --user start whispy2</code><button class="copy" type="button">Copy</bu
   <div class="panel" role="tabpanel" id="p-other" aria-labelledby="o-other">
     <h3 class="panel-name">Other Linux</h3>
     <p><strong>You need</strong> a recent distribution (glibc 2.39 or newer) and 1.3 GB free. Nothing to build, no sudo.</p>
-    <p>On Linux, installation and dictation with a synthetic voice are checked automatically. Whispy has not been tried there with a real microphone yet.</p>
+    <p>On Linux, installation and dictation with a synthetic voice are checked automatically. With a real microphone, Whispy has only been tried on Omarchy 4.6, in a virtual machine on an ARM Mac: not yet on a physical PC, nor on Ubuntu, Debian, Fedora, GNOME or KDE.</p>
     <ol class="steps">
       <li><div><h3>Download the archive</h3><div class="files">
         <a href="https://github.com/albrones/whispy/releases/download/v2.13.2/whispy2-2.13.2-linux-x86_64.tar.gz"><b>Intel or AMD PC</b><span>.tar.gz, about 12 MB, version 2.13.2</span></a>

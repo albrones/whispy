@@ -60,8 +60,9 @@ It cannot type yet under **GNOME** (Ubuntu, Fedora) and **KDE** with Wayland
 ([what it would take](docs/wayland-typing.md)): there the text is copied and a
 notification says to paste it with Ctrl+V.
 
-On Linux, installation and dictation with a synthetic voice are checked
-automatically. Whispy has not been tried there with a real microphone yet.
+On Linux, installation and dictation with a synthetic voice are checked automatically.
+With a real microphone, Whispy has only been tried on Omarchy 4.6, in a virtual machine
+on an ARM Mac: not yet on a physical PC, nor on Ubuntu, Debian, Fedora, GNOME or KDE.
 
 **Wayland**: a Wayland client cannot
 listen to a global key, so your compositor's key binding drives Whispy's

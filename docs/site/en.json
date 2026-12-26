@@ -81,7 +81,7 @@
   "pc_arm": "ARM PC",
   "deb_install": "Install it and start Whispy",
   "deb_install_note": "Run this in the download folder. Whispy then downloads its speech models: 1.2 GB, once. After that it starts with your session.",
-  "linux_tested": "On Linux, installation and dictation with a synthetic voice are checked automatically. Whispy has not been tried there with a real microphone yet.",
+  "linux_tested": "On Linux, installation and dictation with a synthetic voice are checked automatically. With a real microphone, Whispy has only been tried on Omarchy 4.6, in a virtual machine on an ARM Mac: not yet on a physical PC, nor on Ubuntu, Debian, Fedora, GNOME or KDE.",
   "linux_key": "Set the key",
   "linux_x11": "X11 session",
   "linux_x11_key": "Nothing to do: hold Right Ctrl.",
