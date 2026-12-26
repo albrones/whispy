@@ -26,7 +26,7 @@
     "kind": "bool",
     "default": true,
     "platforms": ["macos", "linux"],
-    "description": "Clean what you dictate in French: drop hesitations (euh, hum, a short word said twice), keep the second value of a correction (mardi, non, mercredi), write the emojis said by name (émoji cœur). In doubt, the text stays as it is. Also in the menu: Clean up the text."
+    "description": "Clean what you dictate in French: drop hesitations (euh, hum, a short word said twice or more), keep the second value of a correction (mardi, non, mercredi), write the emojis said by name (émoji cœur). In doubt, the text stays as it is. Also in the menu: Clean up the text."
   },
   "trigger": {
     "group": "Trigger",

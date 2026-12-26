@@ -4,8 +4,9 @@
 //!
 //! - **Hesitations** go, with the punctuation the engine put around them:
 //!   « Euh, je voulais, hum, te dire » → « Je voulais te dire ».
-//! - **A short word said twice** (« je je », « le le ») is kept once. Doublings
-//!   French means (« nous nous », « très très ») are not in the list.
+//! - **A short word said twice or more** (« je je », « les les les ») is kept
+//!   once. Doublings French means (« nous nous », « très très ») are not in the
+//!   list, or are told apart by the words around (see [`is_meant_twice`]).
 //! - **A correction** between two days, months, hours or numbers keeps the
 //!   second: « mardi, non, mercredi » → « mercredi ».
 //! - **« smiley » or « émoji »** followed by a name of [`EMOJIS`] becomes the
@@ -182,10 +183,66 @@ const FRENCH_WORDS: &[&str] = &[
 
 /// Words a hesitation repeats and a French sentence does not. Left out because
 /// said twice on purpose, or in two roles: nous, vous, elle, lui, très, si,
-/// non, en (« en en parlant »), un (« numéro un, un jour »), ton, son, est, a, qui.
+/// non, en (« en en parlant »), avec (« faire avec avec ça »), sur (« je suis
+/// sur sur ce point »), ton, son, est, a, qui.
 const REPEATED: &[&str] = &[
-    "je", "tu", "il", "on", "le", "la", "les", "de", "du", "des", "ce", "ne", "me", "te", "se",
-    "que", "et", "à", "au", "aux", "dans", "mon", "ma", "sa", "c'est", "j'ai",
+    "je", "tu", "il", "ils", "on", "le", "la", "les", "un", "une", "de", "du", "des", "ce", "ces",
+    "ne", "me", "te", "se", "que", "et", "à", "au", "aux", "dans", "pour", "mon", "ma", "sa",
+    "mes", "ses", "c'est", "j'ai",
+];
+
+/// Those of [`REPEATED`] no other language says twice in a row: the doubling
+/// itself is French, no other word has to prove it. The others are doubled
+/// elsewhere (« o que que é », « se se vuoi », « on on my way »).
+const FRENCH_WHEN_REPEATED: &[&str] = &[
+    "il", "ils", "le", "les", "un", "une", "des", "ce", "ces", "à", "aux", "dans", "pour", "mon",
+    "mes", "ses", "c'est", "j'ai",
+];
+
+/// French enough next to a repeated word, on top of [`FRENCH_WORDS`]. Not for
+/// « hum », which these do not tell from the English or German word.
+const FRENCH_NEAR_REPEATED: &[&str] = &[
+    "pour", "des", "chez", "ces", "ses", "leur", "leurs", "quand", "parce", "attends", "vas-y",
+    "peux", "dois", "t'as", "t'es", "n'est", "n'a", "n'ai", "l'ai", "d'un", "d'une",
+];
+
+/// Before « un un », these leave no room for « un » to be a pronoun or a
+/// number (« il y en a un un peu plus grand », « le numéro un un jour »).
+const BEFORE_AN_ARTICLE: &[&str] = &[
+    "c'est", "est", "dans", "pour", "avec", "sur", "par", "sans", "chez", "j'ai", "ai", "fait",
+    "faut", "veux", "voudrais",
+];
+/// Before « le le », these leave no room for « le » to be a pronoun.
+const NO_PRONOUN_AFTER: &[&str] = &[
+    "c'est", "est", "dans", "pour", "avec", "sur", "par", "sans", "chez", "à", "de", "et", "que",
+    "avant", "après", "vers", "dès",
+];
+/// After « le le », these may start their own group: « fais le le plus vite
+/// possible », « dis le le matin », « mets les les uns sur les autres ».
+const STARTS_A_GROUP: &[&str] = &[
+    "plus",
+    "moins",
+    "mieux",
+    "matin",
+    "soir",
+    "midi",
+    "lendemain",
+    "jour",
+    "jours",
+    "semaine",
+    "mois",
+    "week-end",
+    "premier",
+    "première",
+    "prochaine",
+    "dernière",
+    "uns",
+    "unes",
+];
+/// Someone is « pour »: « je suis pour pour une fois ».
+const IS_FOR: &[&str] = &[
+    "suis", "es", "est", "sommes", "êtes", "sont", "était", "étais", "vote", "votes", "voté",
+    "voter", "le", "plutôt",
 ];
 
 /// Those no clause ends on: repeated across a comma, it is still a hesitation
@@ -411,8 +468,16 @@ impl<'a> Reader<'a> {
     /// Whether a word around `at` is French and not English: any before it,
     /// or one of the next few.
     fn is_french(&self, at: usize) -> bool {
+        self.is_french_with(at, &[])
+    }
+
+    /// [`Reader::is_french`], these words counting as French too.
+    fn is_french_with(&self, at: usize, more: &[&str]) -> bool {
         let is_french = |token: &Token| {
-            token.is(FRENCH_WORDS) || token.core.starts_with("j'") || token.core.starts_with("qu'")
+            token.is(FRENCH_WORDS)
+                || token.is(more)
+                || token.core.starts_with("j'")
+                || token.core.starts_with("qu'")
         };
         self.tokens[..at].iter().any(is_french)
             || (at..=at + FRENCH_WINDOW).any(|k| self.get(k).is_some_and(is_french))
@@ -561,14 +626,18 @@ fn repetition(reader: &Reader, i: usize, out: &mut Vec<Token>) -> usize {
         // « de De Gaulle »: a name.
         token.core == first.core && !token.is_capitalized()
     });
-    if is_said_again && !is_meant_twice(reader, second, out) && reader.is_french(second) {
+    if is_said_again
+        && !is_meant_twice(reader, second, out)
+        && (first.is(FRENCH_WHEN_REPEATED) || reader.is_french_with(second, FRENCH_NEAR_REPEATED))
+    {
         return second + 1;
     }
     keep(token, out);
     i + 1
 }
 
-/// « oh la la », « la la la »; « tout ce que c'est c'est du vent ».
+/// A doubling French means, or may mean: « oh la la », « la la la »; « tout ce
+/// que c'est c'est du vent »; « j'en ai vu une une fois »; « est ce ce soir ».
 fn is_meant_twice(reader: &Reader, second: usize, out: &[Token]) -> bool {
     let before = out.len().checked_sub(2).map(|k| &out[k]);
     match reader.tokens[second].core.as_str() {
@@ -577,12 +646,38 @@ fn is_meant_twice(reader: &Reader, second: usize, out: &[Token]) -> bool {
                 || reader
                     .get(second + 1)
                     .is_none_or(|next| next.is_mark() || next.is(&["la", "land", "lère"]))
+                || is_pronoun_then_article(reader, second, before)
         }
+        "le" | "les" => is_pronoun_then_article(reader, second, before),
+        "un" | "une" => {
+            let is_article = before.is_none_or(|token| {
+                token.is_mark()
+                    || token.is(BEFORE_AN_ARTICLE)
+                    || (token.is(&["a"])
+                        && out.len().checked_sub(3).is_some_and(|k| out[k].is(&["y"])))
+            });
+            let is_one_of_them = out
+                .iter()
+                .rev()
+                .take_while(|token| !token.ends_a_sentence())
+                .any(|token| token.core == "en" || token.core.ends_with("'en"));
+            !is_article || is_one_of_them
+        }
+        "ce" => before.is_some_and(|token| token.is(&["est"])),
+        "pour" => before.is_some_and(|token| token.is(IS_FOR)),
         "c'est" | "j'ai" => !before.is_none_or(|token| {
             token.is_mark() || token.is(&["et", "mais", "donc", "oui", "non", "alors"])
         }),
         _ => false,
     }
+}
+
+/// « fais le le plus vite possible »: engines often leave the hyphen out.
+fn is_pronoun_then_article(reader: &Reader, second: usize, before: Option<&Token>) -> bool {
+    before.is_some_and(|token| !token.is_mark() && !token.is(NO_PRONOUN_AFTER))
+        && reader
+            .get(second + 1)
+            .is_none_or(|next| next.is(STARTS_A_GROUP) || next.is(DAYS))
 }
 
 // --- corrections -------------------------------------------------------------
@@ -1138,6 +1233,31 @@ mod tests {
             ("je euh je voulais", "je voulais"),
             ("dans la la semaine", "dans la semaine"),
             ("C'est c'est bon.", "C'est bon."),
+            // No word around says the sentence is French: the doubling does.
+            (
+                "Attends vas-y pour les les les points que t'as approuvés montre les moi",
+                "Attends vas-y pour les points que t'as approuvés montre les moi",
+            ),
+            ("regarde le le document", "regarde le document"),
+            (
+                "attends la la réunion commence",
+                "attends la réunion commence",
+            ),
+            (
+                "beaucoup de de monde chez Paul",
+                "beaucoup de monde chez Paul",
+            ),
+            ("montre des des exemples", "montre des exemples"),
+            ("Un un exemple simple", "Un exemple simple"),
+            ("il y a un un problème", "il y a un problème"),
+            ("c'est une une bonne idée", "c'est une bonne idée"),
+            ("envoie ça à à Paul", "envoie ça à Paul"),
+            ("Pour pour pour demain", "Pour demain"),
+            ("il faut que que tu viennes", "il faut que tu viennes"),
+            (
+                "Le premier est le le premier jour",
+                "Le premier est le premier jour",
+            ),
         ]);
         assert_kept(&[
             "nous nous voyons",
@@ -1155,6 +1275,21 @@ mod tests {
             "prends la, la voiture",
             "we should go go home",
             "o que que é",
+            "Se se vuoi, vieni.",
+            "I was rained on on my way home.",
+            "montre les moi",
+            "ceux qui les leur donnent",
+            "il faut que ce que tu dis soit vrai",
+            "En avez-vous un un peu plus petit ?",
+            "J'en ai vu une une fois.",
+            "Il y en a un un peu plus loin.",
+            "Fais le le plus vite possible.",
+            "Dis le le matin.",
+            "mets les les uns sur les autres",
+            "Prends la la prochaine fois.",
+            "Est ce ce soir ?",
+            "Je suis pour pour une fois.",
+            "Il faut faire avec avec ces outils.",
         ]);
     }
 
@@ -1344,6 +1479,9 @@ mod tests {
             ("merci smiley clin d'œil à", "merci 😉 à"),
             ("je voulais euh", "je voulais"),
             ("je", "je"),
+            ("pour les", "pour les"),
+            ("pour les les les", "pour les"),
+            ("pour les les les points", "pour les points"),
         ] {
             assert_eq!(stable(heard).text, typed, "{heard}");
         }
@@ -1370,6 +1508,11 @@ mod tests {
             "la",
             "que",
             "les",
+            "les",
+            "un",
+            "une",
+            "pour",
+            "plus",
             "de",
             "mardi",
             "mardi,",

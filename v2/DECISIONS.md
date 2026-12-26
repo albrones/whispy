@@ -83,7 +83,9 @@ Changing one of these is a bench run (`cargo run --release --bin banc`,
 - **Clean text: rules, and doubt keeps the word** (#131). Written on what
   Parakeet was seen to write, then run over the 733,767 French and 2,043,615
   English sentences of Tatoeba (2026-12-22): 40 French ones change, each a
-  hesitation or a doubled word, no English one. Kept on purpose: « mardi, non
+  hesitation or a doubled word, no English one. A doubled « les », « des » or
+  « pour » needs no French word near: no other language of Tatoeba doubles it
+  on purpose (2026-12-26: 44 French ones change). Kept on purpose: « mardi, non
   mercredi » (no pause after « non »: also « and not mercredi »), « pas mardi,
   non, mercredi », « um » and « uh » (« um » is a German and Portuguese word),
   « Smile et… », which Parakeet writes for a « smiley » it misheard, and « et
