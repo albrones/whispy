@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.13.4] — 2026-12-28
+
+### Fixes
+
+- **v2:** a loop of the engine is written once, a repetition said stays (#156)
+
 ## [2.13.3] — 2026-12-26
 
 ### Fixes
