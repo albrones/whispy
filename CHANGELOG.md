@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.13.5] — 2026-12-28
+
+### Fixes
+
+- **v2:** French that turned into English is heard again and stays French (#157)
+
 ## [2.13.4] — 2026-12-28
 
 ### Fixes
