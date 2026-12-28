@@ -18,6 +18,7 @@ pub mod itn;
 pub mod join;
 pub mod json;
 pub mod lazy;
+mod loops;
 pub mod mel;
 pub mod models;
 pub mod parakeet;

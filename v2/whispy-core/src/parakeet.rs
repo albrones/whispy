@@ -11,6 +11,7 @@ use ort::session::builder::GraphOptimizationLevel;
 use ort::session::Session;
 use ort::value::Tensor;
 
+use crate::loops;
 use crate::mel::{MelExtractor, MEL_BINS};
 use crate::second_look::{self, Emitted, Reading, Spellings, States, Step, WordStart};
 use crate::{Error, Transcriber, Word};
@@ -200,13 +201,28 @@ impl Transcriber for Parakeet {
 
     fn transcribe(&mut self, samples: &[f32]) -> Result<String, Error> {
         let (tokens, _) = self.run(samples)?;
-        Ok(self.spelled(&tokens).into_iter().map(|(c, _)| c).collect())
+        let spelled = self.spelled(&tokens);
+        let duration_s = samples.len() as f32 / crate::audio::SAMPLE_RATE as f32;
+        let words = words_of(&spelled, &tokens, duration_s);
+        let count = words.len();
+        let words = loops::without_loops(words);
+        // Text with no loop in it comes back as the decoder spelled it.
+        Ok(if words.len() == count {
+            spelled.into_iter().map(|(c, _)| c).collect()
+        } else {
+            words
+                .iter()
+                .map(|word| word.text.as_str())
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
     }
 
     fn transcribe_timed(&mut self, samples: &[f32]) -> Result<Option<Vec<Word>>, Error> {
         let (tokens, _) = self.run(samples)?;
         let duration_s = samples.len() as f32 / crate::audio::SAMPLE_RATE as f32;
-        Ok(Some(words_of(&self.spelled(&tokens), &tokens, duration_s)))
+        let words = words_of(&self.spelled(&tokens), &tokens, duration_s);
+        Ok(Some(loops::without_loops(words)))
     }
 }
 
