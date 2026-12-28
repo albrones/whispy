@@ -1676,6 +1676,8 @@ mod tests {
             "Mardi, non, je ne peux pas, nous nous voyons lundi.",
             "Attends vas-y pour les les les points que t'as approuvés montre les moi",
             "Fais le le plus vite possible, il y a un un problème avec la la réunion.",
+            "Le centre d'intérêt pour la ville de la ville de la ville de la ville. Merci.",
+            "Allez, on y va, on y va, on y va, ça marche, non non non.",
         ] {
             let words: Vec<&str> = sentence.split(' ').collect();
             for is_cleaning in [true, false] {

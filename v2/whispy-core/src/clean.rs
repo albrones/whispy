@@ -7,6 +7,9 @@
 //! - **A short word said twice or more** (« je je », « les les les ») is kept
 //!   once. Doublings French means (« nous nous », « très très ») are not in the
 //!   list, or are told apart by the words around (see [`is_meant_twice`]).
+//! - **A loop** (two words or more, three times in a row or more: « la ville
+//!   de la ville de la ville ») is kept once, see [`a_loop`]; one word is left to the
+//!   rule above, and « non non non » stays.
 //! - **A correction** between two days, months, hours or numbers keeps the
 //!   second: « mardi, non, mercredi » → « mercredi ».
 //! - **« smiley » or « émoji »** followed by a name of [`EMOJIS`] becomes the
@@ -14,8 +17,8 @@
 //!   see [`call_at`]).
 //!
 //! No language is passed in. « euh » is no English word; every other rule
-//! needs a French word that English does not have, or a French marker between
-//! two French values, so English goes through untouched.
+//! but the loop needs a French word that English does not have, or a French
+//! marker between two French values, so English goes through untouched.
 //!
 //! Runs before [`crate::itn`], on what the engine wrote: a correction may mix
 //! « douze » and « 13 », and both read as numbers here.
@@ -341,7 +344,7 @@ pub fn stable(text: &str) -> Stable {
 }
 
 fn stages(text: &str, is_whole: bool) -> Vec<Token> {
-    [hesitation, repetition, correction, emoji]
+    [hesitation, repetition, a_loop, correction, emoji]
         .into_iter()
         .fold(tokens(text), |tokens, step| run(&tokens, is_whole, step))
 }
@@ -680,6 +683,91 @@ fn is_pronoun_then_article(reader: &Reader, second: usize, before: Option<&Token
             .is_none_or(|next| next.is(STARTS_A_GROUP) || next.is(DAYS))
             // « rends le le 12 mars »
             || (reader.is(second, &["le"]) && value_at(reader, second + 1).is_some()))
+}
+
+// --- loops -------------------------------------------------------------------
+
+/// The longest loop read, in words: « de la fin de la fin de la fin ».
+const LONGEST_LOOP: usize = 12;
+
+/// An engine stuck on a few words writes them again and again (« pour la
+/// ville de la ville de la ville de la ville »). What comes three times in a
+/// row, or more, of two words at least, is kept once, with the start of one
+/// more time that stops short. One word is no loop: « non non non » is
+/// speech, and « très très très » too.
+///
+/// Read at the start of the second time, so the first is typed at once; the
+/// second waits, with what follows, until the text says whether it comes a
+/// third time. A mark the first time was given with stays; the marks between
+/// the times go, and so do those after the last when it left one.
+fn a_loop(reader: &Reader, i: usize, out: &mut Vec<Token>) -> usize {
+    let token = &reader.tokens[i];
+    if token.is_mark() {
+        keep(token, out);
+        return i + 1;
+    }
+    // The words said so far, the last one first, without their marks.
+    let said: Vec<&Token> = out
+        .iter()
+        .rev()
+        .filter(|token| !token.is_mark())
+        .take(LONGEST_LOOP)
+        .collect();
+    for length in 2..=said.len() {
+        let once: Vec<&str> = said[..length]
+            .iter()
+            .rev()
+            .map(|t| t.core.as_str())
+            .collect();
+        if once.contains(&"") || once.iter().all(|word| *word == once[0]) {
+            continue;
+        }
+        // The next words, from `i`, as many as the loop says again.
+        let mut next = i;
+        let mut times = 0;
+        let mut matched = 0;
+        loop {
+            while reader.get(next).is_some_and(Token::is_mark) {
+                next += 1;
+            }
+            let Some(word) = reader.get(next) else { break };
+            if word.core != once[matched] {
+                break;
+            }
+            next += 1;
+            matched += 1;
+            if matched == length {
+                (times, matched) = (times + 1, 0);
+                if times == 2 {
+                    break;
+                }
+            }
+        }
+        if times < 2 {
+            continue;
+        }
+        // It goes on: the same words, and the start of one more time.
+        while let Some(word) = reader.get(next) {
+            if word.is_mark() {
+                next += 1;
+            } else if word.core == once[matched] {
+                next += 1;
+                matched = (matched + 1) % length;
+            } else {
+                break;
+            }
+        }
+        // Marks after the last word read stay, as the engine wrote them, unless
+        // the first time already left one: it was typed before the loop showed.
+        if !out.last().is_some_and(Token::is_mark) {
+            while next > i && reader.tokens[next - 1].is_mark() {
+                next -= 1;
+            }
+        }
+        return next;
+    }
+    keep(token, out);
+    i + 1
 }
 
 // --- corrections -------------------------------------------------------------
@@ -1450,6 +1538,73 @@ mod tests {
         }
     }
 
+    /// A loop of the engine: the same few words, three times in a row or more.
+    /// Replayed on a real voice cut mid-sentence (whispy#150), and a truncated
+    /// form of the loop that the web trial once wrote (« je fus de la fin de la fin… »).
+    #[test]
+    fn a_loop_is_written_once() {
+        assert_cleaned(&[
+            (
+                "Le principal centre d'intérêt pour la ville de la ville de la ville de la ville.",
+                "Le principal centre d'intérêt pour la ville de.",
+            ),
+            (
+                "je fus de la fin de la fin de la fin de la fin de la",
+                "je fus de la fin",
+            ),
+            ("on y va on y va on y va on y va.", "on y va."),
+            (
+                "on y va, on y va, on y va, ça marche.",
+                "on y va, ça marche.",
+            ),
+            ("c'est bon c'est bon c'est bon alors", "c'est bon alors"),
+            (
+                "avant la fin, la fin la fin la fin, après",
+                "avant la fin, après",
+            ),
+            (
+                "to the left to the left to the left of the table",
+                "to the left of the table",
+            ),
+        ]);
+        assert_kept(&[
+            "Non, non, non, ce n'est pas ça.",
+            "Non non non non non non.",
+            "C'est très très très bien.",
+            "Allez, allez, allez, on y va.",
+            "Vas-y, vas-y, vas-y.",
+            "Oui oui oui, j'arrive.",
+            "Tout droit, tout droit, puis à gauche.",
+            "On y va, on y va, ça commence.",
+            "la ville de la ville",
+            "la ville de la ville de la vi",
+        ]);
+    }
+
+    #[test]
+    fn a_loop_is_never_typed_twice_while_it_is_said() {
+        for (heard, typed) in [
+            ("pour la ville de", "pour la ville de"),
+            ("pour la ville de la", "pour la ville de"),
+            ("pour la ville de la ville", "pour la ville de"),
+            ("pour la ville de la ville de", "pour la ville de"),
+            (
+                "pour la ville de la ville de la ville de",
+                "pour la ville de",
+            ),
+            (
+                "pour la ville de la ville de la ville de maman",
+                "pour la ville de maman",
+            ),
+            (
+                "pour la ville de la ville de maman",
+                "pour la ville de la ville de maman",
+            ),
+        ] {
+            assert_eq!(stable(heard).text, typed, "{heard}");
+        }
+    }
+
     #[test]
     fn english_and_plain_text_come_back_byte_for_byte() {
         assert_kept(&[
@@ -1516,6 +1671,8 @@ mod tests {
             "un",
             "une",
             "pour",
+            "ville",
+            "va",
             "plus",
             "de",
             "mardi",
