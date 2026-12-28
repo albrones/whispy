@@ -87,20 +87,24 @@ const OPENERS: &[&str] = &[
     "je", "tu", "il", "elle", "on", "nous", "vous", "ils", "elles", "moi", "toi", "lui", "me",
     "te", "se", "y", "ça", "cela", "que", "qui", "quand", "comme", "si", "parce", "pendant",
     "avec", "dans", "pour", "sur", "sans", "chez", "par", "vers", "depuis", "en", "à", "là", "ici",
-    "voilà", "eh", "ben", "bah", "est", "sont", "ne", "pas", "tout", "toute", "tous", "toutes",
-    "c", "j", "n", "s", "t", "m", "qu", "jusqu", "lorsqu", "puisqu",
+    "voilà", "eh", "bah", "est", "sont", "ne", "pas", "tout", "toute", "tous", "toutes",
+];
+/// The same, cut by an apostrophe: without it, « M. Dupont », « vitamine C ».
+const ELIDED: &[&str] = &[
+    "c", "j", "n", "s", "t", "m", "l", "d", "qu", "jusqu", "lorsqu", "puisqu",
 ];
 /// The same, but for a name after them (« La Nef », « Notre Dame », « L'Oréal »).
 const ARTICLES: &[&str] = &[
-    "le", "la", "les", "l", "un", "une", "des", "de", "du", "d", "au", "aux", "ce", "cet", "cette",
-    "ces", "mon", "ma", "mes", "ta", "tes", "sa", "ses", "notre", "nos", "votre", "vos", "leur",
-    "leurs",
+    "le", "la", "les", "un", "une", "des", "de", "du", "au", "aux", "ce", "cet", "cette", "ces",
+    "mon", "ma", "mes", "ton", "ta", "tes", "son", "sa", "ses", "notre", "nos", "votre", "vos",
+    "leur", "leurs",
 ];
 
 /// `text`, that comes after `before` in the same dictation, without a capital
 /// that has no sentence to open: each call of the engine writes its first word
 /// as the start of a sentence, and the sentence may have begun in the call
-/// before. Only a word that is no name loses it ([`OPENERS`], [`ARTICLES`]):
+/// before. Only a word that is no name loses it ([`OPENERS`], [`ELIDED`],
+/// [`ARTICLES`]):
 /// « gauche » + « Et à ce moment » is one sentence, « place » + « Grenette »
 /// keeps its name.
 // ponytail: any other word keeps its capital (« la rue » + « Traverse »), for
@@ -142,11 +146,14 @@ pub(crate) fn is_opener(word: &str, next: Option<&str>) -> bool {
     if !is_capitalized(head) || head.chars().skip(1).any(char::is_uppercase) {
         return false;
     }
-    let is_elided = head.len() < word.len() && word[head.len()..].starts_with(['\'', '’', '-']);
+    let is_elided = word[head.len()..].starts_with(['\'', '’']);
+    let is_joined = is_elided || word[head.len()..].starts_with('-');
     let has_name_after = tail.is_some_and(is_capitalized);
     let head = head.to_lowercase();
-    (OPENERS.contains(&head.as_str()) && !(is_elided && has_name_after))
-        || (ARTICLES.contains(&head.as_str()) && !has_name_after)
+    let head = head.as_str();
+    (OPENERS.contains(&head) && !(is_joined && has_name_after))
+        || (ELIDED.contains(&head) && is_elided && !has_name_after)
+        || (ARTICLES.contains(&head) && !has_name_after)
 }
 
 #[cfg(test)]
@@ -195,6 +202,7 @@ mod tests {
             ("elle est là", "Est-ce que", "est-ce que"),
             ("je passe par", "L’arrêt de tram", "l’arrêt de tram"),
             ("il prend", "La grande rue", "la grande rue"),
+            ("il a oublié", "Son téléphone", "son téléphone"),
             // Sentences.
             ("à gauche.", "Et à ce moment", "Et à ce moment"),
             ("à gauche ?", "Et après", "Et après"),
@@ -210,6 +218,9 @@ mod tests {
             ("le musée", "D'Orsay", "D'Orsay"),
             ("la loi", "LES", "LES"),
             ("le plan", "A est prêt", "A est prêt"),
+            ("rendez-vous avec", "M. Dupont", "M. Dupont"),
+            ("la vitamine", "C le matin", "C le matin"),
+            ("j'en ai parlé avec", "Ben hier", "Ben hier"),
             ("la rue", "Traverse la place", "Traverse la place"),
         ] {
             assert_eq!(lowercase_opener(before, text), joined, "{before} + {text}");

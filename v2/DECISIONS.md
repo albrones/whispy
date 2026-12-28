@@ -108,6 +108,11 @@ Changing one of these is a bench run (`cargo run --release --bin banc`,
   does not answer. A copied line break means nothing was selected (VS Code
   copies the line). After ⌘V the selection is read again: still there, the
   text cannot be edited and the window says so.
+- **What the second reading does not cover** (#155). French that follows an
+  English sentence with no pause may stay translated: nothing French is left to
+  start listening again. Italian, German or Dutch share a few listed words with
+  English, so some of it is heard twice; it was not measured. Spec:
+  `v2-transcription-core`, « French stays in French ».
 - **A capital goes only with a proof** (#155). Where two calls meet
   mid-sentence, a word loses the capital the engine gave it when it is one of a
   closed list that never opens a name, or when the long reading has it in

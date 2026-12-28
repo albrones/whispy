@@ -241,7 +241,7 @@ impl Pipeline {
         let Some(first) = self.hear_timed(window)? else {
             return Ok(None);
         };
-        let again = self.hear_again(window, &first, relistening)?;
+        let again = self.hear_again(window, &first, relistening);
         let mut words = again.unwrap_or(first);
         words.retain(|word| has_a_word(&word.text));
         Ok(Some(words))
@@ -262,22 +262,21 @@ impl Pipeline {
 
     /// The words of `samples` heard again in short pieces, when `first`, what
     /// one call heard in them, is French gone to English ([`crate::relisten`]);
-    /// `None` when `first` stands.
+    /// `None` when `first` stands. A call that fails leaves `first` too: what
+    /// was heard is not lost to a second look at it.
     fn hear_again(
         &mut self,
         samples: &[f32],
         first: &[Word],
         relistening: &mut Relistening,
-    ) -> Result<Option<Vec<Word>>, Error> {
+    ) -> Option<Vec<Word>> {
         if !relistening.is_due(first, audio::seconds(samples)) {
-            return Ok(None);
+            return None;
         }
         let mut again = Vec::new();
         for range in split::pieces(samples, SHORT_PIECE_S) {
             let start_s = audio::seconds(&samples[..range.start]);
-            let Some(mut piece) = self.hear_timed(&samples[range])? else {
-                return Ok(None);
-            };
+            let mut piece = self.hear_timed(&samples[range]).ok()??;
             if !piece.iter().any(|word| has_a_word(&word.text)) {
                 continue;
             }
@@ -287,7 +286,7 @@ impl Pipeline {
             }
             relisten::append_piece(first, &mut again, piece);
         }
-        Ok(relistening.prefers(&again, first).then_some(again))
+        relistening.prefers(&again, first).then_some(again)
     }
 
     fn transcribe_piece(
@@ -309,7 +308,7 @@ impl Pipeline {
                     end_s: 0.0,
                 })
                 .collect();
-            let again = self.hear_again(&input, &first, relistening)?;
+            let again = self.hear_again(&input, &first, relistening);
             return Ok(Transcript {
                 text: again.map_or(text, |words| joined(&words)),
                 engine: Some(self.primary.name()),
@@ -555,6 +554,28 @@ mod tests {
             };
             Ok(Some(vec![word("Oui"), word("..."), word("non.")]))
         }
+    }
+
+    /// Hears English in one call, and fails in every other.
+    struct BreaksAtTheSecondLook;
+
+    impl Transcriber for BreaksAtTheSecondLook {
+        fn name(&self) -> &'static str {
+            "breaks"
+        }
+        fn transcribe(&mut self, _: &[f32]) -> Result<String, Error> {
+            Ok("Then I continue".to_string())
+        }
+        fn transcribe_timed(&mut self, _: &[f32]) -> Result<Option<Vec<Word>>, Error> {
+            Err(Error::Inference("no memory".to_string()))
+        }
+    }
+
+    #[test]
+    fn a_second_reading_that_fails_leaves_the_first() {
+        let mut pipeline = Pipeline::new(Box::new(BreaksAtTheSecondLook), None, Strategy::Raw);
+        let transcript = pipeline.transcribe(&voiced(8.0, 0.05)).unwrap();
+        assert_eq!(transcript.text, "Then I continue");
     }
 
     #[test]

@@ -29,8 +29,8 @@ pub(crate) const SHORT_PIECE_S: f32 = 6.0;
 /// taken to be in English: hearing it all twice made it late.
 const CONFIRMED_ENOUGH: usize = 2;
 
-/// Common English words that are not French ones (« but » and « on » aside:
-/// the first only costs a second reading, the second counts as French).
+/// Common English words that are not French ones (« but » aside: it only costs
+/// a second reading).
 const ENGLISH: &[&str] = &[
     "the", "and", "you", "we", "of", "that", "this", "with", "they", "was", "were", "from", "your",
     "which", "what", "when", "where", "would", "could", "will", "have", "are", "there", "right",
@@ -43,6 +43,8 @@ const FRENCH: &[&str] = &[
     "elle", "on", "nous", "que", "qui", "dans", "pour", "sur", "pas", "avec", "c'est", "au", "aux",
     "ce", "cette", "donc", "mais", "en", "à", "ça", "où",
 ];
+/// In [`FRENCH`], and as common in English: no proof that French is back.
+const ALSO_ENGLISH: &[&str] = &["on"];
 
 /// What one dictation remembers from a reading to the next. A new dictation
 /// starts with a new one.
@@ -56,7 +58,7 @@ impl Relistening {
     /// Whether `first`, heard in one call over `seconds` of audio, is to be
     /// heard again in short pieces.
     pub(crate) fn is_due(&mut self, first: &[Word], seconds: f32) -> bool {
-        if count(first, FRENCH) > 0 {
+        if count(first, FRENCH) > count(first, ALSO_ENGLISH) {
             self.confirmed = 0;
         }
         seconds > SHORT_PIECE_S && self.confirmed < CONFIRMED_ENOUGH && count(first, ENGLISH) > 0
@@ -202,6 +204,12 @@ mod tests {
         assert!(!relistening.is_due(&english, 10.0));
         // French alone, in a short reading: enough to listen again.
         assert!(!relistening.is_due(&words("je rentre"), 2.0));
+        assert!(relistening.is_due(&english, 10.0));
+        // « on » is English too: it proves nothing.
+        assert!(!relistening.prefers(&english, &english));
+        assert!(!relistening.prefers(&english, &english));
+        assert!(!relistening.is_due(&words("I will call you back on Monday"), 10.0));
+        assert!(!relistening.is_due(&words("on rentre et"), 2.0));
         assert!(relistening.is_due(&english, 10.0));
         // A second reading that stands starts the count again.
         assert!(!relistening.prefers(&english, &english));
