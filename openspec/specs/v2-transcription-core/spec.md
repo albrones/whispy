@@ -36,7 +36,7 @@ _Tier: unit — `whispy-core` `pipeline` (scripted engine)._
 _Tier: bench — `v2/bench/REPORT.md`, « non-speech: invented » column._
 
 ### Requirement: One engine call never receives more than 20 seconds
-A dictation longer than 20 s SHALL be split into pieces of at most 20 s, cut in the longest pause near the limit, covering every sample exactly once, and the piece texts SHALL be joined in order.
+A dictation longer than 20 s SHALL be split into pieces of at most 20 s, cut in the longest pause near the limit, covering every sample exactly once, and the piece texts SHALL be joined in order, without the capital a call gives its first word when that word is in the middle of a sentence (see « French stays in French »).
 
 #### Scenario: A 65 s dictation is split
 - **WHEN** 65 s of voiced audio is transcribed
@@ -55,6 +55,41 @@ _Tier: bench — `v2/bench/REPORT.md`, memory table._
 - **THEN** the peak RSS and physical footprint of the dictation SHALL stay under 1.5 GB with whisper never loaded, the reprise peak and the latency the first whisper load adds SHALL be reported, and whisper SHALL be freed at the end
 
 _Tier: bench — `v2/bench/REPORT.md`, criterion 5._
+
+### Requirement: French stays in French
+The engine takes no language and finds it in the audio; over long audio it leaves French for English half-way and translates. A reading of the primary engine over more than 6 s of audio that holds a common English word SHALL be made again on the same audio in pieces of at most 6 s, in one block as in a dictation typed while spoken. The second reading SHALL be used only when it holds at most half the common English words of the first and more common French ones; otherwise the first SHALL stay as it was. After two second readings in a row that did not replace the first, none SHALL be made until a reading holds a common French word. That count SHALL belong to one dictation and start from zero at the next.
+
+Where two calls meet, the capital the engine gives the first word of a call SHALL be dropped in the middle of a sentence when that word is no name: a word of a closed list of French words that open a sentence (articles only when no capital follows them), or, inside a second reading, a word the first reading has in lowercase. Inside a second reading, the period the engine puts at the end of a call SHALL be dropped when the next piece starts in lowercase, or when the first reading has the same two words with none between them. Any other word SHALL keep its capital, and any other period SHALL stay.
+
+#### Scenario: A sentence translated half-way
+- **WHEN** a French dictation is heard as « Ensuite I continue just at prefecture… » over its whole length, and in French over each short piece
+- **THEN** its text SHALL be « Ensuite je continue jusqu'à la préfecture… », in one block as typed while spoken
+
+_Tier: unit — `whispy-core` `french_stays_french`, with an engine that drifts past 6 s._
+
+#### Scenario: An English word that was said
+- **WHEN** a French sentence says « the voice », and the short pieces say it too
+- **THEN** the first reading SHALL stay, « the voice » included
+
+_Tier: unit — `whispy-core` `french_stays_french`, `relisten`._
+
+#### Scenario: A dictation in English
+- **WHEN** a whole dictation is in English
+- **THEN** its text SHALL stay in English, and no short piece SHALL be heard after two confirmations
+
+_Tier: unit — `whispy-core` `french_stays_french`, `relisten`._
+
+#### Scenario: French comes back, or another dictation starts
+- **WHEN** French follows English in one dictation, or a French dictation follows one in English
+- **THEN** its readings with English in them SHALL be heard again in short pieces
+
+_Tier: unit — `whispy-core` `french_stays_french`, `relisten`._
+
+#### Scenario: A capital where two calls meet
+- **WHEN** a call ends on « tu tournes à gauche » and the next starts with « Et à ce moment », or with « Pierre »
+- **THEN** « et » SHALL be written in lowercase, and « Pierre » SHALL keep its capital; after « à gauche. », « Et » SHALL keep it too
+
+_Tier: unit — `whispy-core` `join`, `relisten`, `pipeline`, `stream`._
 
 ### Requirement: A second engine answers when the first hears nothing
 When a fallback engine is configured and the primary engine returns empty text for a prepared piece, the fallback engine SHALL transcribe the same prepared piece and its text SHALL be used. An answer that holds no letter and no digit SHALL count as empty. In the default pipeline the fallback engine SHALL NOT be in memory until the primary first returns nothing, and SHALL be freed after 30 seconds without a call; its model file SHALL still be checked when the pipeline is created, so a missing one fails at startup.

@@ -70,11 +70,83 @@ pub(crate) fn lowercase_first(text: &str) -> String {
     if core.is_empty() || is_acronym {
         return text.to_string();
     }
+    lowercase_letter(text)
+}
+
+/// A word without case or punctuation, for comparing two hearings of it.
+pub(crate) fn bare(word: &str) -> String {
+    word.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// French words that open a sentence and never a name.
+const OPENERS: &[&str] = &[
+    "et", "mais", "donc", "car", "ni", "ou", "où", "puis", "ensuite", "alors", "après", "enfin",
+    "je", "tu", "il", "elle", "on", "nous", "vous", "ils", "elles", "moi", "toi", "lui", "me",
+    "te", "se", "y", "ça", "cela", "que", "qui", "quand", "comme", "si", "parce", "pendant",
+    "avec", "dans", "pour", "sur", "sans", "chez", "par", "vers", "depuis", "en", "à", "là", "ici",
+    "voilà", "eh", "ben", "bah", "est", "sont", "ne", "pas", "tout", "toute", "tous", "toutes",
+    "c", "j", "n", "s", "t", "m", "qu", "jusqu", "lorsqu", "puisqu",
+];
+/// The same, but for a name after them (« La Nef », « Notre Dame », « L'Oréal »).
+const ARTICLES: &[&str] = &[
+    "le", "la", "les", "l", "un", "une", "des", "de", "du", "d", "au", "aux", "ce", "cet", "cette",
+    "ces", "mon", "ma", "mes", "ta", "tes", "sa", "ses", "notre", "nos", "votre", "vos", "leur",
+    "leurs",
+];
+
+/// `text`, that comes after `before` in the same dictation, without a capital
+/// that has no sentence to open: each call of the engine writes its first word
+/// as the start of a sentence, and the sentence may have begun in the call
+/// before. Only a word that is no name loses it ([`OPENERS`], [`ARTICLES`]):
+/// « gauche » + « Et à ce moment » is one sentence, « place » + « Grenette »
+/// keeps its name.
+// ponytail: any other word keeps its capital (« la rue » + « Traverse »), for
+// nothing here tells it from a name.
+pub(crate) fn lowercase_opener(before: &str, text: &str) -> String {
+    let mut words = text.split_whitespace();
+    let is_opened = words
+        .next()
+        .is_some_and(|word| is_opener(word, words.next()));
+    if goes_on(before) && is_opened {
+        lowercase_letter(text)
+    } else {
+        text.to_string()
+    }
+}
+
+/// Whether what comes after `before` is in the middle of its sentence.
+pub(crate) fn goes_on(before: &str) -> bool {
+    !before.is_empty() && !before.ends_with(['.', '?', '!', '…', ':', '«', '»', '"'])
+}
+
+/// `text`, its first letter lowered.
+pub(crate) fn lowercase_letter(text: &str) -> String {
     let mut chars = text.chars();
     match chars.next() {
         Some(first) => first.to_lowercase().chain(chars).collect(),
         None => String::new(),
     }
+}
+
+/// Whether `word`, `next` after it, opens a sentence with a capital that is
+/// not a name's.
+pub(crate) fn is_opener(word: &str, next: Option<&str>) -> bool {
+    let (head, tail) = match word.split_once(['\'', '’', '-']) {
+        Some((head, tail)) => (head, Some(tail)),
+        None => (word.trim_end_matches(|c: char| !c.is_alphanumeric()), next),
+    };
+    let is_capitalized = |word: &str| word.starts_with(char::is_uppercase);
+    if !is_capitalized(head) || head.chars().skip(1).any(char::is_uppercase) {
+        return false;
+    }
+    let is_elided = head.len() < word.len() && word[head.len()..].starts_with(['\'', '’', '-']);
+    let has_name_after = tail.is_some_and(is_capitalized);
+    let head = head.to_lowercase();
+    (OPENERS.contains(&head.as_str()) && !(is_elided && has_name_after))
+        || (ARTICLES.contains(&head.as_str()) && !has_name_after)
 }
 
 #[cfg(test)]
@@ -112,5 +184,35 @@ mod tests {
             withhold_period("Attends..."),
             ("Attends...".to_string(), false)
         );
+    }
+
+    #[test]
+    fn a_capital_with_no_sentence_to_open_goes_unless_it_may_be_a_name() {
+        for (before, text, joined) in [
+            ("tu tournes à gauche", "Et à ce moment", "et à ce moment"),
+            ("il est tard,", "À demain", "à demain"),
+            ("elle est là", "J'ai fini", "j'ai fini"),
+            ("elle est là", "Est-ce que", "est-ce que"),
+            ("je passe par", "L’arrêt de tram", "l’arrêt de tram"),
+            ("il prend", "La grande rue", "la grande rue"),
+            // Sentences.
+            ("à gauche.", "Et à ce moment", "Et à ce moment"),
+            ("à gauche ?", "Et après", "Et après"),
+            ("attends...", "Et après", "Et après"),
+            ("il a dit :", "Je viens", "Je viens"),
+            ("", "Et après", "Et après"),
+            // Names, acronyms, words that may be either.
+            ("je vis", "Au Havre", "Au Havre"),
+            ("je lis", "Le Monde", "Le Monde"),
+            ("chez", "L'Oréal", "L'Oréal"),
+            ("la place", "Notre-Dame", "Notre-Dame"),
+            ("la place", "Victor Hugo", "Victor Hugo"),
+            ("le musée", "D'Orsay", "D'Orsay"),
+            ("la loi", "LES", "LES"),
+            ("le plan", "A est prêt", "A est prêt"),
+            ("la rue", "Traverse la place", "Traverse la place"),
+        ] {
+            assert_eq!(lowercase_opener(before, text), joined, "{before} + {text}");
+        }
     }
 }

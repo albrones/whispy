@@ -4,8 +4,10 @@ use crate::audio::{self, LOUDNESS_TARGET_RMS, SILENCE_RMS_THRESHOLD};
 use crate::clean;
 use crate::dictionary::Dictionary;
 use crate::itn;
+use crate::join::lowercase_opener;
 use crate::lazy::{Lazy, FALLBACK_IDLE};
 use crate::parakeet::Parakeet;
+use crate::relisten::{self, Relistening, SHORT_PIECE_S};
 use crate::split::{self, MAX_PIECE_S};
 use crate::vad;
 use crate::whisper::Whisper;
@@ -195,21 +197,33 @@ impl Pipeline {
     /// the rolling dictation joins passages first and rewrites the joined
     /// text, so a number or a correction is never cut between two of them.
     pub fn transcribe_raw(&mut self, samples: &[f32]) -> Result<Transcript, Error> {
-        let mut texts = Vec::new();
+        self.transcribe_raw_in(samples, &mut Relistening::default())
+    }
+
+    /// [`Pipeline::transcribe_raw`] for a part of a dictation, which remembers
+    /// its second readings in `relistening`.
+    pub(crate) fn transcribe_raw_in(
+        &mut self,
+        samples: &[f32],
+        relistening: &mut Relistening,
+    ) -> Result<Transcript, Error> {
+        let mut text = String::new();
         let mut engine = None;
         for range in split::pieces(samples, MAX_PIECE_S) {
-            let piece = self.transcribe_piece(&samples[range])?;
-            if !piece.text.is_empty() {
-                texts.push(piece.text);
-                engine = engine.or(piece.engine);
+            let piece = self.transcribe_piece(&samples[range], relistening)?;
+            if piece.text.is_empty() {
+                continue;
             }
+            engine = engine.or(piece.engine);
+            // ponytail: a space, and no capital in the middle of a sentence; the
+            // period a piece cut mid-sentence ends on stays.
+            let piece = lowercase_opener(&text, &piece.text);
+            if !text.is_empty() {
+                text.push(' ');
+            }
+            text.push_str(&piece);
         }
-        // ponytail: plain space join; a boundary-aware join (V1 streaming) is
-        // the upgrade if pieces split sentences visibly.
-        Ok(Transcript {
-            text: texts.join(" "),
-            engine,
-        })
+        Ok(Transcript { text, engine })
     }
 
     /// The words of one window with their time in it, for the rolling
@@ -218,29 +232,86 @@ impl Pipeline {
     /// copy, but neither trim nor padding, so a word's time is its time in
     /// `window`. The primary engine only, no fallback; `None` when it has no
     /// timings. A word without a letter or digit is dropped, as in [`worded`].
-    pub fn transcribe_timed(&mut self, window: &[f32]) -> Result<Option<Vec<Word>>, Error> {
-        if audio::peak_rms(window) < SILENCE_RMS_THRESHOLD
-            || !vad::speech_span(window).carries_speech()
+    /// English in the middle of French is heard again ([`crate::relisten`]).
+    pub(crate) fn transcribe_timed(
+        &mut self,
+        window: &[f32],
+        relistening: &mut Relistening,
+    ) -> Result<Option<Vec<Word>>, Error> {
+        let Some(first) = self.hear_timed(window)? else {
+            return Ok(None);
+        };
+        let again = self.hear_again(window, &first, relistening)?;
+        let mut words = again.unwrap_or(first);
+        words.retain(|word| has_a_word(&word.text));
+        Ok(Some(words))
+    }
+
+    /// One call of the primary engine for the words of `samples`; no call and
+    /// no words when they hold no speech.
+    fn hear_timed(&mut self, samples: &[f32]) -> Result<Option<Vec<Word>>, Error> {
+        if audio::peak_rms(samples) < SILENCE_RMS_THRESHOLD
+            || !vad::speech_span(samples).carries_speech()
         {
             return Ok(Some(Vec::new()));
         }
-        let louder = audio::louder_copy(window, LOUDNESS_TARGET_RMS);
-        let input = louder.as_deref().unwrap_or(window);
-        let words = self.primary.transcribe_timed(input)?;
-        Ok(words.map(|mut words| {
-            words.retain(|word| word.text.chars().any(char::is_alphanumeric));
-            words
-        }))
+        let louder = audio::louder_copy(samples, LOUDNESS_TARGET_RMS);
+        self.primary
+            .transcribe_timed(louder.as_deref().unwrap_or(samples))
     }
 
-    fn transcribe_piece(&mut self, piece: &[f32]) -> Result<Transcript, Error> {
+    /// The words of `samples` heard again in short pieces, when `first`, what
+    /// one call heard in them, is French gone to English ([`crate::relisten`]);
+    /// `None` when `first` stands.
+    fn hear_again(
+        &mut self,
+        samples: &[f32],
+        first: &[Word],
+        relistening: &mut Relistening,
+    ) -> Result<Option<Vec<Word>>, Error> {
+        if !relistening.is_due(first, audio::seconds(samples)) {
+            return Ok(None);
+        }
+        let mut again = Vec::new();
+        for range in split::pieces(samples, SHORT_PIECE_S) {
+            let start_s = audio::seconds(&samples[..range.start]);
+            let Some(mut piece) = self.hear_timed(&samples[range])? else {
+                return Ok(None);
+            };
+            if !piece.iter().any(|word| has_a_word(&word.text)) {
+                continue;
+            }
+            for word in &mut piece {
+                word.start_s += start_s;
+                word.end_s += start_s;
+            }
+            relisten::append_piece(first, &mut again, piece);
+        }
+        Ok(relistening.prefers(&again, first).then_some(again))
+    }
+
+    fn transcribe_piece(
+        &mut self,
+        piece: &[f32],
+        relistening: &mut Relistening,
+    ) -> Result<Transcript, Error> {
         let Some(input) = self.strategy.prepare(piece) else {
             return Ok(Transcript::default());
         };
         let text = worded(self.primary.transcribe(&input)?);
         if !text.is_empty() {
+            // The times are not known, nor needed: the text is all that is kept.
+            let first: Vec<Word> = text
+                .split_whitespace()
+                .map(|word| Word {
+                    text: word.to_string(),
+                    start_s: 0.0,
+                    end_s: 0.0,
+                })
+                .collect();
+            let again = self.hear_again(&input, &first, relistening)?;
             return Ok(Transcript {
-                text,
+                text: again.map_or(text, |words| joined(&words)),
                 engine: Some(self.primary.name()),
             });
         }
@@ -269,11 +340,24 @@ pub(crate) fn written(text: &str, is_cleaning: bool, dictionary: &Dictionary) ->
 /// "..." on some quiet speech, which would be pasted as is and keep the
 /// fallback from trying.
 fn worded(text: String) -> String {
-    if text.chars().any(char::is_alphanumeric) {
+    if has_a_word(&text) {
         text
     } else {
         String::new()
     }
+}
+
+fn has_a_word(text: &str) -> bool {
+    text.chars().any(char::is_alphanumeric)
+}
+
+/// `words` end to end, a space between them.
+pub(crate) fn joined(words: &[Word]) -> String {
+    words
+        .iter()
+        .map(|word| word.text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 #[cfg(test)]
@@ -433,6 +517,23 @@ mod tests {
         assert_eq!(transcript.text.split(' ').count(), lengths.len());
     }
 
+    #[test]
+    fn a_piece_of_a_long_dictation_opens_no_sentence_in_the_middle_of_one() {
+        for (answer, joined) in [
+            (
+                "Et on tourne à gauche",
+                "Et on tourne à gauche et on tourne à gauche",
+            ),
+            ("Et voilà.", "Et voilà. Et voilà."),
+            ("Grenoble", "Grenoble Grenoble"),
+        ] {
+            let (engine, _) = scripted(answer);
+            let mut pipeline = Pipeline::new(engine, None, Strategy::Raw);
+            let transcript = pipeline.transcribe(&voiced(21.0, 0.01)).unwrap();
+            assert_eq!(transcript.text, joined);
+        }
+    }
+
     /// Answers one timed word per call, and records how long each input was.
     struct Timed {
         seen_lengths: std::sync::Arc<std::sync::Mutex<Vec<usize>>>,
@@ -467,14 +568,19 @@ mod tests {
             Strategy::Padded,
         );
         assert_eq!(
-            pipeline.transcribe_timed(&vec![0.0; 16_000]).unwrap(),
+            pipeline
+                .transcribe_timed(&vec![0.0; 16_000], &mut Relistening::default())
+                .unwrap(),
             Some(Vec::new())
         );
         assert!(seen.lock().unwrap().is_empty(), "silence is gated");
         let mut window = vec![0.0; 16_000];
         window.extend(voiced(1.0, 0.012));
         window.extend(vec![0.0; 16_000]);
-        let words = pipeline.transcribe_timed(&window).unwrap().unwrap();
+        let words = pipeline
+            .transcribe_timed(&window, &mut Relistening::default())
+            .unwrap()
+            .unwrap();
         let texts: Vec<&str> = words.iter().map(|w| w.text.as_str()).collect();
         assert_eq!(texts, ["Oui", "non."], "a word without a letter is dropped");
         assert_eq!(*seen.lock().unwrap(), vec![window.len()]);
@@ -503,7 +609,10 @@ mod tests {
             let mut took = Vec::new();
             for _ in 0..4 {
                 let started = std::time::Instant::now();
-                let words = pipeline.transcribe_timed(window).unwrap().unwrap();
+                let words = pipeline
+                    .transcribe_timed(window, &mut Relistening::default())
+                    .unwrap()
+                    .unwrap();
                 took.push((started.elapsed().as_secs_f32(), words.len()));
             }
             eprintln!("window {seconds:>2} s: {took:?}");
