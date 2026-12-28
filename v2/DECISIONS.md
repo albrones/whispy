@@ -27,6 +27,14 @@ Changing one of these is a bench run (`cargo run --release --bin banc`,
 | 20 s per engine call | `split.rs` `MAX_PIECE_S` | Bounds memory and latency; the bench checks a 180 s dictation stays under 1.5 GB. | #31 |
 | whisper loaded on the first miss, freed after 30 s idle | `lazy.rs` `FALLBACK_IDLE` | A retry right after a miss finds it warm; an idle Mac gets the memory back. | #33 |
 
+### French gone to English, heard again (`whispy-core/src/relisten.rs`)
+
+| Value | Constant | Why | Set by |
+|---|---|---|---|
+| pieces of at most 6 s | `SHORT_PIECE_S` | Readings with English in them, same instants of 7 real voices: 0 % over 4 s and 6 s, 10 % over 7 s, 17 % over 10 s, 51 % over 20 s. | #155 |
+| kept when English at least halves and French rises | `prefers` | English that was said comes back in the second reading, so the first stays: 28 French sentences with English in them and 20 English dictations unchanged. | #155 |
+| no more after 2 confirmations in a row, until French comes back | `CONFIRMED_ENOUGH` | An English dictation was heard twice to its end. | #155 |
+
 ### « émoji » heard again (`whispy-core/src/second_look.rs`)
 
 | Value | Constant | Why | Set by |
@@ -100,6 +108,18 @@ Changing one of these is a bench run (`cargo run --release --bin banc`,
   does not answer. A copied line break means nothing was selected (VS Code
   copies the line). After ⌘V the selection is read again: still there, the
   text cannot be edited and the window says so.
+- **What the second reading does not cover** (#155). French that follows an
+  English sentence with no pause may stay translated: nothing French is left to
+  start listening again. Italian, German or Dutch share a few listed words with
+  English, so some of it is heard twice; it was not measured. Spec:
+  `v2-transcription-core`, « French stays in French ».
+- **A capital goes only with a proof** (#155). Where two calls meet
+  mid-sentence, a word loses the capital the engine gave it when it is one of a
+  closed list that never opens a name, or when the long reading has it in
+  lowercase. Any other word keeps it: a name in lowercase is worse than a verb
+  with a capital. A wrong period stays too, unless one of the readings shows
+  the sentence going on. Spec: `v2-transcription-core`, « French stays in
+  French ».
 - **The interface language is not the dictation language.** The engines
   detect the spoken language; `language` only changes the interface. Spec:
   `v2-settings`.

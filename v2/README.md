@@ -405,6 +405,10 @@ transcript.engine; // Some("parakeet") / Some("whisper"), None when empty
   20 s, cut in pauses (`split::pieces`), so memory stays bounded whatever the
   length; each piece goes through the strategy, the primary engine, then the
   fallback engine when the primary returns nothing.
+- A reading with English words in it is made again over pieces of at most 6 s
+  (`relisten`), in one block as while speaking, and kept only when it puts
+  French in the place of the English: see « Long audio turns French into
+  English » below.
 - `load_default` loads Parakeet (about a second): call it once at startup, on
   a worker thread, and keep the pipeline. `Pipeline` is `Send`, not `Sync`:
   one dictation at a time.
@@ -451,6 +455,20 @@ The thresholds are V1's, measured on real dictation (see the comments in
 - **Quiet dictation is the real loss**: V1's lost clips that held speech sat at
   RMS 0.010–0.013 and came back at 0.05.
 - **Language is detected, never forced**: forcing one made Whisper translate.
+
+## What V2 learnt
+
+- **Long audio turns French into English.** Parakeet leaves French half-way
+  through a sentence and translates: never over 6 s of audio, 17 % of the time
+  over 10 s, 51 % over 20 s, on the same instants of real voices (#155). The
+  English is already in the encoder's output, so neither forbidding English
+  words nor starting the decoder in French brings the French back; a shorter
+  call does. Hearing everything in short calls costs words elsewhere, so only a
+  reading with English in it is heard again.
+- **Each call writes its first word as the start of a sentence.** Where two
+  calls meet mid-sentence, that capital goes when the word is no name
+  (`join::lowercase_opener`, `relisten::append_piece`). « la rue » +
+  « Traverse » keeps it: nothing there tells a verb from a name.
 
 ## Bench
 

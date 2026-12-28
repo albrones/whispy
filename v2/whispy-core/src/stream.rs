@@ -44,8 +44,9 @@ use crate::audio::SAMPLE_RATE;
 use crate::clean;
 use crate::dictionary::Dictionary;
 use crate::itn;
-use crate::join::lowercase_first;
-use crate::pipeline::written;
+use crate::join::{bare, lowercase_first, lowercase_opener};
+use crate::pipeline::{joined, written};
+use crate::relisten::Relistening;
 use crate::split::MAX_PIECE_S;
 use crate::vad::{self, VoiceDetector, FRAME_SAMPLES};
 use crate::{Error, Pipeline, Strategy, Word};
@@ -233,6 +234,8 @@ pub struct Streamer {
     /// Audio end of the oldest word the last [`Streamer::release_typed`]
     /// typed, `None` when it typed nothing.
     oldest_typed_end_s: Option<f32>,
+    /// What this dictation remembers of its second readings ([`crate::relisten`]).
+    relistening: Relistening,
 }
 
 impl Default for Streamer {
@@ -264,6 +267,7 @@ impl Streamer {
             last_words: 0,
             untyped_ends: Vec::new(),
             oldest_typed_end_s: None,
+            relistening: Relistening::default(),
         }
     }
 
@@ -365,7 +369,9 @@ impl Streamer {
         // 2. Overflow: the open audio through the full default pipeline, committed whole.
         if window_s > OVERFLOW_S {
             let started = Instant::now();
-            let text = pipeline.transcribe_raw(self.rest())?.text;
+            let text = pipeline
+                .transcribe_raw_in(&self.window[self.context..], &mut self.relistening)?
+                .text;
             stats.took_s = started.elapsed().as_secs_f32();
             let end_s = seconds(self.window_start + self.window.len());
             let typed = self.commit_text(&text, &[end_s], false, false);
@@ -384,7 +390,9 @@ impl Streamer {
         // 3. The hypothesis; the words heard in the context are typed already.
         // An engine without timings never agrees with itself.
         let started = Instant::now();
-        let heard = pipeline.transcribe_timed(&self.window)?.unwrap_or_default();
+        let heard = pipeline
+            .transcribe_timed(&self.window, &mut self.relistening)?
+            .unwrap_or_default();
         stats.took_s = started.elapsed().as_secs_f32();
         let in_context = self.context > 0;
         let mut first_open = first_after(&heard, seconds(self.context));
@@ -575,7 +583,9 @@ impl Streamer {
         // An emoji the caption showed is found again by its time.
         let has_emoji = !self.settled.is_empty() || !self.pending.is_empty();
         if (self.context > 0 || has_emoji) && !open.is_empty() && is_heard {
-            let heard = pipeline.transcribe_timed(&self.window)?.unwrap_or_default();
+            let heard = pipeline
+                .transcribe_timed(&self.window, &mut self.relistening)?
+                .unwrap_or_default();
             let first_open = first_after(&heard, seconds(self.context));
             let skip = reheard(&heard[..first_open], &heard[first_open..], &self.heard);
             let mut words = self.settle(&heard[first_open + skip..], true).words;
@@ -596,7 +606,7 @@ impl Streamer {
                 return Ok((joined(&words), Some(pipeline.primary_name()), in_context));
             }
         }
-        let transcript = pipeline.transcribe_raw(open)?;
+        let transcript = pipeline.transcribe_raw_in(open, &mut self.relistening)?;
         if transcript.text.trim().is_empty() && !shown.is_empty() {
             // Never less than the caption: the shown words said over voice.
             return Ok((
@@ -647,7 +657,7 @@ impl Streamer {
         }
         let text = if self.has_voice(self.context, cut) {
             pipeline
-                .transcribe_raw(&self.window[self.context..cut])?
+                .transcribe_raw_in(&self.window[self.context..cut], &mut self.relistening)?
                 .text
         } else {
             String::new()
@@ -857,10 +867,14 @@ impl Streamer {
         }
         let text = if ends_a_statement(before) {
             uppercase_first(text)
-        } else if !ends_a_sentence(before) && !in_context {
-            lowercase_first(text)
-        } else {
+        } else if ends_a_sentence(before) {
             text.to_string()
+        } else if in_context {
+            // The pass that typed `before` heard no sentence end there; this
+            // one did, or starts one of its short pieces there.
+            lowercase_opener(before, text)
+        } else {
+            lowercase_first(text)
         };
         // The comma before an emoji goes: it waits for the next word, so it is
         // not typed yet.
@@ -879,7 +893,8 @@ impl Streamer {
     /// the text, which did not hear it (« donc bon. pensez »). Heard without
     /// context after a text that ends mid-sentence, its first letter is
     /// lowered (unless an acronym); in context the model's own case stands (a
-    /// proper noun mid-sentence). Returns what the field gets now (see `release_typed`).
+    /// proper noun mid-sentence), but for a word that opens sentences and never
+    /// a name ([`lowercase_opener`]). Returns what the field gets now (see `release_typed`).
     ///
     /// `ends` dates the words' audio (seconds since the stream began): one per
     /// word, or one for them all (a text with no timings).
@@ -1020,14 +1035,6 @@ fn samples(seconds: f32) -> usize {
     (seconds * SAMPLE_RATE as f32) as usize
 }
 
-fn joined(words: &[Word]) -> String {
-    words
-        .iter()
-        .map(|word| word.text.as_str())
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
 /// An emoji too: the period after it was dropped, so the next word keeps the
 /// case the engine gave it.
 fn ends_a_sentence(text: &str) -> bool {
@@ -1100,14 +1107,6 @@ fn reheard(context: &[Word], open: &[Word], committed: &str) -> usize {
                 && !ends_with(context, k)
         })
         .unwrap_or(0)
-}
-
-/// A word without case or punctuation, for comparing two hearings of it.
-fn bare(word: &str) -> String {
-    word.chars()
-        .filter(|c| c.is_alphanumeric())
-        .flat_map(char::to_lowercase)
-        .collect()
 }
 
 #[cfg(test)]
@@ -1970,6 +1969,13 @@ mod tests {
         );
         // In context the model's capitals stand (a proper noun mid-sentence).
         assert_eq!(streamer.commit_text("Pierre", &[], true, true), " Pierre");
+        // But not of a word that only opens sentences, the last passage having
+        // been typed without a period (« du tram. Mais C'est pas » in #155).
+        assert_eq!(streamer.commit_text("Mais", &[], true, true), " mais");
+        assert_eq!(
+            streamer.commit_text("C'est La Poste", &[], true, true),
+            " c'est La Poste"
+        );
         assert_eq!(
             streamer.commit_text("API demain", &[], false, true),
             " API demain"
